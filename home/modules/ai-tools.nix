@@ -12,7 +12,7 @@
 #   amp/token          → kv/amp:token
 #
 # Tools not yet in llm-agents (installed via activation.nix):
-#   toad, kiro, openhands, crow-cli, kimi-cli
+#   toad, kiro, openhands, kimi-cli
 {
   config,
   pkgs,
@@ -143,8 +143,7 @@ in {
     # Raw llm-agents packages — no key injection needed.
     # NOTE: numtide's prebuilt cache is x86_64-only. On aarch64 (laptop)
     # these packages compile from source — disable per-host as needed.
-    # claude-code is installed via the native installer at ~/.local/bin/claude
-    # (self-updating symlink); see home/modules/shell.nix for context.
+    # claude-code is installed via mise (npm:@anthropic-ai/claude-code).
     # llm-pkgs.codex # disabled — Rust rebuild on aarch64
     llm-pkgs.opencode # binary: opencode
     # llm-pkgs.goose-cli # disabled — Rust rebuild on aarch64

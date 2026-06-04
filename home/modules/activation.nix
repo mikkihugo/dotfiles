@@ -67,6 +67,30 @@ in {
       fi
     '';
 
+    repairClaudeMiseNativeBinary = lib.hm.dag.entryAfter ["linkMutableMiseConfig"] ''
+      mise_bin="$HOME/.local/bin/mise"
+      if [ -x "$mise_bin" ]; then
+        "$mise_bin" install npm:@anthropic-ai/claude-code >/dev/null 2>&1 || true
+        claude_prefix="$("$mise_bin" where npm:@anthropic-ai/claude-code 2>/dev/null || true)"
+        if [ -n "$claude_prefix" ] && ! "$claude_prefix/bin/claude" --version >/dev/null 2>&1; then
+          case "$(${pkgs.coreutils}/bin/uname -s):$(${pkgs.coreutils}/bin/uname -m)" in
+            Linux:x86_64) claude_native_pkg="@anthropic-ai/claude-code-linux-x64" ;;
+            Linux:aarch64|Linux:arm64) claude_native_pkg="@anthropic-ai/claude-code-linux-arm64" ;;
+            Darwin:x86_64) claude_native_pkg="@anthropic-ai/claude-code-darwin-x64" ;;
+            Darwin:arm64) claude_native_pkg="@anthropic-ai/claude-code-darwin-arm64" ;;
+            *) claude_native_pkg="" ;;
+          esac
+
+          claude_version="$(${pkgs.nodejs}/bin/node -p "require('$claude_prefix/lib/node_modules/@anthropic-ai/claude-code/package.json').version" 2>/dev/null || true)"
+          if [ -n "$claude_native_pkg" ] && [ -n "$claude_version" ]; then
+            ${pkgs.nodejs}/bin/npm install -g --prefix "$claude_prefix" "$claude_native_pkg@$claude_version" >/dev/null 2>&1 || true
+            ${pkgs.nodejs}/bin/node "$claude_prefix/lib/node_modules/@anthropic-ai/claude-code/install.cjs" >/dev/null 2>&1 || true
+          fi
+        fi
+      fi
+      unset mise_bin claude_prefix claude_native_pkg claude_version
+    '';
+
     pushHomeManagerGenerationToCache = lib.hm.dag.entryAfter ["linkGeneration"] ''
       if [ -f "$HOME/.config/attic/config.toml" ]; then
         mkdir -p "$HOME/.cache/attic"
@@ -181,14 +205,6 @@ in {
       ${pkgs.uv}/bin/uv tool install openhands -U --python 3.12 && \
         echo "openhands ready — run: openhands login" || \
         echo "WARNING: openhands install failed" >&2
-    '';
-
-    installCrowCli = lib.hm.dag.entryAfter ["writeBoundary"] ''
-      echo "Updating crow-cli..."
-      PATH="${USER_TOOL_PATH}:$PATH" \
-      ${pkgs.uv}/bin/uv tool install -U crow-cli --python 3.14 && \
-        echo "crow-cli ready — run: crow-cli" || \
-        echo "WARNING: crow-cli install failed" >&2
     '';
 
     # kimi-cli (Moonshot) is not in nixpkgs — keep it up to date on every hms.

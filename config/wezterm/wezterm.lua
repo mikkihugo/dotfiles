@@ -31,7 +31,7 @@ local c = {
 	tab_bg      = "#161616", -- Carbon Gray 100
 	tab_active  = "#FF832B",
 	tab_active_fg= "#161616",
-	tab_inactive= "#262626",
+	tab_inactive= "#525252",  -- Carbon Gray 70 — bright enough to read against orange active
 }
 
 -- ── Vega tmux helper ──────────────────────────────────────────────────────────
@@ -86,7 +86,7 @@ config.font = wezterm.font_with_fallback({
 	{ family = "JetBrains Mono",               weight = "Regular" },
 	"Consolas",
 })
-config.font_size = 15.0  -- bumped for 38" hi-def
+config.font_size = 16.5  -- 15 + 10% for 38" hi-def
 config.line_height = 1.15
 config.cell_width = 1.0
 config.underline_thickness = 2
@@ -168,15 +168,15 @@ config.initial_rows = 60
 
 -- ── Tab bar ───────────────────────────────────────────────────────────────────
 config.enable_tab_bar              = true
-config.use_fancy_tab_bar           = true
-config.tab_bar_at_bottom           = false
+config.use_fancy_tab_bar           = false  -- retro bar: no per-tab X close button
+config.tab_bar_at_bottom           = false  -- tabs at top; tmux statusline already sits at the bottom of each pane
 config.hide_tab_bar_if_only_one_tab= false
 config.tab_max_width               = 32
 config.show_tab_index_in_tab_bar   = false
 config.show_new_tab_button_in_tab_bar = true
 config.window_frame = {
 	font      = wezterm.font("JetBrainsMonoNL Nerd Font", { weight = "Regular" }),
-	font_size = 12.0,
+	font_size = 13.2,  -- 12 + 10%
 }
 
 -- Tab title: prefer the session name set on the tab; fall back to cwd basename.
@@ -203,25 +203,31 @@ wezterm.on("format-window-title", function(tab, _pane, _tabs, _panes, _config)
 	return tab.active_pane.title
 end)
 
--- Right status: orange "vega" + day/time, with powerline arrows.
-local ARROW_LEFT = wezterm.nerdfonts.pl_right_hard_divider  --
-wezterm.on("update-right-status", function(window, _pane)
+-- Status: orange "vega" badge + day/time. Rendered on the LEFT side of the
+-- tab bar (i.e. before the tabs) so it doesn't get obscured by Windows
+-- toast notifications that pop from the bottom-right corner.
+local ARROW_RIGHT = wezterm.nerdfonts.pl_left_hard_divider   --
+wezterm.on("update-status", function(window, _pane)
 	local time_bg, time_fg = c.bg_panel, c.fg
-	window:set_right_status(wezterm.format {
-		{ Background = { Color = c.tab_bg } },
-		{ Foreground = { Color = time_bg } },
-		{ Text = ARROW_LEFT },
-		{ Background = { Color = time_bg } },
-		{ Foreground = { Color = time_fg } },
-		{ Text = " " .. wezterm.strftime("%a %H:%M") .. " " },
-		{ Foreground = { Color = c.orange } },
-		{ Background = { Color = time_bg } },
-		{ Text = ARROW_LEFT },
+	window:set_left_status(wezterm.format {
+		-- orange vega badge
 		{ Background = { Color = c.orange } },
 		{ Foreground = { Color = c.tab_active_fg } },
 		{ Attribute = { Intensity = "Bold" } },
 		{ Text = "  vega " },
+		{ Background = { Color = time_bg } },
+		{ Foreground = { Color = c.orange } },
+		{ Text = ARROW_RIGHT },
+		-- day/time
+		{ Background = { Color = time_bg } },
+		{ Foreground = { Color = time_fg } },
+		{ Text = " " .. wezterm.strftime("%a %H:%M") .. " " },
+		{ Background = { Color = c.tab_bg } },
+		{ Foreground = { Color = time_bg } },
+		{ Text = ARROW_RIGHT },
+		{ Text = "  " },
 	})
+	window:set_right_status("")
 end)
 
 -- ── Cursor ────────────────────────────────────────────────────────────────────
@@ -252,32 +258,59 @@ config.launch_menu = {
 -- Initial startup window prog (used only if gui-startup handler doesn't fire).
 config.default_prog = vega_tmux("scratch")
 
--- ── Keys ──────────────────────────────────────────────────────────────────────
+-- ── Keys (Windows Terminal style) ─────────────────────────────────────────────
+-- Ctrl+Shift+C/V is wezterm's default copy/paste on Windows — kept implicit.
+-- Ctrl+C in a shell still sends SIGINT.
 config.keys = {
-	-- Ctrl+Shift+T → vega tmux 'scratch' (override default which would spawn pwsh).
+	-- New / close tab
 	{ key = "t", mods = "CTRL|SHIFT", action = act.SpawnCommandInNewTab { args = vega_tmux("scratch") } },
-	-- Ctrl+Shift+L → launcher menu (lets you pick a session or local shell).
-	{ key = "l", mods = "CTRL|SHIFT", action = act.ShowLauncherArgs({ flags = "LAUNCH_MENU_ITEMS|TABS|WORKSPACES" }) },
+	{ key = "w", mods = "CTRL|SHIFT", action = act.CloseCurrentTab({ confirm = false }) },
 
-	-- Tab navigation
-	{ key = "w",          mods = "CTRL|SHIFT", action = act.CloseCurrentTab({ confirm = false }) },
-	{ key = "LeftArrow",  mods = "CTRL|SHIFT", action = act.ActivateTabRelative(-1) },
-	{ key = "RightArrow", mods = "CTRL|SHIFT", action = act.ActivateTabRelative(1) },
-	{ key = "[",          mods = "CTRL|SHIFT", action = act.ActivateTabRelative(-1) },
-	{ key = "]",          mods = "CTRL|SHIFT", action = act.ActivateTabRelative(1) },
+	-- Reload config
+	{ key = "r", mods = "CTRL|SHIFT", action = act.ReloadConfiguration },
 
-	-- Panes
-	{ key = "d",          mods = "CTRL|SHIFT", action = act.SplitHorizontal({ domain = "CurrentPaneDomain" }) },
-	{ key = "D",          mods = "CTRL|SHIFT", action = act.SplitVertical({ domain = "CurrentPaneDomain" }) },
+	-- Launcher (pick session or local shell — like Windows Terminal's dropdown)
+	{ key = "Space", mods = "CTRL|SHIFT", action = act.ShowLauncherArgs({ flags = "LAUNCH_MENU_ITEMS|TABS|WORKSPACES" }) },
+
+	-- Tab cycling — both Ctrl+Tab (Windows Terminal) and Ctrl+Shift+Arrows
+	{ key = "Tab",        mods = "CTRL",        action = act.ActivateTabRelative(1) },
+	{ key = "Tab",        mods = "CTRL|SHIFT",  action = act.ActivateTabRelative(-1) },
+	{ key = "PageDown",   mods = "CTRL",        action = act.ActivateTabRelative(1) },
+	{ key = "PageUp",     mods = "CTRL",        action = act.ActivateTabRelative(-1) },
+
+	-- Jump to tab N (Windows Terminal: Ctrl+Alt+N; we add Alt+N too for muscle memory)
+	{ key = "1", mods = "CTRL|ALT", action = act.ActivateTab(0) },
+	{ key = "2", mods = "CTRL|ALT", action = act.ActivateTab(1) },
+	{ key = "3", mods = "CTRL|ALT", action = act.ActivateTab(2) },
+	{ key = "4", mods = "CTRL|ALT", action = act.ActivateTab(3) },
+	{ key = "5", mods = "CTRL|ALT", action = act.ActivateTab(4) },
+	{ key = "6", mods = "CTRL|ALT", action = act.ActivateTab(5) },
+	{ key = "7", mods = "CTRL|ALT", action = act.ActivateTab(6) },
+	{ key = "8", mods = "CTRL|ALT", action = act.ActivateTab(7) },
+	{ key = "9", mods = "CTRL|ALT", action = act.ActivateLastTab },
+	{ key = "1", mods = "ALT", action = act.ActivateTab(0) },
+	{ key = "2", mods = "ALT", action = act.ActivateTab(1) },
+	{ key = "3", mods = "ALT", action = act.ActivateTab(2) },
+	{ key = "4", mods = "ALT", action = act.ActivateTab(3) },
+	{ key = "5", mods = "ALT", action = act.ActivateTab(4) },
+	{ key = "6", mods = "ALT", action = act.ActivateTab(5) },
+
+	-- Panes (Windows Terminal: Alt+Shift+= splits right, Alt+Shift+- splits down)
+	{ key = "=",          mods = "ALT|SHIFT",  action = act.SplitHorizontal({ domain = "CurrentPaneDomain" }) },
+	{ key = "-",          mods = "ALT|SHIFT",  action = act.SplitVertical({ domain = "CurrentPaneDomain" }) },
 	{ key = "LeftArrow",  mods = "ALT",        action = act.ActivatePaneDirection("Left") },
 	{ key = "RightArrow", mods = "ALT",        action = act.ActivatePaneDirection("Right") },
 	{ key = "UpArrow",    mods = "ALT",        action = act.ActivatePaneDirection("Up") },
 	{ key = "DownArrow",  mods = "ALT",        action = act.ActivatePaneDirection("Down") },
 
-	-- Font size
+	-- Font size (Ctrl + / - / 0 like browsers)
 	{ key = "=", mods = "CTRL", action = act.IncreaseFontSize },
 	{ key = "-", mods = "CTRL", action = act.DecreaseFontSize },
 	{ key = "0", mods = "CTRL", action = act.ResetFontSize },
+
+	-- Window
+	{ key = "F11", mods = "",          action = act.ToggleFullScreen },
+	{ key = "n",   mods = "CTRL|SHIFT", action = act.SpawnWindow },
 
 	-- Search / scrollback
 	{ key = "f", mods = "CTRL|SHIFT", action = act.Search({ CaseInSensitiveString = "" }) },

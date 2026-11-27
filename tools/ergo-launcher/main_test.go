@@ -91,18 +91,33 @@ func TestExportedOperatorRunsWithoutNix(t *testing.T) {
 	}
 }
 
-func TestTheRenamedExportIsAccepted(t *testing.T) {
+func TestLegacyExportAloneIsIgnored(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("REPOSITORY_OPERATOR_BIN", "")
 	root := fakeRepository(t)
 	operator := fakeOperator(t, t.TempDir(), "ergo")
 
-	h, out, calls := newHost(t, root, map[string]string{"REPOSITORY_MANAGER_BIN": operator})
-
-	if code := h.run([]string{"vcs", "status"}); code != 0 {
-		t.Fatalf("exit code = %d, want 0 (output: %s)", code, out.String())
+	h, _, calls := newHost(t, root, map[string]string{"REPOSITORY_MANAGER_BIN": operator})
+	if bin, source, err := h.resolve(root, false); err == nil {
+		t.Fatalf("legacy export unexpectedly selected %q from %q", bin, source)
 	}
 	if len(*calls) != 0 {
 		t.Fatalf("a Nix client was started: %v", *calls)
+	}
+}
+
+func TestOperatorExportWinsWhenBothAreSet(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := fakeRepository(t)
+	current := fakeOperator(t, t.TempDir(), "current")
+	legacy := fakeOperator(t, t.TempDir(), "legacy")
+	h, _, _ := newHost(t, root, map[string]string{
+		"REPOSITORY_OPERATOR_BIN": current,
+		"REPOSITORY_MANAGER_BIN":  legacy,
+	})
+	bin, source, err := h.resolve(root, false)
+	if err != nil || bin != current || source != "REPOSITORY_OPERATOR_BIN" {
+		t.Fatalf("resolve = %q, %q, %v; want current export", bin, source, err)
 	}
 }
 

@@ -1,8 +1,7 @@
 // Command ergo is the host entry point for the repository command surface.
 //
 // The operator is ONE Rust binary per checkout: pinned by that checkout's
-// flake and exported by its direnv (REPOSITORY_OPERATOR_BIN, or
-// REPOSITORY_MANAGER_BIN until the rename lands everywhere). This launcher
+// flake and exported by its direnv as REPOSITORY_OPERATOR_BIN. This launcher
 // resolves that binary for the CALLER's repository and execs it.
 //
 // It never evaluates a Nix attribute listing and never builds on --help.
@@ -57,10 +56,8 @@ const realizationTimeout = 2 * time.Hour
 // not enrolled, whatever else it declares.
 const repositoryMarker = ".purpose/repository-operator-target.v1.json"
 
-// exportedOperatorVars are the environment variables a checkout's direnv
-// exports for its pinned operator: the current name first, the pre-rename
-// spelling second.
-var exportedOperatorVars = []string{"REPOSITORY_OPERATOR_BIN", "REPOSITORY_MANAGER_BIN"}
+// exportedOperatorVars names the checkout's pinned operator export.
+var exportedOperatorVars = []string{"REPOSITORY_OPERATOR_BIN"}
 
 // operatorAttrs are the flake attribute names a repository may publish its
 // operator under. The list is fixed on purpose: listing the published

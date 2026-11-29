@@ -56,6 +56,8 @@
     git-absorb # fold fixups into the right earlier commits
     git-branchless # smartlog + restack for stacked branches
     git-filter-repo # history rewriting (large files, leaked secrets)
+    bfg-repo-cleaner # fast large-blob / secret purge from history (`bfg`)
+    kondo # clean build artifacts (target/, node_modules, ...) across project trees
     gita # status/fetch across many repos at once
 
     # Structural merge drivers (jj resolve --tool <name>; see modules/jj config).

@@ -46,6 +46,7 @@ oci = "latest"
 vultr-cli = "latest"
 "pipx:b2" = "latest"
 "go:github.com/steipete/gogcli/cmd/gog" = "latest"
+claude = "latest"
 
 [env]
 # kimi-code reads this from process.env (resolveCompletionBudget) — it is NOT a

@@ -167,6 +167,10 @@ in {
         # bao appends /v1, so no trailing slash.
         BAO_ADDR = baoAddr;
         FORGEJO_HOST = "git.centralcloud.net";
+        # Claude Code task tools (TaskCreate/TaskUpdate/...) are default-on only
+        # up to Opus 4.7; newer models need this opt-in. The team rules in
+        # ~/.claude/CLAUDE.md require task-list tracking in every session.
+        CLAUDE_CODE_ENABLE_TODO_TOOLS = "1";
         # Bare `bash -c` (Claude/Codex/Kimi/jcode) does not source bashrc.
         # Export BASH_ENV so every non-interactive bash hits the shared
         # enter-once direnv loader without inheriting a parent shell.

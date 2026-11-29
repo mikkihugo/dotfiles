@@ -32,6 +32,15 @@ Load `using-skills`, then `purpose-first`. Full doctrine:
 Done: named purpose, named consumer, proof run (failed first for a behavior
 change), evidence on disk, named falsifier.
 
+## Research before asking (doubt scale)
+
+Rate every unverified diagnosis, assumption or decision `doubt=0..4` with a
+falsifier (scale in ~/.codex/AGENTS.md "Doubt And Falsifiers"). At `3`,
+research first: code, git history, docs, logs, other sessions, subagents. Ask
+the user only at `4` after research, or when the decision is theirs. As
+orchestrator, put the scale in every `spawn_agent` brief and treat a subagent's
+confident answer as `doubt>=2` until its evidence is checked.
+
 ## Subagent routing
 
 At every `spawn_agent` call, select and state the least-cost capable model and

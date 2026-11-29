@@ -64,6 +64,13 @@ in {
   # A fresh activation must converge on the managed mise too: the symlink
   # target is a mutable path, so it cannot be a declarative home.file link.
   #
+  # Upgrades the managed mise on every activation (`hms`), then re-links. No
+  # timer: the only scheduled user timers are Nix GC. Scoped to the
+  # packslip-verified `mise` entry, so a release packslip has not accepted yet
+  # is skipped and picked up on a later activation. Bounded and non-fatal: an
+  # offline or slow upgrade warns and activation continues on the current
+  # managed mise.
+  #
   # Runs after retireMisePython, because any mise invocation re-points the shim
   # farm at the mise it finds on PATH. This step has to be the last one that
   # touches mise, or the shim farm keeps pointing at the nixpkgs binary.
@@ -72,35 +79,12 @@ in {
       "installPackages"
       "retireMisePython"
     ] ''
+      mise_bin="$HOME/.local/bin/mise"
+      [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
+      if ! MISE_YES=1 ${pkgs.coreutils}/bin/timeout 180 "$mise_bin" upgrade mise; then
+        echo "linkManagedMise: mise upgrade mise failed or timed out; keeping current managed mise" >&2
+      fi
+      unset mise_bin
       ${linkManagedMise}
     '';
-
-  # Daily upgrade of mise itself only — not every tool. The removed
-  # mise-auto-update.timer upgraded all tools and failed on signed-release
-  # verification; this one is scoped to the packslip-verified `mise` entry, so a
-  # release packslip has not accepted yet is skipped (logged, not fatal) and
-  # picked up on a later run. Logs: journalctl --user -u mise-self-upgrade.
-  systemd.user.services.mise-self-upgrade = {
-    Unit.Description = "Upgrade the managed mise through the packslip backend";
-    Service = {
-      Type = "oneshot";
-      Environment = ["MISE_YES=1"];
-      ExecStart = toString (pkgs.writeShellScript "mise-self-upgrade" ''
-        set -euo pipefail
-        mise_bin="$HOME/.local/bin/mise"
-        [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
-        "$mise_bin" upgrade mise
-        ${linkManagedMise}
-      '');
-    };
-  };
-  systemd.user.timers.mise-self-upgrade = {
-    Unit.Description = "Daily managed-mise upgrade";
-    Timer = {
-      OnCalendar = "daily";
-      RandomizedDelaySec = "2h";
-      Persistent = true;
-    };
-    Install.WantedBy = ["timers.target"];
-  };
 }

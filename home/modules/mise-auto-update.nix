@@ -73,8 +73,10 @@ in {
   #
   # Rollback note: the managed mise lives outside the Nix store
   # (~/.local/share/mise/installs/mise/latest), so `home-manager` generation
-  # rollback does NOT downgrade it -- the newer mise stays. Downgrade with
-  # `mise install mise@<version>` and re-run activation.
+  # rollback does NOT downgrade it -- the newer mise stays. `latest` resolves
+  # to the highest installed version, so to downgrade: pin the wanted version
+  # for `mise` under [tools] in config/mise/config.toml (it is "latest"),
+  # `mise uninstall mise@<newer>`, then re-run activation.
   #
   # Runs after retireMisePython, because any mise invocation re-points the shim
   # farm at the mise it finds on PATH. This step has to be the last one that

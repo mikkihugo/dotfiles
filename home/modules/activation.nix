@@ -68,6 +68,72 @@ in {
       fi
     '';
 
+<<<<<<< Updated upstream
+||||||| Stash base
+    pushHomeManagerGenerationToCache = lib.hm.dag.entryAfter ["linkGeneration"] ''
+      if [ -f "$HOME/.config/attic/config.toml" ]; then
+        mkdir -p "$HOME/.cache/attic"
+        (
+          ${pkgs.util-linux}/bin/flock -n 9 || exit 0
+          for attempt in 1 2 3; do
+            ${pkgs.attic-client}/bin/attic push centralcloud:default "$newGenPath" && exit 0
+            status=$?
+            echo "attic push attempt $attempt failed with exit $status" >&2
+            [ "$attempt" -lt 3 ] || exit "$status"
+            sleep "$((attempt * 30))"
+          done
+        ) 9>"$HOME/.cache/attic/home-manager-push.lock" \
+          >"$HOME/.cache/attic/home-manager-push.log" 2>&1 &
+        echo "Started background push of Home Manager generation to centralcloud:default"
+        echo "Log: $HOME/.cache/attic/home-manager-push.log"
+      fi
+    '';
+
+=======
+    repairClaudeMiseNativeBinary = lib.hm.dag.entryAfter ["linkMutableMiseConfig"] ''
+      mise_bin="$HOME/.local/bin/mise"
+      if [ -x "$mise_bin" ]; then
+        "$mise_bin" install npm:@anthropic-ai/claude-code >/dev/null 2>&1 || true
+        claude_prefix="$("$mise_bin" where npm:@anthropic-ai/claude-code 2>/dev/null || true)"
+        if [ -n "$claude_prefix" ] && ! "$claude_prefix/bin/claude" --version >/dev/null 2>&1; then
+          case "$(${pkgs.coreutils}/bin/uname -s):$(${pkgs.coreutils}/bin/uname -m)" in
+            Linux:x86_64) claude_native_pkg="@anthropic-ai/claude-code-linux-x64" ;;
+            Linux:aarch64|Linux:arm64) claude_native_pkg="@anthropic-ai/claude-code-linux-arm64" ;;
+            Darwin:x86_64) claude_native_pkg="@anthropic-ai/claude-code-darwin-x64" ;;
+            Darwin:arm64) claude_native_pkg="@anthropic-ai/claude-code-darwin-arm64" ;;
+            *) claude_native_pkg="" ;;
+          esac
+
+          claude_version="$(${pkgs.nodejs}/bin/node -p "require('$claude_prefix/lib/node_modules/@anthropic-ai/claude-code/package.json').version" 2>/dev/null || true)"
+          if [ -n "$claude_native_pkg" ] && [ -n "$claude_version" ]; then
+            ${pkgs.nodejs}/bin/npm install -g --prefix "$claude_prefix" "$claude_native_pkg@$claude_version" >/dev/null 2>&1 || true
+            ${pkgs.nodejs}/bin/node "$claude_prefix/lib/node_modules/@anthropic-ai/claude-code/install.cjs" >/dev/null 2>&1 || true
+          fi
+        fi
+      fi
+      unset mise_bin claude_prefix claude_native_pkg claude_version
+    '';
+
+    pushHomeManagerGenerationToCache = lib.hm.dag.entryAfter ["linkGeneration"] ''
+      if [ -f "$HOME/.config/attic/config.toml" ]; then
+        mkdir -p "$HOME/.cache/attic"
+        (
+          ${pkgs.util-linux}/bin/flock -n 9 || exit 0
+          for attempt in 1 2 3; do
+            ${pkgs.attic-client}/bin/attic push centralcloud:default "$newGenPath" && exit 0
+            status=$?
+            echo "attic push attempt $attempt failed with exit $status" >&2
+            [ "$attempt" -lt 3 ] || exit "$status"
+            sleep "$((attempt * 30))"
+          done
+        ) 9>"$HOME/.cache/attic/home-manager-push.lock" \
+          >"$HOME/.cache/attic/home-manager-push.log" 2>&1 &
+        echo "Started background push of Home Manager generation to centralcloud:default"
+        echo "Log: $HOME/.cache/attic/home-manager-push.log"
+      fi
+    '';
+
+>>>>>>> Stashed changes
     # Extract personal-admin SSH key from SOPS into ~/.ssh/ for monitor,
     # portal automation, and the Hetzner storage box.
     renderPersonalAdminSshKey = lib.hm.dag.entryAfter ["installPackages"] ''

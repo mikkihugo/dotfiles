@@ -15,6 +15,7 @@
 #   No drift — edits directly in $HOME are overwritten on the next `hms`.
 {
   pkgs,
+  hostname,
   sops-nix,
   ...
 }: let
@@ -22,6 +23,14 @@
     LANG = "C.UTF-8";
     LC_ALL = "C.UTF-8";
   };
+  # The devbox in eu-0001 has no in-cluster OpenBao Service until OpenBao moves
+  # there, so it uses the public address. shell/bash/noninteractive-path.sh
+  # repeats this choice for shells that do not read session variables.
+  isLauDevbox = hostname == "cc-fr-lau-devbox-01";
+  baoAddr =
+    if isLauDevbox
+    then "https://kv.centralcloud.net"
+    else "http://vault-active.vault.svc.cluster.local:8200";
 in {
   imports = [
     sops-nix.homeManagerModules.sops
@@ -151,11 +160,10 @@ in {
         CMAKE_C_COMPILER_LAUNCHER = "ccache";
         CMAKE_CXX_COMPILER_LAUNCHER = "ccache";
         LETTA_BASE_URL = "http://127.0.0.1:8283";
-        # OpenBao CLI — this devbox runs inside the k3s cluster, so the CLI
-        # talks to the active server's ClusterIP service directly (plain HTTP;
-        # the public edge kv.centralcloud.net is Authentik forward-auth gated
-        # and rejects CLI requests). bao appends /v1 so no trailing slash.
-        BAO_ADDR = "http://vault-active.vault.svc.cluster.local:8200";
+        # OpenBao CLI — see baoAddr above. Inside the k3s cluster the CLI
+        # talks to the active server's ClusterIP service directly (plain HTTP).
+        # bao appends /v1, so no trailing slash.
+        BAO_ADDR = baoAddr;
         FORGEJO_HOST = "git.centralcloud.net";
         # Bare `bash -c` (Claude/Codex/Kimi/jcode) does not source bashrc.
         # Export BASH_ENV so every non-interactive bash hits the shared
@@ -187,7 +195,14 @@ in {
       "npm_config_cache" = "$HOME/.cache/npm";
       NPM_CONFIG_CACHE = "$HOME/.cache/npm";
       NPM_CONFIG_PREFIX = "$HOME/.npm-global";
-    };
+    }
+    // (
+      if isLauDevbox
+      # User services do not inherit session variables, and their scripts
+      # default to the in-cluster Service.
+      then {BAO_ADDR = baoAddr;}
+      else {}
+    );
 
   # home-manager manages its own config file (~/.config/home-manager/).
   programs.home-manager.enable = true;

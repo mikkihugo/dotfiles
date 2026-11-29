@@ -38,6 +38,11 @@ before making non-trivial changes.
 - New files go under `config/` and get linked through a profile manifest —
   don't hand-symlink into `$HOME`.
 
+## Worktrees
+
+Create git worktrees at `<repo-root>/.worktrees/<name>` (gitignored), for every
+agent CLI. Do not create them under `.claude/` or another per-client directory.
+
 ## Agent memory
 
 Coding clients do not keep their own memory. Durable agent memory lives in the

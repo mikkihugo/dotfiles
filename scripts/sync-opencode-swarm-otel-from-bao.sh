@@ -13,12 +13,12 @@ PUBLIC_BASE="https://otel-ingest.centralcloud.net"
 export PATH="${HOME}/.local/bin:/run/current-system/sw/bin:${PATH:-}"
 
 login="${HOME}/.local/bin/bao-login"
-if [[ ! -x "$login" ]]; then
-	echo "sync-opencode-swarm-otel-from-bao: bao-login missing at ${login}" >&2
-	exit 1
-fi
 # Renews ~/.vault-token when it is missing or inside 10 minutes of expiry.
-"$login"
+# Hosts without the helper use the existing token; the reads below report
+# their own failure.
+if [[ -x "$login" ]]; then
+	"$login"
+fi
 
 if ! command -v bao >/dev/null 2>&1; then
 	echo "sync-opencode-swarm-otel-from-bao: bao not in PATH" >&2

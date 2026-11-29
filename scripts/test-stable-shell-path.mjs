@@ -168,7 +168,7 @@ test("Home Manager uses direnv-instant for interactive shells", async () => {
   assert.match(shellModule, /enableFishIntegration = true/);
   assert.match(
     shellModule,
-    /nixosOwnsInteractiveDirenv = lib\.toLower hostname == "cc-se-sto-devbox-01"/,
+    /nixosOwnsInteractiveDirenv = builtins\.elem \(lib\.toLower hostname\) \["cc-se-sto-devbox-01" "cc-fr-lau-devbox-01"\]/,
   );
   assert.match(shellModule, /enableBashIntegration = !nixosOwnsInteractiveDirenv/);
   assert.match(shellModule, /enableZshIntegration = !nixosOwnsInteractiveDirenv/);
@@ -188,13 +188,14 @@ test("the NixOS devbox is the sole interactive direnv hook authority", {
 
   assert.match(
     homeModule,
-    /nixosOwnsInteractiveDirenv = lib\.toLower hostname == "cc-se-sto-devbox-01"/,
+    /nixosOwnsInteractiveDirenv = builtins\.elem \(lib\.toLower hostname\) \["cc-se-sto-devbox-01" "cc-fr-lau-devbox-01"\]/,
   );
   assert.match(homeModule, /enableBashIntegration = !nixosOwnsInteractiveDirenv/);
   assert.match(homeModule, /enableZshIntegration = !nixosOwnsInteractiveDirenv/);
 
   for (const [profile, expected] of [
     ["cc-se-sto-devbox-01", false],
+    ["cc-fr-lau-devbox-01", false],
     // direnv-instant disables programs.direnv bash/zsh hooks on every profile
     // so it can own the interactive path. The generic mhugo fallback is not
     // a second hook authority.

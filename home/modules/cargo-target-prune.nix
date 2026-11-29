@@ -15,7 +15,12 @@
 # Daily prune, niced: jcode's own prune-cargo-target.sh (dry-run by default;
 # --apply here), 3-day freshness floor, in-use detection built in. Fails open:
 # a failed prune leaves the next cycle to catch it.
-{pkgs, ...}: let
+{
+  lib,
+  pkgs,
+  hostname ? "",
+  ...
+}: let
   prune = "$HOME/code/jcode/scripts/prune-cargo-target.sh";
   # One shell so pool + worktree roots share the same nice/ionice and so a
   # missing worktree pool (repo not checked out) cannot abort the pool prune.
@@ -41,20 +46,24 @@
     done
   '';
 in {
-  systemd.user.services.cargo-target-prune = {
-    Unit.Description = "Prune stale jcode cargo-target pool keys and in-tree worktree target/ leftovers (jcode#540)";
-    Service = {
-      Type = "oneshot";
-      ExecStart = "${pkgs.bash}/bin/bash -c 'nice -n19 ionice -c3 ${start}'";
-      WorkingDirectory = "%h/code/jcode";
+  # Operator 2026-11-29: the LAU devbox runs no prune timers but Nix's own;
+  # ergo serve owns maintenance there.
+  config = lib.mkIf (lib.toLower hostname != "cc-fr-lau-devbox-01") {
+    systemd.user.services.cargo-target-prune = {
+      Unit.Description = "Prune stale jcode cargo-target pool keys and in-tree worktree target/ leftovers (jcode#540)";
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${pkgs.bash}/bin/bash -c 'nice -n19 ionice -c3 ${start}'";
+        WorkingDirectory = "%h/code/jcode";
+      };
     };
-  };
-  systemd.user.timers.cargo-target-prune = {
-    Unit.Description = "Daily cargo-target pool + worktree leftover prune";
-    Timer = {
-      OnCalendar = "*-*-* 03:37:00"; # off-herd; after the daily eval churn
-      Persistent = true;
+    systemd.user.timers.cargo-target-prune = {
+      Unit.Description = "Daily cargo-target pool + worktree leftover prune";
+      Timer = {
+        OnCalendar = "*-*-* 03:37:00"; # off-herd; after the daily eval churn
+        Persistent = true;
+      };
+      Install.WantedBy = ["timers.target"];
     };
-    Install.WantedBy = ["timers.target"];
   };
 }

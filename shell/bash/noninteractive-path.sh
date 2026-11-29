@@ -33,7 +33,13 @@ fi
 # surfacing as a bogus "connection refused / OpenBao is down" diagnosis.
 # Mirrors the BAO_ADDR declaration in home/home.nix; keep the two in sync.
 # A caller-supplied BAO_ADDR still wins.
-export BAO_ADDR="${BAO_ADDR:-http://vault-active.vault.svc.cluster.local:8200}"
+if [ -z "${BAO_ADDR:-}" ]; then
+	case "${HOSTNAME%%.*}" in
+	cc-fr-lau-devbox-01) BAO_ADDR=https://kv.centralcloud.net ;;
+	*) BAO_ADDR=http://vault-active.vault.svc.cluster.local:8200 ;;
+	esac
+fi
+export BAO_ADDR
 
 # DIRENV_NIX_EVAL_SLOTS is not exported here on purpose. Its only reader is
 # config/direnv/direnvrc, which defaults it to 4 itself, so the default lives

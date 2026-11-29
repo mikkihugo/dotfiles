@@ -64,12 +64,19 @@ in {
   # A fresh activation must converge on the managed mise too: the symlink
   # target is a mutable path, so it cannot be a declarative home.file link.
   #
-  # Upgrades the managed mise on every activation (`hms`), then re-links. No
-  # timer: the only scheduled user timers are Nix GC. Scoped to the
+  # Upgrades the managed mise on every activation (`hms`), then re-links,
+  # instead of adding a dedicated upgrade timer. Scoped to the
   # packslip-verified `mise` entry, so a release packslip has not accepted yet
-  # is skipped and picked up on a later activation. Bounded and non-fatal: an
-  # offline or slow upgrade warns and activation continues on the current
-  # managed mise.
+  # is skipped and picked up on a later activation. Bounded and non-fatal
+  # (SIGTERM at 180s, SIGKILL 10s later): an offline or slow upgrade warns and
+  # activation continues on the current managed mise.
+  #
+  # Rollback note: the managed mise lives outside the Nix store
+  # (~/.local/share/mise/installs/mise/latest), so `home-manager` generation
+  # rollback does NOT downgrade it -- the newer mise stays. `latest` resolves
+  # to the highest installed version, so to downgrade: pin the wanted version
+  # for `mise` under [tools] in config/mise/config.toml (it is "latest"),
+  # `mise uninstall mise@<newer>`, then re-run activation.
   #
   # Runs after retireMisePython, because any mise invocation re-points the shim
   # farm at the mise it finds on PATH. This step has to be the last one that
@@ -81,7 +88,7 @@ in {
     ] ''
       mise_bin="$HOME/.local/bin/mise"
       [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
-      if ! MISE_YES=1 ${pkgs.coreutils}/bin/timeout 180 "$mise_bin" upgrade mise; then
+      if ! MISE_YES=1 ${pkgs.coreutils}/bin/timeout -k 10 180 "$mise_bin" upgrade mise; then
         echo "linkManagedMise: mise upgrade mise failed or timed out; keeping current managed mise" >&2
       fi
       unset mise_bin

@@ -51,3 +51,18 @@ Claude Code operating in these repos **must**:
   non-compliant commits regardless of what Claude does or does not read.
 - Any AI agent that ignores this ADR is operating outside the agreed contract
   for this repository.
+
+## Amendment 2026-11-29: user-level agent instructions
+
+Scope narrowed. The ban covers **repository instruction files as a source of
+standards** (standards stay in `docs/adr/` and tooling). It does not cover the
+user-level instruction files that agent CLIs read from `$HOME`:
+`config/claude/CLAUDE.md` (→ `~/.claude/CLAUDE.md`) and
+`config/codex/AGENTS.md`, `config/codex/developer-instructions.md`,
+`config/codex/agents/*.toml` (→ `~/.codex/`), deployed by
+`home/modules/agent-instructions.nix`.
+
+Why: on 2026-11-19 (`8169dc5`) Codex instructions left this repo for a
+standalone `~/.codex`; by 2026-11-29 no host had them any more, and Claude's
+global file existed on only one host. Keeping them here gives every host the
+same rules and keeps their history. Operator decision (mhugo), 2026-11-29.

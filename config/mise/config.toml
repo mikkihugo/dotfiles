@@ -27,8 +27,6 @@ mise = "latest"
 # the JS bundle (node + main.mjs); the native binary starts faster and is
 # self-contained. Upstream owns the update path; see home.nix sessionPath.
 "github:aaif-goose/goose" = "latest"
-# Qoder CLI is not in the mise registry; follow the latest OSS release tarball.
-"http:qodercli" = "latest"
 "github:vinhnx/vtcode" = "latest"
 # Copilot CLI: unpinned (2026-10-24). The old "1.0.83 hook regression" pin was
 # a false premise — the installed binary was already 1.0.103, because copilot's
@@ -87,6 +85,9 @@ KIMI_MODEL_MAX_COMPLETION_TOKENS = "32768"
 yes = true
 # Auto-trust mise config files in own repos (covers git worktrees, which
 # otherwise prompt per-path on every new worktree).
-trusted_config_paths = ["/home/mhugo/code", "/home/mhugo/.dotfiles"]
+trusted_config_paths = ["/home/mhugo/code", "/home/mhugo/.dotfiles", "/srv/infra"]
 minimum_release_age = "1h"
 all_compile = false
+# gcloud@latest resolves from a slow Google index; the 3s default timed out
+# on every shell start.
+fetch_remote_versions_timeout = "15s"

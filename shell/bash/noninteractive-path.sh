@@ -35,8 +35,8 @@ fi
 # A caller-supplied BAO_ADDR still wins.
 if [ -z "${BAO_ADDR:-}" ]; then
 	case "${HOSTNAME%%.*}" in
-	cc-fr-lau-devbox-01) BAO_ADDR=https://kv.centralcloud.net ;;
-	*) BAO_ADDR=http://vault-active.vault.svc.cluster.local:8200 ;;
+	cc-se-sto-devbox-01) BAO_ADDR=http://vault-active.vault.svc.cluster.local:8200 ;;
+	*) BAO_ADDR=https://kv.centralcloud.net ;;
 	esac
 fi
 export BAO_ADDR

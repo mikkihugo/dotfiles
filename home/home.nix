@@ -23,14 +23,16 @@
     LANG = "C.UTF-8";
     LC_ALL = "C.UTF-8";
   };
-  # The devbox in eu-0001 has no in-cluster OpenBao Service until OpenBao moves
-  # there, so it uses the public address. shell/bash/noninteractive-path.sh
-  # repeats this choice for shells that do not read session variables.
-  isLauDevbox = hostname == "cc-fr-lau-devbox-01";
+  # Only cc-se-sto-devbox-01 is a k3s node that resolves the in-cluster
+  # OpenBao Service. Every other profile (the eu-0001 Lau devbox, WSL
+  # mikki-bunker, the laptop) uses the public address.
+  # shell/bash/noninteractive-path.sh repeats this choice for shells that do
+  # not read session variables.
+  hasInClusterOpenBao = hostname == "cc-se-sto-devbox-01";
   baoAddr =
-    if isLauDevbox
-    then "https://kv.centralcloud.net"
-    else "http://vault-active.vault.svc.cluster.local:8200";
+    if hasInClusterOpenBao
+    then "http://vault-active.vault.svc.cluster.local:8200"
+    else "https://kv.centralcloud.net";
 in {
   imports = [
     sops-nix.homeManagerModules.sops
@@ -197,7 +199,7 @@ in {
       NPM_CONFIG_PREFIX = "$HOME/.npm-global";
     }
     // (
-      if isLauDevbox
+      if !hasInClusterOpenBao
       # User services do not inherit session variables, and their scripts
       # default to the in-cluster Service.
       then {BAO_ADDR = baoAddr;}

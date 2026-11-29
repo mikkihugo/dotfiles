@@ -74,4 +74,33 @@ in {
     ] ''
       ${linkManagedMise}
     '';
+
+  # Daily upgrade of mise itself only — not every tool. The removed
+  # mise-auto-update.timer upgraded all tools and failed on signed-release
+  # verification; this one is scoped to the packslip-verified `mise` entry, so a
+  # release packslip has not accepted yet is skipped (logged, not fatal) and
+  # picked up on a later run. Logs: journalctl --user -u mise-self-upgrade.
+  systemd.user.services.mise-self-upgrade = {
+    Unit.Description = "Upgrade the managed mise through the packslip backend";
+    Service = {
+      Type = "oneshot";
+      Environment = ["MISE_YES=1"];
+      ExecStart = toString (pkgs.writeShellScript "mise-self-upgrade" ''
+        set -euo pipefail
+        mise_bin="$HOME/.local/bin/mise"
+        [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
+        "$mise_bin" upgrade mise
+        ${linkManagedMise}
+      '');
+    };
+  };
+  systemd.user.timers.mise-self-upgrade = {
+    Unit.Description = "Daily managed-mise upgrade";
+    Timer = {
+      OnCalendar = "daily";
+      RandomizedDelaySec = "2h";
+      Persistent = true;
+    };
+    Install.WantedBy = ["timers.target"];
+  };
 }

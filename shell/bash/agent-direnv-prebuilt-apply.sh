@@ -87,34 +87,6 @@ _agent_direnv_prebuilt_apply_dump() {
 	return 0
 }
 
-_agent_direnv_prebuilt_newest_dump_for_repo() {
-	local repo="$1"
-	local meta m meta_repo expires_at created now best_created=0 best_dump=
-	now="$(date +%s)"
-	for meta in "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agent-direnv"/*.meta; do
-		[ -f "$meta" ] && [ -r "$meta" ] || continue
-		meta_repo="$(awk -F= '$1 == "repo" {print $2; exit}' "$meta")"
-		[ "$meta_repo" = "$repo" ] || continue
-		expires_at="$(awk -F= '$1 == "expires_at" {print $2; exit}' "$meta")"
-		case "$expires_at" in
-		'' | *[!0-9]*) continue ;;
-		esac
-		[ "$now" -le "$expires_at" ] || continue
-		created="$(awk -F= '$1 == "created_at" {print $2; exit}' "$meta")"
-		case "$created" in
-		'' | *[!0-9]*) continue ;;
-		esac
-		m="${meta%.meta}.bash"
-		[ -f "$m" ] && [ -r "$m" ] || continue
-		if [ "$created" -gt "$best_created" ]; then
-			best_created=$created
-			best_dump=$m
-		fi
-	done
-	[ -n "$best_dump" ] || return 1
-	printf '%s\n' "$best_dump"
-}
-
 # The repository root a direnv-instant dump was produced for.
 #
 # direnv-instant's cache directory name is a Rust DefaultHasher over the

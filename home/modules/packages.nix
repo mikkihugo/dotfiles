@@ -44,6 +44,39 @@
     grex # generate regex from example strings
     difftastic # structural diff (understands syntax, not just lines)
 
+    # Repo and lane audit — the /srv/infra docs/runbooks/lane-audit-funnel.md
+    # toolkit. Kept in the profile (not ad-hoc `nix shell`) so store paths are
+    # GC-rooted.
+    gfold # status table across many repos/worktrees (dirty/unpushed lanes)
+    fclones # group duplicate working trees
+    scc # LOC + complexity per lane (separates config-only from real code)
+    zoekt # trigram code search across many branches/repos
+    universal-ctags # symbol index alongside zoekt
+    git-sizer # repository size and health metrics
+    git-absorb # fold fixups into the right earlier commits
+    git-branchless # smartlog + restack for stacked branches
+    git-filter-repo # history rewriting (large files, leaked secrets)
+    gita # status/fetch across many repos at once
+
+    # Structural merge drivers (jj resolve --tool <name>; see modules/jj config).
+    mergiraf # tree-sitter 3-way merge for code
+    weave # entity-level merge: functions/classes/imports as sets (from unstable overlay)
+
+    # Diff viewers beyond delta/difftastic/diffstat above.
+    diffsitter # tree-sitter AST diff (ignores formatting-only changes)
+    riffdiff # highlights changed words inside changed lines
+    icdiff # side-by-side colored diff
+    diff-so-fancy # human-friendly git diff pager
+    colordiff # colorized diff(1)
+    ydiff # side-by-side terminal diff viewer
+    dyff # semantic YAML/JSON diff (k8s manifests)
+    diffoscopeMinimal # in-depth diff of archives, binaries, store paths
+
+    # Terminal images: Windows Terminal Preview renders sixel, and tmux 3.6
+    # (built --enable-sixel) passes it through over SSH.
+    chafa # image/GIF viewer: `chafa -f sixel img.png`
+    libsixel # img2sixel encoder
+
     # bat-extras — bat-powered wrappers for standard tools
     bat-extras.batman # man pages with syntax highlighting
     bat-extras.batgrep # ripgrep output through bat

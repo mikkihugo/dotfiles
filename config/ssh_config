@@ -125,6 +125,16 @@ Host cc-se-sto-devbox-01
     IdentityFile ~/.ssh/personal_admin_id_ed25519
     IdentitiesOnly yes
 
+# Daily-driver devbox. tl.centralcloud.net is its host-fleet DNS alias
+# (/srv/infra fleet/dns.nix); HostKeyAlias keeps one known_hosts identity for
+# every name so a future alias move fails loudly instead of prompting.
+Host cc-fr-lau-devbox-01 tl tl.centralcloud.net
+    HostName 95.111.248.54
+    HostKeyAlias cc-fr-lau-devbox-01
+    User mhugo
+    IdentityFile ~/.ssh/personal_admin_id_ed25519
+    IdentitiesOnly yes
+
 # Stockholm core node (not the devbox).
 Host cc-se-sto-core-01
     HostName 207.2.123.59

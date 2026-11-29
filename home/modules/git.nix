@@ -99,6 +99,21 @@ in {
           default-command = "log"; # `jj` alone shows the commit graph
           diff-formatter = "difft";
         };
+        # Structural merge drivers: `jj resolve --tool weave|mergiraf`.
+        # Argument contracts from `weave-driver --help` and the lane-audit
+        # runbook (/srv/infra docs/runbooks/lane-audit-funnel.md).
+        merge-tools = {
+          weave = {
+            program = "${pkgs.weave}/bin/weave-driver";
+            merge-args = ["$base" "$left" "$right" "-o" "$output" "-l" "$marker_length" "-p" "$path"];
+            merge-conflict-exit-codes = [1];
+            conflict-marker-style = "git";
+          };
+          mergiraf = {
+            program = "${pkgs.mergiraf}/bin/mergiraf";
+            merge-args = ["merge" "--fast" "-o" "$output" "$base" "$left" "$right"];
+          };
+        };
         "--scope" = [
           {
             "--when".repositories = [

@@ -220,6 +220,10 @@
           })
           (_final: prev: {
             ast-grep = nixpkgs-unstable.legacyPackages.${sys}.ast-grep;
+            # weave (entity-level merge driver, `jj resolve --tool weave`) is not
+            # in the pinned nixpkgs; unstable carries 0.5.4 with the libgit2
+            # build fix (nixpkgs #585655).
+            inherit (nixpkgs-unstable.legacyPackages.${sys}) weave;
             inherit (nixpkgs-unstable.legacyPackages.${sys}) ripgrep;
             # git 2.56.0 for the user only (programs.git.package). Replacing
             # `git` itself rebuilds everything that depends on it, none of which

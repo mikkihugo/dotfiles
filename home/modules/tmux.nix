@@ -26,6 +26,22 @@
       set -g default-shell "${pkgs.zsh}/bin/zsh"
       set -g default-command "${pkgs.zsh}/bin/zsh -l"
 
+      # Pass the active pane's title (set by Claude Code, jcode, etc. via
+      # OSC 0/2) through to the outer terminal tab, e.g. Windows Terminal
+      # over SSH.
+      set -g set-titles on
+      set -g set-titles-string "#T"
+      set -g allow-rename on
+
+      # Outer terminals (Windows Terminal, WezTerm) advertise xterm-256color
+      # but render 24-bit color, hyperlinks, styled underlines and OSC 52
+      # clipboard; tell tmux so colors and copy survive the hop.
+      set -as terminal-features ",xterm-256color:RGB:hyperlinks:usstyle:clipboard:extkeys"
+      set -as terminal-features ",xterm*:RGB"
+      set -g set-clipboard on
+      set -g extended-keys on
+      set -g focus-events on
+
       set -g pane-base-index 1
       set -g renumber-windows on
 
@@ -53,4 +69,25 @@
       bind C-a send-prefix
     '';
   };
+
+  # One tmux session per terminal tab, recoverable after a network drop; the
+  # Windows Terminal devbox profile runs `ssh -t devbox tmux-resume`.
+  home.packages = [
+    (pkgs.writeShellApplication {
+      name = "tmux-resume";
+      runtimeInputs = [pkgs.tmux pkgs.gawk pkgs.coreutils];
+      text = ''
+    # tmux-resume — one tmux session per terminal tab, recoverable after a drop.
+    # Attaches the oldest detached session if any exists (a tab that lost its
+    # network); otherwise starts a new session. N tabs therefore get N independent
+    # sessions, and each reconnecting tab picks up one orphaned session.
+    detached_session="$(tmux list-sessions -F '#{session_attached} #{session_created} #{session_name}' 2>/dev/null \
+      | awk '$1 == 0' | sort -k2,2n | head -n1 | cut -d' ' -f3- || true)"
+    if [ -n "$detached_session" ]; then
+      exec tmux attach-session -t "=$detached_session"
+    fi
+    exec tmux new-session
+      '';
+    })
+  ];
 }

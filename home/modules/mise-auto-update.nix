@@ -64,6 +64,13 @@ in {
   # A fresh activation must converge on the managed mise too: the symlink
   # target is a mutable path, so it cannot be a declarative home.file link.
   #
+  # Upgrades the managed mise on every activation (`hms`), then re-links. No
+  # timer: the only scheduled user timers are Nix GC. Scoped to the
+  # packslip-verified `mise` entry, so a release packslip has not accepted yet
+  # is skipped and picked up on a later activation. Bounded and non-fatal: an
+  # offline or slow upgrade warns and activation continues on the current
+  # managed mise.
+  #
   # Runs after retireMisePython, because any mise invocation re-points the shim
   # farm at the mise it finds on PATH. This step has to be the last one that
   # touches mise, or the shim farm keeps pointing at the nixpkgs binary.
@@ -72,6 +79,12 @@ in {
       "installPackages"
       "retireMisePython"
     ] ''
+      mise_bin="$HOME/.local/bin/mise"
+      [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
+      if ! MISE_YES=1 ${pkgs.coreutils}/bin/timeout 180 "$mise_bin" upgrade mise; then
+        echo "linkManagedMise: mise upgrade mise failed or timed out; keeping current managed mise" >&2
+      fi
+      unset mise_bin
       ${linkManagedMise}
     '';
 }

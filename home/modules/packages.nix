@@ -145,6 +145,7 @@
     nix-fast-build # parallel evaluation/build, used by the repository check
     nh # builds, shows the generation diff, then activates Home Manager
     kubectl # Kubernetes CLI for Flux/k3s validation and ops
+    kubectl-linstor # Piraeus LINSTOR admin client (kubectl linstor)
     kubernetes-helm # K8s package manager (chart install/upgrade)
     fluxcd # Flux CD CLI (GitOps reconciliation)
     kubectx # fast K8s context switching (`kubectx`, `kubens`)

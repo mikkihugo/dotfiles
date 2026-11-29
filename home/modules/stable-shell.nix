@@ -200,6 +200,8 @@ in {
     text = ''
       # NixOS /run may be hidden; jcode and other user services use this SHELL.
       SHELL=${storeBash}
+      # Append after NixOS sets the user service PATH in 50-systemd-path.conf.
+      PATH=$PATH:$HOME/.npm-global/bin
     '';
     force = true;
   };

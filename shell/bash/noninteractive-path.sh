@@ -22,6 +22,12 @@ if [ -z "${__CC_LOCALBIN_FIRST:-}" ]; then
 	export __CC_LOCALBIN_FIRST=1
 fi
 
+# Agent shells can start without Home Manager's session PATH.
+case ":$PATH:" in
+*":$HOME/.npm-global/bin:"*) ;;
+*) export PATH="${PATH:+$PATH:}$HOME/.npm-global/bin" ;;
+esac
+
 # Enter Nix once for Claude/Codex/goose/kimi `bash -c` via BASH_ENV.
 # shellcheck disable=SC1091
 [ -f "$HOME/.dotfiles/shell/bash/direnv-export.sh" ] &&

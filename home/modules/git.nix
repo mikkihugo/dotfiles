@@ -25,6 +25,7 @@ in {
     # navigate=true lets you jump between hunks with n/N in less.
     git = {
       enable = true;
+      package = pkgs.git-latest;
       settings = {
         user = {
           name = "Mikael Hugo";

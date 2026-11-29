@@ -221,8 +221,10 @@
           (_final: prev: {
             ast-grep = nixpkgs-unstable.legacyPackages.${sys}.ast-grep;
             inherit (nixpkgs-unstable.legacyPackages.${sys}) ripgrep;
-            # git 2.56.0: the fleet-canonical nixpkgs pin ships 2.54.0.
-            inherit (nixpkgs-unstable.legacyPackages.${sys}) git;
+            # git 2.56.0 for the user only (programs.git.package). Replacing
+            # `git` itself rebuilds everything that depends on it, none of which
+            # is in a binary cache.
+            git-latest = nixpkgs-unstable.legacyPackages.${sys}.git;
             inherit (import nixpkgs-jujutsu {system = sys;}) jujutsu;
             inherit (nixpkgs-unstable.legacyPackages.${sys}) mise;
             # vultr-cli 3.11.0: from nixpkgs-unstable so the Nix build serves

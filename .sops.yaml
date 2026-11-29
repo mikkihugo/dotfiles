@@ -10,18 +10,10 @@ keys:
   # mail-hugo-new server (Headscale host)
   - &mail_hugo_key age144mj9rzctzrqxnmw9x6p8s4jtww94rk7jlwtnc833yd6a90lmptqdagdkr
 
-  # cc-fr-lau-devbox-01 own key: builder SSH secret only
+  # cc-fr-lau-devbox-01 own key
   - &devbox_lau_key age1vm4dcjw2s3xg9wrmld9q72ky2n0rtx7lg6gv4hujpdyq9m05wqxqlykcm2
 
 creation_rules:
-  - path_regex: secrets/personal-servers-ssh\.yaml$
-    key_groups:
-      - age:
-          - *dotfiles_key
-          - *ogt_key
-          - *ssh_key
-          - *mail_hugo_key
-          - *devbox_lau_key
   - path_regex: secrets/.*\.(yaml|json|env\.enc|envrc\.enc)$
     key_groups:
       - age:
@@ -29,3 +21,4 @@ creation_rules:
           - *ogt_key
           - *ssh_key
           - *mail_hugo_key
+          - *devbox_lau_key

@@ -11,25 +11,23 @@
 #   ~/.claude/CLAUDE.md           Claude Code global instructions
 #
 # Contract:
-#   - AGENTS.md and CLAUDE.md are out-of-store symlinks into the ~/.dotfiles
-#     checkout, so in-session edits (Claude `#` memory, agents editing their
-#     own rules) land in the working tree and are committed like any change.
-#   - Agent roles are store links (read-only; edit them in the repo).
+#   - AGENTS.md, CLAUDE.md and the agent roles are store links (read-only):
+#     the target always exists, whatever state the host's ~/.dotfiles checkout
+#     is in. Change them in this repo and re-run `hms`.
 #   - ~/.codex/config.toml stays Codex-owned and writable (why it left this
-#     repo on 2026-11-19, 8169dc5). Activation replaces only its top-level
-#     `developer_instructions` value with config/codex/developer-instructions.md
-#     and validates the result as TOML before writing.
+#     repo on 2026-11-19, 8169dc5). Activation sets only its top-level
+#     `developer_instructions` value from config/codex/developer-instructions.md
+#     with tomlkit (comments, order and every other key preserved) and refuses
+#     to write unless every other key parses back identical.
 #
 # Failure boundary: user home only. A config.toml that fails to parse is left
 # untouched and activation warns.
 {
-  config,
   lib,
   pkgs,
   ...
 }: let
-  dotfilesCheckout = "${config.home.homeDirectory}/.dotfiles";
-  liveLink = repoPath: config.lib.file.mkOutOfStoreSymlink "${dotfilesCheckout}/${repoPath}";
+  pythonWithTomlkit = pkgs.python3.withPackages (pythonPackages: [pythonPackages.tomlkit]);
   codexAgentRoleFiles = builtins.attrNames (builtins.readDir ../../config/codex/agents);
   codexAgentRoleLinks = lib.listToAttrs (map (roleFile:
     lib.nameValuePair ".codex/agents/${roleFile}" {
@@ -38,27 +36,28 @@
     })
   codexAgentRoleFiles);
   mergeCodexDeveloperInstructions = pkgs.writeText "merge-codex-developer-instructions.py" ''
-    import pathlib, re, sys, tomllib
+    import pathlib, sys, tomllib, tomlkit
 
     config_path = pathlib.Path(sys.argv[1])
     instructions = pathlib.Path(sys.argv[2]).read_text().rstrip("\n")
-    if '"""' in instructions:
-        sys.exit("developer-instructions.md must not contain triple quotes")
-
     original = config_path.read_text() if config_path.exists() else ""
     try:
-        tomllib.loads(original)
+        before = tomllib.loads(original)
     except tomllib.TOMLDecodeError as exc:
         sys.exit(f"{config_path} does not parse; left untouched: {exc}")
 
-    block = 'developer_instructions = """\n' + instructions + '\n"""\n'
-    existing = re.compile(r'^developer_instructions\s*=\s*""".*?^"""\s*$\n?', re.S | re.M)
-    without_old = existing.sub("", original, count=1)
-    updated = block + ("\n" if without_old and not without_old.startswith("\n") else "") + without_old
+    document = tomlkit.parse(original)
+    document["developer_instructions"] = tomlkit.string("\n" + instructions + "\n", multiline=True)
+    updated = tomlkit.dumps(document)
+    after = tomllib.loads(updated)
 
-    parsed = tomllib.loads(updated)
-    if parsed.get("developer_instructions", "").rstrip("\n") != instructions:
-        sys.exit("merged config.toml does not round-trip developer_instructions")
+    def others(parsed):
+        return {key: value for key, value in parsed.items() if key != "developer_instructions"}
+
+    if others(after) != others(before):
+        sys.exit("merge would change keys other than developer_instructions; left untouched")
+    if after["developer_instructions"].strip("\n") != instructions:
+        sys.exit("developer_instructions does not round-trip; left untouched")
     if updated != original:
         config_path.write_text(updated)
         config_path.chmod(0o600)
@@ -67,11 +66,11 @@ in {
   home.file =
     {
       ".codex/AGENTS.md" = {
-        source = liveLink "config/codex/AGENTS.md";
+        source = ../../config/codex/AGENTS.md;
         force = true;
       };
       ".claude/CLAUDE.md" = {
-        source = liveLink "config/claude/CLAUDE.md";
+        source = ../../config/claude/CLAUDE.md;
         force = true;
       };
     }
@@ -79,7 +78,7 @@ in {
 
   home.activation.mergeCodexDeveloperInstructions = lib.hm.dag.entryAfter ["writeBoundary"] ''
     mkdir -p "$HOME/.codex"
-    if ! ${pkgs.python3}/bin/python3 ${mergeCodexDeveloperInstructions} \
+    if ! ${pythonWithTomlkit}/bin/python3 ${mergeCodexDeveloperInstructions} \
       "$HOME/.codex/config.toml" ${../../config/codex/developer-instructions.md}; then
       echo "mergeCodexDeveloperInstructions: ~/.codex/config.toml left unchanged" >&2
     fi

@@ -49,11 +49,11 @@
     # (`nixpkgs_rev`). This is that rev, pinned explicitly: no cross-repo
     # flake input to go stale, no branch float, and the lock is
     # reproducible. Bump it together with Engine's, then re-lock nixpkgs.
-    nixpkgs.url = "github:NixOS/nixpkgs/6fcc160353f63555b560f25588925133c8f61f2a";
+    nixpkgs.url = "github:NixOS/nixpkgs/113c61690ba6e41a3ad5d24e97c0e34f87667543"; # nixos-26.11
 
-    # Go from a pinned stable nixos-26.05 package set.
+    # Go from a pinned stable nixos-26.11 package set.
     nixpkgs-go = {
-      url = "github:NixOS/nixpkgs/f68407657ad294471eb4b2e65d193df26edf729f";
+      url = "github:NixOS/nixpkgs/113c61690ba6e41a3ad5d24e97c0e34f87667543"; # nixos-26.11
       flake = false;
     };
 
@@ -83,7 +83,8 @@
 
     # Home Manager release branch follows the matching nixpkgs release.
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      # master is release 26.11 (pre-branch); move to release-26.11 once it is cut.
+      url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

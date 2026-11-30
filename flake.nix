@@ -345,6 +345,15 @@
                 test "$(bash ${./scripts/current-home-profile})" = cc-fr-lau-devbox-01
                 touch "$out"
               '';
+          codex-instructions =
+            pkgs.runCommand "codex-instructions-test" {
+              nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.tomlkit]))];
+            } ''
+              cp -r ${./.} source
+              chmod -R u+w source
+              python source/tests/test_codex_instructions.py
+              touch "$out"
+            '';
           format =
             pkgs.runCommand "dotfiles-format-check-${sys}" {
               src = ./.;

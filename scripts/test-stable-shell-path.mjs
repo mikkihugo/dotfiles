@@ -1050,7 +1050,27 @@ for name in ['direnv', 'nix', 'systemctl', 'sleep', 'setsid']:
     p.write_text('#!' + BASH + '\nprintf "%s\\n" ' + name + ' >> "$SENTINEL"\nexit 1\n')
     p.chmod(0o755)
 strip = bins / 'strip'
-strip.write_text('#!' + BASH + '\nif [ "${'${'}1:-}" = --validate ]; then cat >/dev/null; else cat; fi\n')
+# --identity stands in for the shared validator's key: it hashes the same
+# material as fixture() below, so changed declared inputs still miss.
+strip.write_text('#!' + BASH + '''
+if [ "$1" = --identity ]; then
+  shift
+  while [ $# -gt 1 ]; do
+    case $1 in --admit-root) r=$2 ;; --repository) repo=$2 ;; --identity-system) sys=$2 ;; --identity-devshell) ds=$2 ;; esac
+    shift 2
+  done
+  d() { if [ -f "$1" ] && [ ! -L "$1" ]; then sha256sum <"$1" | cut -d" " -f1; else echo -; fi; }
+  {
+    printf "repo:%s\\nsystem:%s\\ndevShell:%s\\n" "$repo" "$sys" "$ds"
+    for n in .envrc flake.lock flake.nix; do printf "%s:%s\\n" "$n" "$(d "$r/$n")"; done
+    printf "inputs:%s\\n" "$(d "$r/.agent-direnv-inputs")"
+    if [ -f "$r/.agent-direnv-inputs" ]; then
+      while IFS= read -r i || [ -n "$i" ]; do [ -n "$i" ] && printf "input:%s:%s\\n" "$i" "$(d "$r/$i")"; done <"$r/.agent-direnv-inputs"
+    fi
+    printf "rebind:-\\n"
+  } | sha256sum | cut -d" " -f1
+elif [ "$1" = --validate ]; then cat >/dev/null; else cat; fi
+''')
 strip.chmod(0o755)
 (root / '.envrc').write_text('fixture\n')
 (root / 'flake.nix').write_text('fixture\n')

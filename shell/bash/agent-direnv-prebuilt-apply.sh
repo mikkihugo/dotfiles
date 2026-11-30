@@ -47,6 +47,40 @@ _agent_direnv_bind_engine_workspace() {
 	. "$bind_script" "$root"
 }
 
+# Refuse an .agent-direnv-inputs that names anything outside identity_root.
+# The key itself comes from the shared validator; this is a cheap fail-closed
+# pre-check so an escaping entry is a miss even if the validator would hash it.
+_agent_direnv_prebuilt_inputs_contained() {
+	local identity_root="$1" inputs="$1/.agent-direnv-inputs"
+	local declared resolved_root resolved_input
+	[ -e "$inputs" ] || return 0
+	[ -f "$inputs" ] && [ ! -L "$inputs" ] || return 1
+	resolved_root="$(realpath -e -- "$identity_root")" || return 1
+	while IFS= read -r declared || [ -n "$declared" ]; do
+		declared="${declared#"${declared%%[![:space:]]*}"}"
+		declared="${declared%"${declared##*[![:space:]]}"}"
+		[ -n "$declared" ] && [ "${declared#\#}" = "$declared" ] || continue
+		case "$declared" in
+		/* | ../* | */../* | */.. | *'*'* | *'?'* | *'['* | *']'*) return 1 ;;
+		esac
+		resolved_input="$(realpath -m -- "$identity_root/$declared")" || return 1
+		case "$resolved_input" in "$resolved_root"/*) ;; *) return 1 ;; esac
+	done <"$inputs"
+}
+
+# Dump key for identity_root. The shared validator computes the scoped-source
+# projection so producer, consumer and admission agree byte-for-byte; an
+# unavailable helper or identity is a cache miss.
+_agent_direnv_prebuilt_identity_key() {
+	local identity_root="$1" repo="$2" system="$3" devshell="$4" strip_helper key
+	_agent_direnv_prebuilt_inputs_contained "$identity_root" || return 1
+	strip_helper="$(_agent_direnv_prebuilt_strip_helper)" || return 1
+	key="$("$strip_helper" --identity --admit-root "$identity_root" --repository "$repo" \
+		--identity-system "$system" --identity-devshell "$devshell")" || return 1
+	[[ "$key" =~ ^[0-9a-f]{64}$ ]] || return 1
+	printf '%s\n' "$key"
+}
+
 _agent_direnv_prebuilt_header_matches() {
 	local header="$1" repo="$2" key="$3" system="$4" devshell="$5"
 	case "$header" in
@@ -239,11 +273,9 @@ agent_direnv_prebuilt_try_direnv_instant() {
 agent_direnv_prebuilt_try_apply() {
 	local root="${1:-$PWD}"
 	local repo consumer_kind identity_root apply_dump
-	local system devshell rebind rebind_digest inputs_digest material name path digest key
+	local system devshell rebind key
 	local dump meta schema meta_repo meta_key meta_system meta_devshell meta_rebind
-	local created_at expires_at now header strip_helper resolved_root resolved_input
-	local -a declared_inputs=() protected_args=()
-	local declared
+	local created_at expires_at now header strip_helper
 
 	[ -n "${BASH_VERSION:-}" ] || return 1
 	identity_root="$root"
@@ -290,31 +322,8 @@ agent_direnv_prebuilt_try_apply() {
 	system="${NIX_SYSTEM:-x86_64-linux}"
 	devshell=default
 	rebind=-
-	rebind_digest=-
-	inputs_digest=-
-	declared_inputs=()
 
-	if [ -e "$identity_root/.agent-direnv-inputs" ]; then
-		[ -f "$identity_root/.agent-direnv-inputs" ] && [ ! -L "$identity_root/.agent-direnv-inputs" ] || return 1
-		inputs_digest="$(sha256sum -- "$identity_root/.agent-direnv-inputs")"
-		inputs_digest="${inputs_digest%% *}"
-		while IFS= read -r declared || [ -n "$declared" ]; do
-			declared="${declared#"${declared%%[![:space:]]*}"}"
-			declared="${declared%"${declared##*[![:space:]]}"}"
-			[ -n "$declared" ] && [ "${declared#\#}" = "$declared" ] || continue
-			case "$declared" in
-			/* | ../* | */../* | */.. | *'*'* | *'?'* | *'['* | *']'*) return 1 ;;
-			esac
-			resolved_root="$(realpath -e -- "$identity_root")" || return 1
-			resolved_input="$(realpath -m -- "$identity_root/$declared")" || return 1
-			case "$resolved_input" in "$resolved_root"/*) ;; *) return 1 ;; esac
-			declared_inputs+=("$declared")
-		done <"$identity_root/.agent-direnv-inputs"
-	fi
-
-	strip_helper="$(_agent_direnv_prebuilt_strip_helper)" || return 1
-	key="$("$strip_helper" --identity --admit-root "$identity_root" --repository "$repo" --identity-system "$system" --identity-devshell "$devshell")" || return 1
-	[[ "$key" =~ ^[0-9a-f]{64}$ ]] || return 1
+	key="$(_agent_direnv_prebuilt_identity_key "$identity_root" "$repo" "$system" "$devshell")" || return 1
 	dump="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agent-direnv/$key.bash"
 	meta="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agent-direnv/$key.meta"
 	[ -f "$dump" ] && [ ! -L "$dump" ] && [ -r "$dump" ] && [ ! -w "$dump" ] || return 1
@@ -386,10 +395,9 @@ agent_direnv_prebuilt_write_snapshot() {
 	local root="$1"
 	local out_dir="$2"
 	local repo identity_root
-	local system devshell rebind_digest inputs_digest material name path digest key
+	local system devshell name key
 	local dump meta schema meta_repo meta_key meta_system meta_devshell meta_rebind created_at expires_at now header strip_helper stripped
-	local -a declared_inputs=()
-	local declared resolved_root resolved_input stat_result
+	local stat_result
 
 	[ -n "${BASH_VERSION:-}" ] || return 1
 	[ -n "$root" ] && [ -n "$out_dir" ] || return 1
@@ -403,31 +411,8 @@ agent_direnv_prebuilt_write_snapshot() {
 
 	system="${NIX_SYSTEM:-x86_64-linux}"
 	devshell=default
-	rebind_digest=-
-	inputs_digest=-
-	declared_inputs=()
 
-	if [ -e "$identity_root/.agent-direnv-inputs" ]; then
-		[ -f "$identity_root/.agent-direnv-inputs" ] && [ ! -L "$identity_root/.agent-direnv-inputs" ] || return 1
-		inputs_digest="$(sha256sum -- "$identity_root/.agent-direnv-inputs")"
-		inputs_digest="${inputs_digest%% *}"
-		while IFS= read -r declared || [ -n "$declared" ]; do
-			declared="${declared#"${declared%%[![:space:]]*}"}"
-			declared="${declared%"${declared##*[![:space:]]}"}"
-			[ -n "$declared" ] && [ "${declared#\#}" = "$declared" ] || continue
-			case "$declared" in
-			/* | ../* | */../* | */.. | *'*'* | *'?'* | *'['* | *']'*) return 1 ;;
-			esac
-			resolved_root="$(realpath -e -- "$identity_root")" || return 1
-			resolved_input="$(realpath -m -- "$identity_root/$declared")" || return 1
-			case "$resolved_input" in "$resolved_root"/*) ;; *) return 1 ;; esac
-			declared_inputs+=("$declared")
-		done <"$identity_root/.agent-direnv-inputs"
-	fi
-
-	strip_helper="$(_agent_direnv_prebuilt_strip_helper)" || return 1
-	key="$("$strip_helper" --identity --admit-root "$identity_root" --repository "$repo" --identity-system "$system" --identity-devshell "$devshell")" || return 1
-	[[ "$key" =~ ^[0-9a-f]{64}$ ]] || return 1
+	key="$(_agent_direnv_prebuilt_identity_key "$identity_root" "$repo" "$system" "$devshell")" || return 1
 	dump="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agent-direnv/$key.bash"
 	meta="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agent-direnv/$key.meta"
 	[ -f "$dump" ] && [ ! -L "$dump" ] && [ -r "$dump" ] && [ ! -w "$dump" ] || return 1

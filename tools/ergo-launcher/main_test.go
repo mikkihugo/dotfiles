@@ -106,21 +106,6 @@ func TestLegacyExportAloneIsIgnored(t *testing.T) {
 	}
 }
 
-func TestOperatorExportWinsWhenBothAreSet(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	root := fakeRepository(t)
-	current := fakeOperator(t, t.TempDir(), "current")
-	legacy := fakeOperator(t, t.TempDir(), "legacy")
-	h, _, _ := newHost(t, root, map[string]string{
-		"REPOSITORY_OPERATOR_BIN": current,
-		"REPOSITORY_MANAGER_BIN":  legacy,
-	})
-	bin, source, err := h.resolve(root, false)
-	if err != nil || bin != current || source != "REPOSITORY_OPERATOR_BIN" {
-		t.Fatalf("resolve = %q, %q, %v; want current export", bin, source, err)
-	}
-}
-
 func TestHostWideExportOfTheLauncherItselfIsIgnored(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	root := fakeRepository(t)

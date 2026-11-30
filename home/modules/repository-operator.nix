@@ -10,8 +10,7 @@
 # resolves the delegate from the CALLER's repository and runs it:
 #
 #   1. the operator the checkout's direnv exported
-#      (REPOSITORY_OPERATOR_BIN, or REPOSITORY_MANAGER_BIN until the rename
-#      lands everywhere);
+#      (REPOSITORY_OPERATOR_BIN);
 #   2. otherwise the store path cached for (repository root, flake.lock
 #      digest), reused while it still exists;
 #   3. otherwise the checkout's own launcher, when it ships one;

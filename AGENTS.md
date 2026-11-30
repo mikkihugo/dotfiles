@@ -43,11 +43,12 @@ before making non-trivial changes.
 `scripts/lib/flake-source.sh` selects Git-indexed sources for ordinary Git
 checkouts and the pre-copy filter for jj checkouts and exports. Add new files
 to the Git index before evaluating in a Git checkout. jj-colocated indexes can
-lag the working copy, so they always use the filtered working tree. The single
+lag the working copy, so they always use the filtered working tree, which
+leaves out every Git-ignored file. The single
 policy is `nix/lib/source-policy.nix`; tracked excluded directories must be
 listed as exceptions there. The same file holds the secret rule: on both routes
-a secret-like file (`.env*`, `*.pem`, `*.key`, SSH keys, `keys.txt`, ...;
-`*.pub` stays) is kept only when it is in the committed revision (Git HEAD,
+a secret-like file (`.env*`, `*.pem`, `*.key`, SSH keys, `keys.txt`, ...,
+matched case-insensitively; `*.pub` stays) is kept only when it is in the committed revision (Git HEAD,
 which colocated jj keeps at `@-`, or jj `@-`), excluded when ignored, and
 otherwise refused by name; a staged or jj intent-to-add entry is not a commit.
 The helper prints exactly one reference or nothing. Falsifier:

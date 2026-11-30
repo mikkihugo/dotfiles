@@ -67,6 +67,13 @@ in {
         echo "Unsafe agent instruction path (symlink): $path" >&2
         return 1
       fi
+      if [ -e "$path" ]; then
+        if { [ "$kind" = parent ] && [ ! -d "$path" ]; } ||
+          { [ "$kind" = destination ] && [ ! -f "$path" ]; }; then
+          echo "Unsafe agent instruction path (type): $path" >&2
+          return 1
+        fi
+      fi
       resolved=$(realpath -m -- "$path")
       case "$resolved" in
         "$HOME"/*) ;;
@@ -84,7 +91,7 @@ in {
       codexAgentRoleFiles}
   '';
 
-  home.activation.backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["writeBoundary"] ''
+  home.activation.backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["installPackages" "writeBoundary"] ''
     backup_instruction() {
       local destination="$1" source="$2" backup
       if [ -f "$destination" ] && [ ! -L "$destination" ]; then

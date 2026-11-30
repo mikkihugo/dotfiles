@@ -128,7 +128,7 @@ class MergeTest(unittest.TestCase):
     def test_backup_order(self):
         source = (ROOT / 'home/modules/agent-instructions.nix').read_text()
         self.assertIn('checkAgentInstructionPaths = lib.hm.dag.entryBefore ["checkLinkTargets"]', source)
-        self.assertIn('backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["writeBoundary"]', source)
+        self.assertIn('backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["installPackages" "writeBoundary"]', source)
 
     def test_preflight_rejects_symlinked_parent_without_copy(self):
         outside = tempfile.TemporaryDirectory()
@@ -140,6 +140,24 @@ class MergeTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Unsafe agent instruction path', result.stderr)
         self.assertEqual(sorted(p.name for p in pathlib.Path(outside.name).iterdir()), ['AGENTS.md'])
+
+    def test_preflight_rejects_invalid_types_without_writes(self):
+        home = pathlib.Path(self.directory.name)
+        for name, kind in (('destination', 'destination'), ('parent', 'parent')):
+            with self.subTest(kind=kind):
+                path = home / name
+                if kind == 'destination':
+                    path.mkdir()
+                else:
+                    path.write_text('unchanged')
+                before = sorted(p.name for p in home.iterdir())
+                result = self.shell(self.activation_function('check_instruction_path') +
+                                    f'\ncheck_instruction_path "$HOME/{name}" {kind}')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Unsafe agent instruction path', result.stderr)
+                self.assertEqual(sorted(p.name for p in home.iterdir()), before)
+                if kind == 'parent':
+                    self.assertEqual(path.read_text(), 'unchanged')
 
     def test_regular_files_migrated(self):
         destination = pathlib.Path(self.directory.name) / 'destination'

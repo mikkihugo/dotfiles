@@ -25,7 +25,8 @@ exists:
 - Without it, the build uses `path:<checkout>`, which copies the whole
   directory, including `.git`, `.jj`, lane pools and build output. Engine and
   this repository had no such script on 2026-11-30.
-- A failing script stops the build. Run
+- A failing script stops the build, and so does a script path that exists but
+  is a directory, a dangling link or unreadable. Run
   `bash scripts/lib/flake-source.sh "$PWD"` to see why.
 - Each lane is its own checkout, so each new lane pays this once. The Nix build
   itself is reused when the source and lock give the same derivation.
@@ -36,6 +37,8 @@ exists:
 - `~/.cache/ergo-launcher/ergo-launcher-<hash>` is the build's out-link. Nix
   registers it as a GC root, one per checkout. Check with
   `nix-store --gc --print-roots | grep ergo-launcher`.
+- A cached entry whose out-link is missing or holds another package is not
+  used: the next call builds again and roots the result.
 - A deleted lane leaves its root behind. Remove the link to release the package.
 - Before 2026-11-30 the launcher made its own link under
   `~/.local/share/nix/gcroots/auto`. Nix does not scan that directory, so the

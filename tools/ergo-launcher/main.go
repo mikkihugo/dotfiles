@@ -33,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -296,18 +297,27 @@ const sourceFilterScript = "scripts/lib/flake-source.sh"
 // checkout without a filter keeps the path: reference.
 func (h *host) flakeSource(root string) (string, error) {
 	script := filepath.Join(root, filepath.FromSlash(sourceFilterScript))
-	if info, err := os.Stat(script); err != nil || info.IsDir() {
+	// Only a path that does not exist means "no filter". A dangling link, a
+	// directory or a path that cannot be read is a broken filter.
+	if _, err := os.Lstat(script); errors.Is(err, fs.ErrNotExist) {
 		return "path:" + root, nil
+	}
+	info, err := os.Stat(script)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", sourceFilterScript, err)
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("%s is a directory", sourceFilterScript)
 	}
 	out, err := h.exec("bash", script, root)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", sourceFilterScript, err)
 	}
-	ref := strings.TrimSpace(out)
-	if ref == "" || strings.ContainsAny(ref, " \n") {
-		return "", fmt.Errorf("%s did not print one flake reference: %q", sourceFilterScript, ref)
+	words := strings.Fields(out)
+	if len(words) != 1 {
+		return "", fmt.Errorf("%s did not print one flake reference: %q", sourceFilterScript, out)
 	}
-	return ref, nil
+	return words[0], nil
 }
 
 // cacheKey binds a cached store path to one repository AND one lock: the
@@ -397,10 +407,18 @@ func (h *host) cached(root string) (string, bool) {
 		return "", false
 	}
 	bin := strings.TrimSpace(string(data))
-	if !isExecutable(bin) {
+	if !isExecutable(bin) || !h.rooted(root, bin) {
 		return "", false
 	}
 	return bin, true
+}
+
+// rooted reports whether root's out-link holds the package that carries bin.
+// An entry without one, such as an entry an earlier launcher wrote, is a miss:
+// the next build roots it.
+func (h *host) rooted(root, bin string) bool {
+	target, err := filepath.EvalSymlinks(filepath.Join(h.cacheDir(), gcRootName(root)))
+	return err == nil && target == resolvePath(filepath.Dir(filepath.Dir(bin)))
 }
 
 // cache records the realized operator path. The build's out-link already roots

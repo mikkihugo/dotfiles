@@ -1,6 +1,6 @@
 name = "reviewer"
-description = "Adversarial reviewer (GPT-5.6 Sol): architectural review, risk analysis, and evidence challenge."
-model = "gpt-5.6-sol"
+description = "Adversarial reviewer (GPT-6.2 Sol): architectural review, risk analysis, and evidence challenge."
+model = "gpt-6.2-sol"
 model_provider = "openai"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"

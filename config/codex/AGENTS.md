@@ -161,7 +161,7 @@ the subagent returns the implemented, verified, and described change.
 At every `spawn_agent` call, state the least-cost capable model and reasoning
 effort explicitly. Use Luna/low for mechanical audits, inventory, and schema or
 format validation; Terra/medium for bounded implementation, source tracing, and
-integration diagnosis; Sol or Astra only for architecture, adversarial review,
+integration diagnosis; Sol only for architecture, adversarial review,
 or unresolved doubt of 2 or higher. Never silently use the default model.
 
 ## Nix entrypoint precedence

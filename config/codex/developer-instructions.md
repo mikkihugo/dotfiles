@@ -46,7 +46,7 @@ confident answer as `doubt>=2` until its evidence is checked.
 At every `spawn_agent` call, select and state the least-cost capable model and
 reasoning effort. Use Luna/low for mechanical audits, inventory, and schema or
 format validation; Terra/medium for bounded implementation, source tracing,
-and integration diagnosis; Sol or Astra only for architecture, adversarial
+and integration diagnosis; Sol only for architecture, adversarial
 review, or unresolved doubt of 2 or higher. Never silently use the default
 model for delegated work.
 

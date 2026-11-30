@@ -15,7 +15,7 @@
 #     the target always exists, whatever state the host's ~/.dotfiles checkout
 #     is in. Change them in this repo and re-run `hms`.
 #   - Preflight rejects symlinked parents and non-store destination symlinks.
-#     Before linking, local regular files are removed; differing files are
+#     Before linking, local regular files are replaced atomically; differing files are
 #     first copied to timestamped .pre-dotfiles-YYYYMMDDHHMMSS backups.
 #   - ~/.codex/config.toml stays Codex-owned and writable (why it left this
 #     repo on 2026-11-19, 8169dc5). Activation sets only its top-level
@@ -92,7 +92,8 @@ in {
   '';
 
   home.activation.backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["installPackages" "writeBoundary"] ''
-    instruction_removals=()
+    instruction_destinations=()
+    instruction_sources=()
     backup_instruction() {
       local destination="$1" source="$2" backup
       if [ -f "$destination" ] && [ ! -L "$destination" ]; then
@@ -107,7 +108,8 @@ in {
             return 1
           fi
         fi
-        instruction_removals+=("$destination")
+        instruction_destinations+=("$destination")
+        instruction_sources+=("$source")
       fi
     }
     backup_instruction "$HOME/.codex/AGENTS.md" ${../../config/codex/AGENTS.md}
@@ -116,8 +118,20 @@ in {
         backup_instruction "$HOME/.codex/agents/${roleFile}" ${../../config/codex/agents + "/${roleFile}"}
       '')
       codexAgentRoleFiles}
-    for destination in "''${instruction_removals[@]}"; do
-      run rm -f -- "$destination"
+    replace_instruction() {
+      local destination="$1" source="$2" tmp="$1.dotfiles-tmp-$$"
+      if ! run ln -s -- "$source" "$tmp"; then
+        echo "Failed to create agent instruction link: $destination" >&2
+        return 1
+      fi
+      if ! run mv -T -f -- "$tmp" "$destination"; then
+        run rm -f -- "$tmp"
+        echo "Failed to replace agent instruction: $destination" >&2
+        return 1
+      fi
+    }
+    for i in "''${!instruction_destinations[@]}"; do
+      replace_instruction "''${instruction_destinations[$i]}" "''${instruction_sources[$i]}"
     done
   '';
 

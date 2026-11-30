@@ -166,11 +166,13 @@ class MergeTest(unittest.TestCase):
         for contents in ('new', 'old'):
             with self.subTest(contents=contents):
                 destination.write_text(contents)
-                result = self.shell('run() { "$@"; }\n' + self.activation_function('backup_instruction') +
-                                    '\ninstruction_removals=()\nbackup_instruction "$HOME/destination" "$HOME/source"\n' +
-                                    'for destination in "${instruction_removals[@]}"; do run rm -f -- "$destination"; done')
+                result = self.shell('run() { "$@"; }\n' + self.activation_function('backup_instruction') + '\n' + self.activation_function('replace_instruction') +
+                                    '\ninstruction_destinations=()\ninstruction_sources=()\nbackup_instruction "$HOME/destination" "$HOME/source"\n' +
+                                    'for i in "${!instruction_destinations[@]}"; do replace_instruction "${instruction_destinations[$i]}" "${instruction_sources[$i]}"; done')
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertFalse(destination.exists())
+                self.assertTrue(destination.is_symlink())
+                self.assertEqual(destination.resolve(), source)
+                destination.unlink()
                 backups = list(destination.parent.glob('destination.pre-dotfiles-*'))
                 self.assertEqual(len(backups), int(contents == 'old'))
                 if backups:
@@ -185,15 +187,36 @@ class MergeTest(unittest.TestCase):
         (home / 'second-source').write_bytes(b'new bytes')
         script = ('run() { if [ "$1" = cp ]; then return 1; fi; "$@"; }\n' +
                   self.activation_function('backup_instruction') +
-                  '\ninstruction_removals=()\n' +
+                  '\ninstruction_destinations=()\ninstruction_sources=()\n' +
                   'backup_instruction "$HOME/first" "$HOME/first-source"\n' +
                   'backup_instruction "$HOME/second" "$HOME/second-source"\n' +
-                  'for destination in "${instruction_removals[@]}"; do run rm -f -- "$destination"; done')
+                  'for i in "${!instruction_destinations[@]}"; do replace_instruction "${instruction_destinations[$i]}" "${instruction_sources[$i]}"; done')
         result = self.shell(script)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Failed to back up agent instruction', result.stderr)
         self.assertEqual((home / 'first').read_bytes(), b'same bytes')
         self.assertEqual((home / 'second').read_bytes(), b'original bytes')
+
+    def test_second_replacement_failure_preserves_destinations(self):
+        home = pathlib.Path(self.directory.name)
+        for name, contents in (('first', 'old first'), ('second', 'old second'),
+                               ('first-source', 'new first'), ('second-source', 'new second')):
+            (home / name).write_text(contents)
+        script = ('run() { if [ "$1" = mv ] && [ "$6" = "$HOME/second" ]; then return 1; fi; "$@"; }\n' +
+                  self.activation_function('backup_instruction') + '\n' +
+                  self.activation_function('replace_instruction') +
+                  '\ninstruction_destinations=()\ninstruction_sources=()\n' +
+                  'backup_instruction "$HOME/first" "$HOME/first-source"\n' +
+                  'backup_instruction "$HOME/second" "$HOME/second-source"\n' +
+                  'for i in "${!instruction_destinations[@]}"; do replace_instruction "${instruction_destinations[$i]}" "${instruction_sources[$i]}"; done')
+        result = self.shell(script)
+        self.assertNotEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Failed to replace agent instruction', result.stderr)
+        self.assertTrue((home / 'first').is_symlink())
+        self.assertEqual((home / 'first').resolve(), home / 'first-source')
+        self.assertFalse((home / 'second').is_symlink())
+        self.assertEqual((home / 'second').read_text(), 'old second')
+        self.assertEqual(list(home.glob('*.dotfiles-tmp-*')), [])
 
     def test_team_rules_match(self):
         def rules(path):

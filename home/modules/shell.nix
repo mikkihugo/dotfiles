@@ -133,7 +133,9 @@ in {
             esac
           done
           if [[ "$has_explicit_flake" -eq 0 ]]; then
-            set -- --flake "$HOME/.dotfiles#$("$HOME/.dotfiles/scripts/current-home-profile")" "$@"
+            # Admit the checkout through the source helper, never a bare path.
+            flake_ref="$(bash "$HOME/.dotfiles/scripts/lib/flake-source.sh" "$HOME/.dotfiles")"
+            set -- --flake "$flake_ref#$("$HOME/.dotfiles/scripts/current-home-profile")" "$@"
           fi
           exec "$real_home_manager" switch \
             --extra-experimental-features 'nix-command flakes' \
@@ -361,8 +363,11 @@ in {
     # The warning is best-effort: agent and non-interactive shells can have git
     # replaced by the agent-vcs-refuse shim (exit 126). That must not be read as
     # "clean main", so the checkout state is reported as unknown and the switch
-    # proceeds -- this check never gates the build.
-    hms = ''( branch="$(git -C "$HOME/.dotfiles" rev-parse --abbrev-ref HEAD 2>/dev/null)"; case "$branch" in ""|HEAD) branch="unknown (git unavailable or detached)" ;; esac; dirty="$(git -C "$HOME/.dotfiles" status --porcelain 2>/dev/null | wc -l)"; if [ "$branch" != main ] || [ "$dirty" -ne 0 ]; then echo "hms: WARNING $HOME/.dotfiles is on branch=$branch dirty=$dirty (not a clean main checkout) -- building and deploying this tree as-is, not landed main" >&2; fi ); nh home switch "$HOME/.dotfiles" -c "$("$HOME/.dotfiles/scripts/current-home-profile")"'';
+    # proceeds -- this check never gates the build. The build itself takes the
+    # checkout through scripts/lib/flake-source.sh (git+file, or the filtered
+    # copy for jj), never a bare path, and does not run when admission fails.
+    # The helper resolves the profile's git and jj, not a shim on PATH.
+    hms = ''( branch="$(git -C "$HOME/.dotfiles" rev-parse --abbrev-ref HEAD 2>/dev/null)"; case "$branch" in ""|HEAD) branch="unknown (git unavailable or detached)" ;; esac; dirty="$(git -C "$HOME/.dotfiles" status --porcelain 2>/dev/null | wc -l)"; if [ "$branch" != main ] || [ "$dirty" -ne 0 ]; then echo "hms: WARNING $HOME/.dotfiles is on branch=$branch dirty=$dirty (not a clean main checkout) -- building and deploying this tree as-is, not landed main" >&2; fi ); ( flake_ref="$(bash "$HOME/.dotfiles/scripts/lib/flake-source.sh" "$HOME/.dotfiles")" && nh home switch "$flake_ref" -c "$("$HOME/.dotfiles/scripts/current-home-profile")" )'';
     # Standard home-manager subcommand aliases. Same wrapper as hms.
     hmn = "nh home news";
     hmp = "nh home packages";

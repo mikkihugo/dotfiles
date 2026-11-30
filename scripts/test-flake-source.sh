@@ -92,6 +92,48 @@ if bash "$helper" "$checkout" >"$tmp/ref" 2>"$tmp/err"; then fail 'newline file 
 grep -Fq newline "$tmp/err" || fail 'newline refusal did not say why'
 rm -- "$nl_name"
 
+# A refusing agent VCS shim (exit 126) first on PATH does not change the
+# answer: the helper prefers the profile's git. Named explicitly, it fails loudly.
+shim="$tmp/shim"
+mkdir -p "$shim" "$tmp/home/.nix-profile/bin"
+printf '#!/bin/sh\nexit 126\n' >"$shim/git"
+cp -- "$shim/git" "$shim/jj"
+chmod +x "$shim/git" "$shim/jj"
+ln -s "$(command -v git)" "$tmp/home/.nix-profile/bin/git"
+[[ "$(HOME="$tmp/home" PATH="$shim:$PATH" one_ref "$checkout")" == "$git_ref" ]] ||
+  fail 'a refusing git shim on PATH changed the reference'
+if DOTFILES_SOURCE_GIT="$shim/git" bash "$helper" "$checkout" >"$tmp/ref" 2>"$tmp/err"; then fail 'a refusing git was accepted'; fi
+grep -Fq 'refused to run' "$tmp/err" || fail 'git refusal did not say why'
+
+# Both routes refuse a tracked path under an excluded name; on this route a
+# staged one counts too, since git+file copies the index.
+mkdir -p "$checkout/pkg/node_modules"
+touch "$checkout/pkg/node_modules/x"
+git -C "$checkout" add pkg/node_modules/x
+refuses pkg/node_modules "$checkout"
+git -C "$checkout" rm -q --cached pkg/node_modules/x
+rm -r -- "$checkout/pkg"
+
+# During a merge "committed" means in every parent (HEAD and MERGE_HEAD): a
+# secret committed on one side only refuses until the merge is concluded.
+base_branch="$(git -C "$checkout" rev-parse --abbrev-ref HEAD)"
+touch "$checkout/both.key"
+git -C "$checkout" add both.key
+commit both
+git -C "$checkout" switch -q -c side
+touch "$checkout/side.nix"
+git -C "$checkout" add side.nix
+commit side
+git -C "$checkout" switch -q "$base_branch"
+touch "$checkout/ours.key"
+git -C "$checkout" add ours.key
+commit ours
+[[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'committed secrets were refused'
+git -C "$checkout" -c user.name=fixture -c user.email=fixture@example.invalid merge -q --no-ff --no-commit side
+refuses ours.key "$checkout"
+git -C "$checkout" merge --abort
+[[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'Git checkout did not recover after the merge'
+
 # jj-colocated: the filter.
 mkdir "$checkout/.jj"
 touch "$checkout/.env.local" "$checkout/age-keys.txt" "$checkout/local.yaml" "$checkout/new.nix"
@@ -119,5 +161,34 @@ touch "$checkout/pkg/deps/lock"
 git -C "$checkout" add pkg/deps/lock
 commit deps
 refuses pkg/deps "$checkout"
+# The git+file route refuses it as well, instead of copying it.
+rm -r -- "$checkout/.jj"
+refuses pkg/deps "$checkout"
+
+# A real colocated jj checkout whose working copy is a merge: only files in
+# both parents count as committed.
+if command -v jj >/dev/null; then
+  jr="$tmp/jj repo"
+  jjc() { jj -R "$jr" --config user.name=fixture --config user.email=fixture@example.invalid "$@" >/dev/null 2>&1; }
+  jj_id() { jj -R "$jr" --ignore-working-copy log --no-graph -r @- -T change_id; }
+  jj git init --colocate "$jr" >/dev/null 2>&1 || fail 'cannot create the jj fixture'
+  printf '{ outputs = _: {}; }\n' >"$jr/flake.nix"
+  touch "$jr/both.key"
+  jjc commit -m base
+  jj_base="$(jj_id)"
+  touch "$jr/a.key"
+  jjc commit -m a
+  jj_a="$(jj_id)"
+  jjc new "$jj_base"
+  touch "$jr/b.nix"
+  jjc commit -m b
+  jj_b="$(jj_id)"
+  jjc new "$jj_a" "$jj_b"
+  refuses a.key "$jr"
+  jjc new "$jj_a"
+  ref="$(one_ref "$jr")"
+  [[ "$ref" == path:/nix/store/* && -f "${ref#path:}/a.key" && -f "${ref#path:}/both.key" ]] ||
+    fail 'jj single-parent checkout lost committed secrets'
+fi
 if bash "$helper" "$tmp/missing" >"$tmp/ref" 2>/dev/null || [[ -s "$tmp/ref" ]]; then fail 'invalid root was admitted'; fi
 printf 'flake-source contract: ok\n'

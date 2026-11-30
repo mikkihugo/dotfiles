@@ -451,8 +451,11 @@ test("shell aliases consume the managed Nix tooling", async () => {
   // builds -- the primary checkout is routinely parked on another agent's lane,
   // and hms would otherwise deploy that tree silently (dotfiles#33). What must
   // not drift is everything after the guard, which is still matched exactly.
-  const hmsAlias = /^\s*hms\s*=\s*''[\s\S]*?nh home switch "\$HOME\/\.dotfiles" -c "\$\("\$HOME\/\.dotfiles\/scripts\/current-home-profile"\)"'';/m;
+  // The checkout is admitted through the source helper, never a bare path,
+  // and nh does not run when admission fails.
+  const hmsAlias = /^\s*hms\s*=\s*''[\s\S]*?\( flake_ref="\$\(bash "\$HOME\/\.dotfiles\/scripts\/lib\/flake-source\.sh" "\$HOME\/\.dotfiles"\)" && nh home switch "\$flake_ref" -c "\$\("\$HOME\/\.dotfiles\/scripts\/current-home-profile"\)" \)'';/m;
   assert.match(shell, hmsAlias);
+  assert.doesNotMatch(shell, /nh home switch "\$HOME\/\.dotfiles"/);
   assert.doesNotMatch(shell, /hms\s*=\s*\S*nh home switch[^;]*--ask/);
   // hms must never activate without naming the configuration.
   const hmsLine = shell.match(/^\s*hms\s*=.*$/m)[0];
@@ -474,8 +477,10 @@ test("the Home Manager wrapper preserves an explicitly requested flake", async (
   assert.match(wrapper, /--flake\|--flake=\*\|-f\|-f\?\*\)/);
   assert.match(
     wrapper,
-    /if \[\[ "\$has_explicit_flake" -eq 0 \]\]; then[\s\S]*?set -- --flake "\$HOME\/\.dotfiles#\$\("\$HOME\/\.dotfiles\/scripts\/current-home-profile"\)" "\$@"/,
+    /if \[\[ "\$has_explicit_flake" -eq 0 \]\]; then[\s\S]*?flake_ref="\$\(bash "\$HOME\/\.dotfiles\/scripts\/lib\/flake-source\.sh" "\$HOME\/\.dotfiles"\)"\n\s*set -- --flake "\$flake_ref#\$\("\$HOME\/\.dotfiles\/scripts\/current-home-profile"\)" "\$@"/,
   );
+  assert.doesNotMatch(wrapper, /--flake "\$HOME\/\.dotfiles#/);
+  assert.match(wrapper, /set -euo pipefail/);
   assert.match(
     wrapper,
     /exec "\$real_home_manager" switch[\s\S]*?--extra-experimental-features 'nix-command flakes'[\s\S]*?"\$@"/,

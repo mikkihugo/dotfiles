@@ -2,8 +2,8 @@
 # scripts/lib/flake-source.sh passes newline lists for the exact checkout:
 #   indexFile     - Git index entries (empty: no usable Git index)
 #   untrackedFile - untracked, not ignored files
-#   committedFile - files in the committed revision (Git HEAD, which jj keeps
-#                   at @- when colocated, or jj @- in a jj-only checkout);
+#   committedFile - files present in every parent of the working copy (jj
+#                   parents(@), else Git HEAD and any MERGE_HEAD);
 #                   empty: no committed revision is known
 # With a Git index, any Git-ignored file is left out of the copy. A
 # secret-like file is admitted only when it is committed or a listed
@@ -39,15 +39,36 @@
   committedList = readList committedFile;
   committed = toSet committedList;
   relativeOf = value: builtins.substring (builtins.stringLength rootString + 1) (builtins.stringLength value) value;
-  # Fail closed: a committed path with an excluded name must be an exception.
-  # Index entries alone do not count: colocated jj writes intent-to-add
-  # entries for every new working-copy file.
+  # Fail closed, on both routes: a tracked path (committed or in the Git
+  # index, which git+file copies) under an excluded name must be an
+  # exception. git+file would copy it and the filter would drop it, so
+  # neither route may decide silently.
+  trackedList = committedList ++ indexList;
+  refuseExcluded = relative:
+    throw "flake-source: refusing ${relative}: it is tracked but its name is excluded by nix/lib/source-policy.nix; list it as an exception";
+  checkTracked = relative: let
+    parts = builtins.filter builtins.isString (builtins.split "/" relative);
+    n = builtins.length parts;
+    prefixAt = i: builtins.concatStringsSep "/" (builtins.genList (builtins.elemAt parts) (i + 1));
+    excludedAt = i: let
+      prefix = prefixAt i;
+    in
+      policy.isExcluded prefix (
+        if i == n - 1
+        then "regular"
+        else "directory"
+      )
+      && !(builtins.elem prefix policy.exceptions);
+    bad = builtins.filter excludedAt (builtins.genList (i: i) n);
+  in
+    bad == [] || refuseExcluded (prefixAt (builtins.head bad));
+  # The walk also sees file types, which catches a tracked excluded symlink.
   refuseTrackedExcluded = relative: let
     prefix = relative + "/";
     under = value: builtins.substring 0 (builtins.stringLength prefix) value == prefix;
   in
-    if committed ? ${relative} || builtins.any under committedList
-    then throw "flake-source: refusing ${relative}: it is committed but its name is excluded by nix/lib/source-policy.nix; list it as an exception"
+    if index ? ${relative} || committed ? ${relative} || builtins.any under trackedList
+    then refuseExcluded relative
     else false;
   # Ignored by Git: neither indexed nor reported as untracked. Unknown without
   # a Git index (exports, jj-only checkouts).
@@ -80,12 +101,15 @@
       else !policy.isSecret path type || admitSecret relative
     );
   checkCandidate = relative: !policy.isSecret (/. + "${rootString}/${relative}") "regular" || admitSecret relative;
+  trackedOk = builtins.all checkTracked trackedList;
 in
-  if checkOnly
-  then builtins.seq (builtins.all checkCandidate (indexList ++ untrackedList)) "ok"
-  else
-    builtins.path {
-      path = root;
-      name = "filtered-flake-source";
-      inherit filter;
-    }
+  builtins.seq trackedOk (
+    if checkOnly
+    then builtins.seq (builtins.all checkCandidate (indexList ++ untrackedList)) "ok"
+    else
+      builtins.path {
+        path = root;
+        name = "filtered-flake-source";
+        inherit filter;
+      }
+  )

@@ -22,8 +22,9 @@ in rec {
   # and not ignored, or when no Git index can tell. Public keys stay. The last
   # four entries mirror this repository's .gitignore.
   secretNames = [".env" ".netrc" ".npmrc" ".pypirc" "credentials.json" ".env_tokens" "keys.txt" "age-keys.txt"];
-  secretPrefixes = [".env." "kubeconfig" "id_rsa" "id_ed25519"];
-  secretSuffixes = [".pem" ".key" ".p12" ".p8" ".pfx" ".kdbx" ".env"];
+  # Matched against the lower-cased name, so all entries are lower case.
+  secretPrefixes = [".env." "kubeconfig" "id_rsa" "id_dsa" "id_ecdsa" "id_ed25519"];
+  secretSuffixes = [".pem" ".key" ".p12" ".p8" ".pfx" ".kdbx" ".env" ".kubeconfig"];
   secretInfixes = [".tfstate"];
   publicSuffixes = [".pub"];
 
@@ -33,7 +34,11 @@ in rec {
     matches name names prefixes || (type == "symlink" && matches name symlinkNames symlinkPrefixes);
 
   isSecret = path: type: let
-    name = baseNameOf (toString path);
+    name =
+      builtins.replaceStrings
+      (builtins.genList (i: builtins.substring i 1 "ABCDEFGHIJKLMNOPQRSTUVWXYZ") 26)
+      (builtins.genList (i: builtins.substring i 1 "abcdefghijklmnopqrstuvwxyz") 26)
+      (baseNameOf (toString path));
   in
     type
     != "directory"

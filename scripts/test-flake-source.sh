@@ -68,7 +68,7 @@ rm -- "$tree/nested/.env.production"
 checkout="$tmp/git checkout"
 mkdir -p "$checkout/secrets"
 printf '{ outputs = _: {}; }\n' >"$checkout/flake.nix"
-printf '.env.*\n!.env.example\nage-keys.txt\n' >"$checkout/.gitignore"
+printf '.env.*\n!.env.example\nage-keys.txt\nlocal.yaml\n' >"$checkout/.gitignore"
 touch "$checkout/.env.example" "$checkout/secrets/api.age"
 git -C "$checkout" init -q
 commit() { git -C "$checkout" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm "$1"; }
@@ -84,24 +84,35 @@ git -C "$checkout" rm -q --cached .env
 refuses .env "$checkout"
 rm -- "$checkout/.env"
 [[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'Git checkout did not recover'
+# The lists are newline-separated: a name containing a newline must refuse.
+nl_name="$checkout/x"$'\n'".env"
+touch "$nl_name"
+if bash "$helper" "$checkout" >"$tmp/ref" 2>"$tmp/err"; then fail 'newline file name was admitted'; fi
+[[ ! -s "$tmp/ref" ]] || fail 'newline refusal printed a reference'
+grep -Fq newline "$tmp/err" || fail 'newline refusal did not say why'
+rm -- "$nl_name"
 
 # jj-colocated: the filter.
 mkdir "$checkout/.jj"
-touch "$checkout/.env.local" "$checkout/age-keys.txt" "$checkout/new.nix"
+touch "$checkout/.env.local" "$checkout/age-keys.txt" "$checkout/local.yaml" "$checkout/new.nix"
 ref="$(one_ref "$checkout")"
 out="${ref#path:}"
 [[ "$ref" == path:/nix/store/* ]] || fail "colocated jj used its Git index: $ref"
 [[ -f "$out/.env.example" && -f "$out/secrets/api.age" && -f "$out/new.nix" ]] || fail 'committed or new source lost'
 [[ ! -e "$out/.env.local" && ! -e "$out/age-keys.txt" && ! -e "$out/.jj" ]] || fail 'ignored secret or .jj entered the store'
+[[ ! -e "$out/local.yaml" ]] || fail 'ignored file matching no secret pattern entered the store'
 # jj writes intent-to-add entries for new files; that is not a commit.
 touch "$checkout/.env"
 git -C "$checkout" add -N .env
 refuses .env "$checkout"
 git -C "$checkout" rm -q --cached .env
 rm -- "$checkout/.env"
-touch "$checkout/secrets/id_rsa"
-refuses secrets/id_rsa "$checkout"
-rm -- "$checkout/secrets/id_rsa"
+# Secret names match case-insensitively.
+for name in secrets/id_rsa secrets/ID_ECDSA_SK x.PEM Kubeconfig prod.kubeconfig; do
+  touch "$checkout/$name"
+  refuses "$name" "$checkout"
+  rm -- "$checkout/$name"
+done
 # A committed directory with an excluded name must be a listed exception.
 mkdir -p "$checkout/pkg/deps"
 touch "$checkout/pkg/deps/lock"

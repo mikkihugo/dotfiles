@@ -21,17 +21,26 @@ lists="$(mktemp -d)"
 trap 'rm -rf -- "$lists"' EXIT
 index_file="" untracked_file="" committed_file=""
 git_root=false
+# Write a NUL-separated listing as the newline list the filter reads. A name
+# containing a newline would split into other names, so it refuses.
+newline_list() {
+  "$@" >"$lists/raw" || return 1
+  if [[ "$(tr -dc '\n' <"$lists/raw" | wc -c)" -ne 0 ]]; then
+    die "refusing a file name containing a newline under $root"
+  fi
+  tr '\0' '\n' <"$lists/raw"
+}
 if [[ -e "$root/.git" || -L "$root/.git" ]] && command -v git >/dev/null &&
   [[ -z "${GIT_DIR:-}${GIT_WORK_TREE:-}${GIT_INDEX_FILE:-}${GIT_COMMON_DIR:-}" ]] &&
   [[ "$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" == "$root" ]]; then
   git_root=true
-  git -C "$root" ls-files -z --cached | tr '\0' '\n' >"$lists/index" ||
+  newline_list git -C "$root" ls-files -z --cached >"$lists/index" ||
     die "cannot list indexed files under $root"
-  git -C "$root" ls-files -z --others --exclude-standard | tr '\0' '\n' >"$lists/untracked" ||
+  newline_list git -C "$root" ls-files -z --others --exclude-standard >"$lists/untracked" ||
     die "cannot list untracked files under $root"
   : >"$lists/committed"
   if git -C "$root" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null; then
-    git -C "$root" ls-tree -r -z --name-only HEAD | tr '\0' '\n' >"$lists/committed" ||
+    newline_list git -C "$root" ls-tree -r -z --name-only HEAD >"$lists/committed" ||
       die "cannot list the committed revision under $root"
   fi
   index_file="$lists/index" untracked_file="$lists/untracked" committed_file="$lists/committed"

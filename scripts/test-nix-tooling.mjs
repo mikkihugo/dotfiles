@@ -524,7 +524,8 @@ test("Home Manager uses the nixpkgs mise package without a private overlay", asy
   // input. The attribute lives in the `packages` set, which statix requires
   // to be written as one attrset rather than repeated keys.
   assert.match(flake, /packages\s*=\s*\{[\s\S]*?home-manager\s*=\s*home-manager\.packages\.\$\{sys\}\.home-manager;/);
-  assert.match(bootstrap, /"path:\$ROOT_DIR#home-manager" -- switch/);
+  assert.match(bootstrap, /flake_ref="\$\(bash "\$ROOT_DIR\/scripts\/lib\/flake-source\.sh" "\$ROOT_DIR"\)"/);
+  assert.match(bootstrap, /"\$flake_ref#home-manager" -- switch/);
   assert.doesNotMatch(bootstrap, /home-manager\/master|nix profile install/);
   assert.match(packages, /^\s*gnumake\b/m);
   assert.match(packages, /^\s*pkg-config\b/m);

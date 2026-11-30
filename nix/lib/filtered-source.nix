@@ -5,7 +5,8 @@
 #   committedFile - files in the committed revision (Git HEAD, which jj keeps
 #                   at @- when colocated, or jj @- in a jj-only checkout);
 #                   empty: no committed revision is known
-# A secret-like file is admitted only when it is committed or a listed
+# With a Git index, any Git-ignored file is left out of the copy. A
+# secret-like file is admitted only when it is committed or a listed
 # exception, excluded when Git ignores it, and refused by name otherwise.
 # checkOnly = true applies that rule to the index and untracked files without
 # copying anything and returns "ok".
@@ -48,16 +49,23 @@
     if committed ? ${relative} || builtins.any under committedList
     then throw "flake-source: refusing ${relative}: it is committed but its name is excluded by nix/lib/source-policy.nix; list it as an exception"
     else false;
+  # Ignored by Git: neither indexed nor reported as untracked. Unknown without
+  # a Git index (exports, jj-only checkouts).
+  ignored = relative: gitKnown && !(index ? ${relative}) && !(untracked ? ${relative});
   admitSecret = relative:
     if builtins.elem relative policy.exceptions || committed ? ${relative}
     then true
-    # Ignored by Git: neither indexed nor reported as untracked.
-    else if gitKnown && !(index ? ${relative}) && !(untracked ? ${relative})
+    else if ignored relative
     then false
     else throw "flake-source: refusing ${relative}: it matches the secret rule in nix/lib/source-policy.nix and is not in the committed revision; remove it, ignore it, commit it, or list it as an exception";
+  # The lists are newline-separated, so such a name cannot be classified.
+  refuseNewline = relative:
+    if builtins.length (builtins.split "\n" relative) > 1
+    then throw "flake-source: refusing a file name containing a newline: ${builtins.toJSON relative}"
+    else relative;
   filter = path: type: let
     value = toString path;
-    relative = relativeOf value;
+    relative = refuseNewline (relativeOf value);
   in
     value
     == rootString
@@ -65,6 +73,10 @@
     || (
       if policy.isExcluded path type
       then refuseTrackedExcluded relative
+      # Git-ignored files stay out whatever their name (directories are kept
+      # so that their non-ignored contents can still be listed).
+      else if type != "directory" && ignored relative && !(committed ? ${relative})
+      then false
       else !policy.isSecret path type || admitSecret relative
     );
   checkCandidate = relative: !policy.isSecret (/. + "${rootString}/${relative}") "regular" || admitSecret relative;

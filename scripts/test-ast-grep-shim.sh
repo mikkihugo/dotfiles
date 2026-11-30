@@ -12,9 +12,10 @@ if [[ -n "${DOTFILES_ACTIVATION_PACKAGE:-}" ]]; then
 else
 	# shellcheck source=scripts/org2nix.sh
 	source "${repo_root}/scripts/org2nix.sh"
+	flake_ref="$(bash "${repo_root}/scripts/lib/flake-source.sh" "$repo_root")"
 	activation_path="$(
 		org2nix build --no-link --print-out-paths \
-			"path:${repo_root}#homeConfigurations.${profile}.activationPackage"
+			"${flake_ref}#homeConfigurations.${profile}.activationPackage"
 	)"
 fi
 shim="${activation_path}/home-files/.local/bin/sg"

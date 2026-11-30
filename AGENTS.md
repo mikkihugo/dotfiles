@@ -101,6 +101,20 @@ Operator decision 2026-09-19: agent hooks are owned per CLI, not by this repo.
 - Do not re-add hook scripts, hook registrations, or hook-install activation
   to `.dotfiles`.
 
+## Agent direnv prebuilt-only policy
+
+On `cc-se-sto-devbox-01`, `home/modules/agent-direnv.nix` sets
+`AGENT_DIRENV_PREBUILT_ONLY=1` for login shells and systemd user units.
+Agent shells and `direnv-agent` then use only the dumps that the host
+`devshell-prewarm` publishes and `strip-agent-direnv-snapshot` validates. A
+missing, expired (more than 7200 s) or invalid dump leaves the shell without
+an environment. It never falls back to a local `direnv export`. A matching
+inherited `IN_NIX_SHELL` environment is still kept. Freshness rests on
+timestamps, not cryptographic provenance: the local producer is trusted.
+Other profiles keep the export fallback. Add a host to `prebuiltOnly` only
+once its producer publishes dumps and its system profile ships the validator.
+Run `node --test scripts/test-stable-shell-path.mjs` after changing either side.
+
 ## Secrets
 
 - Encrypted with SOPS + age. Key at `~/.config/sops/age/keys.txt`, config

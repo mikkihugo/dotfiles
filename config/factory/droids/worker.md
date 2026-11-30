@@ -4,7 +4,6 @@ description: >-
   General-purpose worker droid for delegating tasks. Use for non-trivial tasks
   that benefit from parallel execution, such as code exploration, Q&A, research,
   analysis.
-model: custom:m3-anthropic
 reasoningEffort: none
 ---
 # Worker Droid

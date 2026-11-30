@@ -35,38 +35,7 @@
       force = true;
     })
   codexAgentRoleFiles);
-  mergeCodexDeveloperInstructions = pkgs.writeText "merge-codex-developer-instructions.py" ''
-    import os, pathlib, sys, tempfile, tomllib, tomlkit
-
-    config_path = pathlib.Path(sys.argv[1])
-    if config_path.is_symlink():
-        sys.exit(f"{config_path} is a symlink; left untouched")
-    instructions = pathlib.Path(sys.argv[2]).read_text().rstrip("\n")
-    original = config_path.read_text() if config_path.exists() else ""
-    try:
-        before = tomllib.loads(original)
-    except tomllib.TOMLDecodeError as exc:
-        sys.exit(f"{config_path} does not parse; left untouched: {exc}")
-
-    document = tomlkit.parse(original)
-    document["developer_instructions"] = tomlkit.string("\n" + instructions + "\n", multiline=True)
-    updated = tomlkit.dumps(document)
-    after = tomllib.loads(updated)
-
-    def others(parsed):
-        return {key: value for key, value in parsed.items() if key != "developer_instructions"}
-
-    if others(after) != others(before):
-        sys.exit("merge would change keys other than developer_instructions; left untouched")
-    if after["developer_instructions"].strip("\n") != instructions:
-        sys.exit("developer_instructions does not round-trip; left untouched")
-    if updated != original:
-        descriptor, temporary = tempfile.mkstemp(dir=config_path.parent, prefix=".config.toml.")
-        with os.fdopen(descriptor, "w") as temporary_file:
-            temporary_file.write(updated)
-        os.replace(temporary, config_path)
-    config_path.chmod(0o600)
-  '';
+  mergeCodexDeveloperInstructions = ./merge-codex-developer-instructions.py;
 in {
   home.file =
     {

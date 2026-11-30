@@ -17,7 +17,9 @@
 //  2. the store path cached for (repository root, flake.lock digest), reused
 //     while it still exists and GC-rooted so it survives collection;
 //  3. the checkout's own launcher, when it ships one;
-//  4. one Nix build of the caller's own operator output, cached for reuse.
+//  4. one Nix build of the caller's own operator output, from the source the
+//     checkout's scripts/lib/flake-source.sh names when it ships one, cached
+//     for reuse.
 //
 // Outside an enrolled repository it refuses: running the wrong repository's
 // surface is worse than running none.
@@ -31,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,8 +96,9 @@ type host struct {
 	self   string
 	stdout io.Writer
 	stderr io.Writer
-	// exec runs a command and returns its standard output. It is the ONLY
-	// place a Nix client is ever started.
+	// exec runs a realization command (the source filter, then Nix) and
+	// returns its standard output. It is the ONLY place a Nix client is ever
+	// started.
 	exec func(name string, args ...string) (string, error)
 }
 
@@ -241,16 +245,27 @@ func repositoryLauncher(root string) string {
 // build realizes the caller's own operator output. One Nix client, one
 // attribute at a time, no attribute listing.
 func (h *host) build(root string) (string, error) {
-	physical := physicalRoot(root)
+	source, err := h.flakeSource(physicalRoot(root))
+	if err != nil {
+		return "", err
+	}
+	// The out-link is the GC root: Nix registers it, which a symlink made by
+	// hand outside Nix's roots directory is not. Without a cache directory
+	// there is nothing to keep, so nothing is linked.
+	link := []string{"--no-link"}
+	if dir := h.cacheDir(); os.MkdirAll(dir, 0o755) == nil {
+		link = []string{"--out-link", filepath.Join(dir, gcRootName(root))}
+	}
 	var failures []string
 	for _, attr := range operatorAttrs {
-		installable := fmt.Sprintf("path:%s#%s", physical, attr)
-		out, err := h.exec("nix", "build",
-			"--no-link",
+		installable := fmt.Sprintf("%s#%s", source, attr)
+		args := append([]string{"build"}, link...)
+		args = append(args,
 			"--no-write-lock-file",
 			"--print-out-paths",
 			"--option", "build-timeout", strconv.Itoa(buildTimeoutSeconds),
 			installable)
+		out, err := h.exec("nix", args...)
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", installable, err))
 			continue
@@ -269,6 +284,40 @@ func (h *host) build(root string) (string, error) {
 		failures = append(failures, fmt.Sprintf("%s: %s carries no operator binary", installable, storePath))
 	}
 	return "", errors.New(strings.Join(failures, "; "))
+}
+
+// sourceFilterScript is a checkout's own statement of what belongs in its flake
+// source. It prints one flake reference.
+const sourceFilterScript = "scripts/lib/flake-source.sh"
+
+// flakeSource returns the flake reference to build the operator from. A bare
+// path: reference copies the whole checkout, with its VCS stores and lane pool,
+// so a checkout's filter is used when it ships one. A failing filter is an
+// error: falling back would make the copy the filter exists to avoid. A
+// checkout without a filter keeps the path: reference.
+func (h *host) flakeSource(root string) (string, error) {
+	script := filepath.Join(root, filepath.FromSlash(sourceFilterScript))
+	// Only a path that does not exist means "no filter". A dangling link, a
+	// directory or a path that cannot be read is a broken filter.
+	if _, err := os.Lstat(script); errors.Is(err, fs.ErrNotExist) {
+		return "path:" + root, nil
+	}
+	info, err := os.Stat(script)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", sourceFilterScript, err)
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("%s is a directory", sourceFilterScript)
+	}
+	out, err := h.exec("bash", script, root)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", sourceFilterScript, err)
+	}
+	words := strings.Fields(out)
+	if len(words) != 1 {
+		return "", fmt.Errorf("%s did not print one flake reference: %q", sourceFilterScript, out)
+	}
+	return words[0], nil
 }
 
 // cacheKey binds a cached store path to one repository AND one lock: the
@@ -358,14 +407,22 @@ func (h *host) cached(root string) (string, bool) {
 		return "", false
 	}
 	bin := strings.TrimSpace(string(data))
-	if !isExecutable(bin) {
+	if !isExecutable(bin) || !h.rooted(root, bin) {
 		return "", false
 	}
 	return bin, true
 }
 
-// cache records the realized operator path and roots it against garbage
-// collection.
+// rooted reports whether root's out-link holds the package that carries bin.
+// An entry without one, such as an entry an earlier launcher wrote, is a miss:
+// the next build roots it.
+func (h *host) rooted(root, bin string) bool {
+	target, err := filepath.EvalSymlinks(filepath.Join(h.cacheDir(), gcRootName(root)))
+	return err == nil && target == resolvePath(filepath.Dir(filepath.Dir(bin)))
+}
+
+// cache records the realized operator path. The build's out-link already roots
+// it against garbage collection.
 func (h *host) cache(root, bin string) {
 	file := h.cacheFile(root)
 	if file == "" {
@@ -377,9 +434,7 @@ func (h *host) cache(root, bin string) {
 	}
 	if err := os.Rename(tmp, file); err != nil {
 		os.Remove(tmp)
-		return
 	}
-	h.gcRoot(packagePath(bin), gcRootName(root))
 }
 
 func (h *host) cacheFile(root string) string {
@@ -390,22 +445,6 @@ func (h *host) cacheFile(root string) string {
 	return filepath.Join(dir, cacheKey(root))
 }
 
-// packagePath returns the store path that carries a package's binary.
-// Nix gives a binary the shape <store>/<name>/bin/<binary>, and the binary
-// itself is NOT a store path — a GC root must point at the package, or the
-// collector ignores it and the cached binary disappears.
-func packagePath(bin string) string {
-	dir := filepath.Dir(bin)
-	if filepath.Base(dir) != "bin" {
-		return ""
-	}
-	pkg := filepath.Dir(dir)
-	if !strings.HasPrefix(pkg, "/nix/store/") {
-		return ""
-	}
-	return pkg
-}
-
 // gcRootName keys the GC root by REPOSITORY, not by cache key: when the
 // lock moves, the new root replaces the old one, so the superseded package
 // stops being rooted and can be collected.
@@ -413,28 +452,6 @@ func gcRootName(root string) string {
 	sum := sha256.New()
 	sum.Write([]byte(physicalRoot(root)))
 	return "ergo-launcher-" + hex.EncodeToString(sum.Sum(nil))[:16]
-}
-
-// gcRoot keeps a cached store path alive across garbage collection. Nix
-// reads the per-user auto roots directory, so one symlink is enough and no
-// Nix client is needed.
-func (h *host) gcRoot(pkg, name string) {
-	if pkg == "" || !strings.HasPrefix(pkg, "/nix/store/") {
-		return
-	}
-	dir := filepath.Join(h.dataHome(), "nix", "gcroots", "auto")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return
-	}
-	link := filepath.Join(dir, name)
-	tmp := fmt.Sprintf("%s.%d.tmp", link, os.Getpid())
-	os.Remove(tmp)
-	if err := os.Symlink(pkg, tmp); err != nil {
-		return
-	}
-	if err := os.Rename(tmp, link); err != nil {
-		os.Remove(tmp)
-	}
 }
 
 // execOperator runs the resolved operator with the caller's arguments.
@@ -486,7 +503,8 @@ Resolution:
      (%s);
   2. the store path cached for (repository root, flake.lock digest), reused
      while it still exists and GC-rooted against collection;
-  3. one Nix build of the checkout's own operator output, cached for reuse.
+  3. one Nix build of the checkout's own operator output, from the source
+     scripts/lib/flake-source.sh names when present, cached for reuse.
 
 The launcher never evaluates a Nix attribute listing and never builds on
 --help. Outside an enrolled repository it refuses.
@@ -532,6 +550,10 @@ func execCommand(name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), realizationTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	// Realization needs no project shell. Where non-interactive bash loads
+	// direnv through BASH_ENV, the source filter would otherwise enter the
+	// checkout's environment first.
+	cmd.Env = append(os.Environ(), "DIRENV_DISABLE=1")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -576,15 +598,4 @@ func (h *host) cacheDir() string {
 		return filepath.Join(home, ".cache", "ergo-launcher")
 	}
 	return filepath.Join(os.TempDir(), "ergo-launcher")
-}
-
-// dataHome is where Nix reads the per-user GC roots from.
-func (h *host) dataHome() string {
-	if dir := h.getenv("XDG_DATA_HOME"); dir != "" {
-		return dir
-	}
-	if home := h.getenv("HOME"); home != "" {
-		return filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(os.TempDir(), ".local", "share")
 }

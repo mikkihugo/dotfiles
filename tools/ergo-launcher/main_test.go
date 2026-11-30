@@ -156,20 +156,51 @@ func TestHelpNeverStartsANixClient(t *testing.T) {
 	}
 }
 
-func TestCachedOperatorIsReusedWithoutNix(t *testing.T) {
-	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
-	root := fakeRepository(t)
-	operator := fakeOperator(t, t.TempDir(), "ergo")
+// fakePackage writes a package directory with an operator in its bin and
+// returns the package and the binary.
+func fakePackage(t *testing.T) (string, string) {
+	t.Helper()
+	store := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(store, "bin"), 0o755); err != nil {
+		t.Fatalf("create store path: %v", err)
+	}
+	return store, fakeOperator(t, filepath.Join(store, "bin"), "ergo")
+}
 
-	h, out, calls := newHost(t, root, map[string]string{})
+// linkOut does what `nix build --out-link` does for the fake Nix client.
+func linkOut(t *testing.T, args []string, store string) {
+	t.Helper()
+	for i, arg := range args {
+		if arg == "--out-link" {
+			os.Remove(args[i+1])
+			if err := os.Symlink(store, args[i+1]); err != nil {
+				t.Fatalf("create out-link: %v", err)
+			}
+		}
+	}
+}
+
+// writeCacheEntry records bin as root's cached operator.
+func writeCacheEntry(t *testing.T, cache, root, bin string) {
+	t.Helper()
 	entry := filepath.Join(cache, "ergo-launcher", cacheKey(root))
 	if err := os.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
 		t.Fatalf("create cache directory: %v", err)
 	}
-	if err := os.WriteFile(entry, []byte(operator+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(entry, []byte(bin+"\n"), 0o644); err != nil {
 		t.Fatalf("write cache entry: %v", err)
 	}
+}
+
+func TestCachedOperatorIsReusedWithoutNix(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	root := fakeRepository(t)
+	store, operator := fakePackage(t)
+
+	h, out, calls := newHost(t, root, map[string]string{})
+	writeCacheEntry(t, cache, root, operator)
+	linkOut(t, []string{"--out-link", filepath.Join(cache, "ergo-launcher", gcRootName(root))}, store)
 
 	if code := h.run([]string{"vcs", "status"}); code != 0 {
 		t.Fatalf("exit code = %d, want 0 (output: %s)", code, out.String())
@@ -179,6 +210,30 @@ func TestCachedOperatorIsReusedWithoutNix(t *testing.T) {
 	}
 	if len(*calls) != 0 {
 		t.Fatalf("a Nix client was started: %v", *calls)
+	}
+}
+
+func TestAnUnrootedCacheEntryIsRebuiltOnce(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	root := fakeRepository(t)
+	store, operator := fakePackage(t)
+	// What an earlier launcher left behind: an entry and no out-link.
+	writeCacheEntry(t, cache, root, operator)
+
+	for run, want := range []int{1, 0} {
+		h, out, calls := newHost(t, root, map[string]string{})
+		h.exec = func(name string, args ...string) (string, error) {
+			*calls = append(*calls, name+" "+strings.Join(args, " "))
+			linkOut(t, args, store)
+			return store, nil
+		}
+		if code := h.run([]string{"vcs", "status"}); code != 0 {
+			t.Fatalf("run %d: exit code = %d, want 0 (output: %s)", run, code, out.String())
+		}
+		if len(*calls) != want {
+			t.Fatalf("run %d: Nix clients started = %d, want %d: %v", run, len(*calls), want, *calls)
+		}
 	}
 }
 
@@ -303,6 +358,7 @@ func TestOneBuildIsCachedAndReused(t *testing.T) {
 	h, out, calls := newHost(t, root, map[string]string{})
 	h.exec = func(name string, args ...string) (string, error) {
 		*calls = append(*calls, name+" "+strings.Join(args, " "))
+		linkOut(t, args, store)
 		return store, nil
 	}
 
@@ -366,28 +422,122 @@ func TestOneRepositoryHasOneCacheKey(t *testing.T) {
 	}
 }
 
-func TestTheGcRootPointsAtThePackageNotTheBinary(t *testing.T) {
-	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+func TestTheBuildLeavesNixAGcRoot(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	root := fakeRepository(t)
 
-	// A binary inside a package is not itself a store path; the root must
-	// point at the package or the collector ignores it.
-	pkg := "/nix/store/00000000000000000000000000000000-ergo-0.1.0"
-	if got := packagePath(pkg + "/bin/ergo"); got != pkg {
-		t.Fatalf("packagePath = %q, want %q", got, pkg)
+	h, _, calls := newHost(t, root, map[string]string{})
+	h.run([]string{"vcs", "status"})
+
+	want := "--out-link " + filepath.Join(cache, "ergo-launcher", gcRootName(root))
+	if len(*calls) == 0 || !strings.Contains((*calls)[0], want) || strings.Contains((*calls)[0], "--no-link") {
+		t.Fatalf("the build registers no GC root (want %q): %v", want, *calls)
 	}
-	if got := packagePath("/tmp/not-a-store-path/bin/ergo"); got != "" {
-		t.Fatalf("packagePath = %q, want an empty string for a path outside the store", got)
+}
+
+// withSourceFilter gives a repository a source filter script.
+func withSourceFilter(t *testing.T, root string) string {
+	t.Helper()
+	script := filepath.Join(root, filepath.FromSlash(sourceFilterScript))
+	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+		t.Fatalf("create script directory: %v", err)
+	}
+	if err := os.WriteFile(script, []byte("#!/usr/bin/env bash\n"), 0o755); err != nil {
+		t.Fatalf("write source filter: %v", err)
+	}
+	return script
+}
+
+func TestTheCheckoutsSourceFilterNamesWhatIsBuilt(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := physicalRoot(fakeRepository(t))
+	script := withSourceFilter(t, root)
+	store := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(store, "bin"), 0o755); err != nil {
+		t.Fatalf("create store path: %v", err)
+	}
+	fakeOperator(t, filepath.Join(store, "bin"), "ergo")
+
+	h, out, calls := newHost(t, root, map[string]string{})
+	h.exec = func(name string, args ...string) (string, error) {
+		*calls = append(*calls, name+" "+strings.Join(args, " "))
+		if name == "bash" {
+			return "path:/nix/store/filtered-source\n", nil
+		}
+		return store, nil
 	}
 
-	h := &host{getenv: os.Getenv}
-	h.gcRoot(pkg, "ergo-launcher-testkey")
-	link := filepath.Join(data, "nix", "gcroots", "auto", "ergo-launcher-testkey")
-	target, err := os.Readlink(link)
-	if err != nil {
-		t.Fatalf("no GC root at %s: %v", link, err)
+	if code := h.run([]string{"vcs", "status"}); code != 0 {
+		t.Fatalf("exit code = %d, want 0 (output: %s)", code, out.String())
 	}
-	if target != pkg {
-		t.Fatalf("GC root points at %q, want the package %q", target, pkg)
+	if len(*calls) != 2 || (*calls)[0] != "bash "+script+" "+root {
+		t.Fatalf("the filter was not run first: %v", *calls)
+	}
+	if !strings.Contains((*calls)[1], "path:/nix/store/filtered-source#ergo") || strings.Contains((*calls)[1], "path:"+root+"#") {
+		t.Fatalf("the build did not use the filtered source: %s", (*calls)[1])
+	}
+}
+
+func TestAFailingSourceFilterStartsNoBuild(t *testing.T) {
+	cases := []struct {
+		name, out string
+		err       error
+	}{
+		{name: "error", err: os.ErrDeadlineExceeded},
+		{name: "empty output"},
+		{name: "extra output", out: "warning: noise\npath:/nix/store/x\n"},
+		{name: "tab separated", out: "path:/nix/store/x\tpath:/nix/store/y\n"},
+	}
+	for _, tc := range cases {
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		root := fakeRepository(t)
+		withSourceFilter(t, root)
+		h, out, calls := newHost(t, root, map[string]string{})
+		h.exec = func(name string, args ...string) (string, error) {
+			*calls = append(*calls, name+" "+strings.Join(args, " "))
+			return tc.out, tc.err
+		}
+
+		if code := h.run([]string{"vcs", "status"}); code != 2 {
+			t.Fatalf("%s: exit code = %d, want 2 (output: %s)", tc.name, code, out.String())
+		}
+		if len(*calls) != 1 || !strings.HasPrefix((*calls)[0], "bash ") {
+			t.Fatalf("%s: a build started without a filtered source: %v", tc.name, *calls)
+		}
+	}
+}
+
+func TestABrokenSourceFilterNeverFallsBackToTheWholeCheckout(t *testing.T) {
+	broken := map[string]func(script string) error{
+		"dangling link": func(script string) error { return os.Symlink(script+".missing", script) },
+		"directory":     func(script string) error { return os.Mkdir(script, 0o755) },
+		"link loop":     func(script string) error { return os.Symlink(script, script) },
+	}
+	for name, breakIt := range broken {
+		t.Setenv("XDG_CACHE_HOME", t.TempDir())
+		root := fakeRepository(t)
+		script := withSourceFilter(t, root)
+		if err := os.Remove(script); err != nil {
+			t.Fatalf("%s: remove filter: %v", name, err)
+		}
+		if err := breakIt(script); err != nil {
+			t.Fatalf("%s: break filter: %v", name, err)
+		}
+		h, out, calls := newHost(t, root, map[string]string{})
+
+		if code := h.run([]string{"vcs", "status"}); code != 2 {
+			t.Fatalf("%s: exit code = %d, want 2 (output: %s)", name, code, out.String())
+		}
+		if len(*calls) != 0 {
+			t.Fatalf("%s: a command ran for a broken filter: %v", name, *calls)
+		}
+	}
+}
+
+func TestRealizationCommandsDoNotLoadDirenv(t *testing.T) {
+	out, err := execCommand("sh", "-c", `printf %s "$DIRENV_DISABLE"`)
+	if err != nil || out != "1" {
+		t.Fatalf("DIRENV_DISABLE = %q, err %v", out, err)
 	}
 }

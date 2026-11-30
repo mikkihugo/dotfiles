@@ -5,6 +5,7 @@ import math
 import os
 import pathlib
 import sys
+import stat
 import tempfile
 import tomllib
 
@@ -63,7 +64,34 @@ def preserve_endings(original, updated):
     return original[:left] + replacement + original[right:]
 
 
+def validate_path(config_path):
+    home = pathlib.Path(os.path.abspath(os.environ["HOME"]))
+    path = pathlib.Path(os.path.abspath(config_path))
+    try:
+        relative = path.relative_to(home)
+    except ValueError:
+        sys.exit(f"{path} is outside $HOME; left untouched")
+    if not relative.parts or home.resolve() != home or path.resolve() != path:
+        sys.exit(f"{path} has a symlinked path; left untouched")
+    current = home
+    for part in relative.parts:
+        current = current / part
+        try:
+            mode = current.lstat().st_mode
+        except FileNotFoundError:
+            if current == path:
+                break
+            sys.exit(f"{current} is missing; left untouched")
+        if current == path:
+            valid = stat.S_ISREG(mode)
+        else:
+            valid = stat.S_ISDIR(mode)
+        if not valid:
+            sys.exit(f"{current} is not a real directory or regular file; left untouched")
+
+
 def merge(config_path, instructions_path):
+    validate_path(config_path)
     instructions = instructions_path.read_text().rstrip("\n")
     for _ in range(MAX_ATTEMPTS):
         original_metadata = metadata(config_path)

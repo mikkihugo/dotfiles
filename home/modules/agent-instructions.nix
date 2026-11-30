@@ -14,6 +14,8 @@
 #   - AGENTS.md, CLAUDE.md and the agent roles are store links (read-only):
 #     the target always exists, whatever state the host's ~/.dotfiles checkout
 #     is in. Change them in this repo and re-run `hms`.
+#   - Before linking, differing local regular files are copied to timestamped
+#     .pre-dotfiles-YYYYMMDDHHMMSS backups (dry runs write nothing).
 #   - ~/.codex/config.toml stays Codex-owned and writable (why it left this
 #     repo on 2026-11-19, 8169dc5). Activation sets only its top-level
 #     `developer_instructions` value from config/codex/developer-instructions.md
@@ -51,6 +53,26 @@ in {
       };
     }
     // codexAgentRoleLinks;
+
+  home.activation.backupAgentInstructions = lib.hm.dag.entryBefore ["checkLinkTargets"] ''
+    backup_instruction() {
+      local destination="$1" source="$2" backup
+      if [ -f "$destination" ] && [ ! -L "$destination" ] && ! cmp -s "$destination" "$source"; then
+        backup="$destination.pre-dotfiles-$(date +%Y%m%d%H%M%S)"
+        if [ -e "$backup" ] || [ -L "$backup" ]; then
+          echo "Backup already exists: $backup" >&2
+          return 1
+        fi
+        run cp -p -- "$destination" "$backup"
+      fi
+    }
+    backup_instruction "$HOME/.codex/AGENTS.md" ${../../config/codex/AGENTS.md}
+    backup_instruction "$HOME/.claude/CLAUDE.md" ${../../config/claude/CLAUDE.md}
+    ${lib.concatMapStringsSep "\n" (roleFile: ''
+        backup_instruction "$HOME/.codex/agents/${roleFile}" ${../../config/codex/agents + "/${roleFile}"}
+      '')
+      codexAgentRoleFiles}
+  '';
 
   home.activation.mergeCodexDeveloperInstructions = lib.hm.dag.entryAfter ["writeBoundary"] ''
     run mkdir -p "$HOME/.codex"

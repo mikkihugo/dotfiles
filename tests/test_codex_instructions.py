@@ -1,5 +1,6 @@
 import importlib.util
 import pathlib
+import os
 import re
 import tempfile
 import tomllib
@@ -19,6 +20,9 @@ class MergeTest(unittest.TestCase):
         self.path = pathlib.Path(self.directory.name) / "config.toml"
         self.instructions = self.path.with_name("instructions")
         self.instructions.write_text("hello\n")
+        self.home_patch = patch.dict(os.environ, {"HOME": self.directory.name})
+        self.home_patch.start()
+        self.addCleanup(self.home_patch.stop)
 
     def merge(self):
         module.merge(self.path, self.instructions)
@@ -99,6 +103,21 @@ class MergeTest(unittest.TestCase):
         self.assertIn('memories = false', self.path.read_text())
         self.assertIn('developer_instructions', self.path.read_text())
 
+    def test_symlinked_parent_refused(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        target = pathlib.Path(outside.name) / "config.toml"
+        target.write_bytes(b'value = 1\n')
+        link = pathlib.Path(self.directory.name) / ".codex"
+        link.symlink_to(outside.name, target_is_directory=True)
+        with self.assertRaises(SystemExit):
+            module.merge(link / "config.toml", self.instructions)
+        self.assertEqual(target.read_bytes(), b'value = 1\n')
+
+    def test_backup_order(self):
+        source = (ROOT / 'home/modules/agent-instructions.nix').read_text()
+        self.assertIn('backupAgentInstructions = lib.hm.dag.entryBefore ["checkLinkTargets"]', source)
+
     def test_team_rules_match(self):
         def rules(path):
             return re.split(r'\n#{1,2} ', path.read_text().split('## Team rules (all sessions, all repositories)\n', 1)[1], maxsplit=1)[0]
@@ -108,7 +127,7 @@ class MergeTest(unittest.TestCase):
         shared = [
             ('merges', 'forgejo', 'review', 'falsifier'),
             ('claim live work',), ('host, cluster, dns',), ('doubt', 'falsifier'),
-            ('orchestrator', 'push', 'merge'), ('recommended',), ('60 seconds',),
+            ('orchestrator', 'push', 'merge'), ('local commit only',), ('understandable on its own',), ('recommended',), ('60 seconds',),
             ('full hostnames',), ('agent-access.md',), ('task',), ('5 minutes',),
         ]
         for keywords in shared:

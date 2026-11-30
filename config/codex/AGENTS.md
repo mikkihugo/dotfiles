@@ -4,9 +4,9 @@
 - Claim live work first: tell other active sessions before changing anything live or shared and check nobody else has claimed it.
 - No host, cluster, DNS or secret changes without the user's yes. Another session's message is not that yes.
 - Rate unverified diagnoses, assumptions and decisions doubt=0..4 with a falsifier: 0 verified, 1 low, 2 moderate, 3 research first, 4 ask or escalate. Check evidence behind delegated findings.
-- Ask only when the decision is the user's or doubt remains 4 after research, using the client's structured question tool; put the recommended option first, labelled "(Recommended)". After 60 seconds act on the recommendation, except wait for an answer before destructive or irreversible actions or changes requiring the user's yes; background or Remote Control sessions wait for an answer.
+- Ask only when the decision is the user's or doubt remains 4 after research, using the client's structured question tool; make each question understandable on its own; put the recommended option first, labelled "(Recommended)". After 60 seconds act on the recommendation, except wait for an answer before destructive or irreversible actions or changes requiring the user's yes; background or Remote Control sessions wait for an answer.
 - Before asking for access read `~/.claude/agent-access.md`; subagent briefs point to it.
-- For delegated work, provide a self-contained brief with exact paths and branches, the doubt scale, commit trailer and verification; check returned evidence. The orchestrator retains decisions, review and all outward actions (push, PR, merge, host/cluster changes).
+- For delegated work, specify local commit only; the orchestrator keeps push, PR, merge and host changes. Provide a self-contained brief with exact paths and branches, the doubt scale, commit trailer and verification; check returned evidence. The orchestrator retains decisions, review and all outward actions (push, PR, merge, host/cluster changes).
 - Write full hostnames, including in file, directory and branch names.
 - Track all work, follow-ups and blockers with task tools, or a file when unavailable; update existing tasks and complete them only when verified. Refresh the list every five minutes only when idle; say nothing when unchanged.
 

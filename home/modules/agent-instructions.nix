@@ -14,16 +14,18 @@
 #   - AGENTS.md, CLAUDE.md and the agent roles are store links (read-only):
 #     the target always exists, whatever state the host's ~/.dotfiles checkout
 #     is in. Change them in this repo and re-run `hms`.
-#   - Before linking, differing local regular files are copied to timestamped
-#     .pre-dotfiles-YYYYMMDDHHMMSS backups (dry runs write nothing).
+#   - Preflight rejects symlinked parents and non-store destination symlinks.
+#     Before linking, local regular files are removed; differing files are
+#     first copied to timestamped .pre-dotfiles-YYYYMMDDHHMMSS backups.
 #   - ~/.codex/config.toml stays Codex-owned and writable (why it left this
 #     repo on 2026-11-19, 8169dc5). Activation sets only its top-level
 #     `developer_instructions` value from config/codex/developer-instructions.md
 #     with tomlkit (comments, order and every other key preserved) and refuses
 #     to write unless every other key parses back identical.
 #
-# Failure boundary: user home only. A config.toml that fails to parse or is a
-# symlink is left untouched and activation warns; a dry run writes nothing.
+# Failure boundary: preflight and collision checks write nothing; subsequent
+# writes stay under user home, and dry runs write nothing. A config.toml that
+# fails to parse or is a symlink is left untouched and activation warns.
 # Activation runs only on hms. Codex takes no lock, so a save between the final
 # metadata/content check and rename can be lost.
 {
@@ -54,16 +56,47 @@ in {
     }
     // codexAgentRoleLinks;
 
-  home.activation.backupAgentInstructions = lib.hm.dag.entryBefore ["checkLinkTargets"] ''
+  home.activation.checkAgentInstructionPaths = lib.hm.dag.entryBefore ["checkLinkTargets"] ''
+    check_instruction_path() {
+      local path="$1" kind="$2" resolved
+      if [ -L "$path" ]; then
+        if [ "$kind" = destination ]; then
+          resolved=$(readlink -f -- "$path") || resolved=""
+          case "$resolved" in /nix/store/*) return 0 ;; esac
+        fi
+        echo "Unsafe agent instruction path (symlink): $path" >&2
+        return 1
+      fi
+      resolved=$(realpath -m -- "$path")
+      case "$resolved" in
+        "$HOME"/*) ;;
+        *) echo "Unsafe agent instruction path (outside HOME): $path" >&2; return 1 ;;
+      esac
+    }
+    check_instruction_path "$HOME/.codex" parent
+    check_instruction_path "$HOME/.codex/agents" parent
+    check_instruction_path "$HOME/.claude" parent
+    check_instruction_path "$HOME/.codex/AGENTS.md" destination
+    check_instruction_path "$HOME/.claude/CLAUDE.md" destination
+    ${lib.concatMapStringsSep "\n" (roleFile: ''
+        check_instruction_path "$HOME/.codex/agents/${roleFile}" destination
+      '')
+      codexAgentRoleFiles}
+  '';
+
+  home.activation.backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["writeBoundary"] ''
     backup_instruction() {
       local destination="$1" source="$2" backup
-      if [ -f "$destination" ] && [ ! -L "$destination" ] && ! cmp -s "$destination" "$source"; then
-        backup="$destination.pre-dotfiles-$(date +%Y%m%d%H%M%S)"
-        if [ -e "$backup" ] || [ -L "$backup" ]; then
-          echo "Backup already exists: $backup" >&2
-          return 1
+      if [ -f "$destination" ] && [ ! -L "$destination" ]; then
+        if ! cmp -s "$destination" "$source"; then
+          backup="$destination.pre-dotfiles-$(date +%Y%m%d%H%M%S)"
+          if [ -e "$backup" ] || [ -L "$backup" ]; then
+            echo "Backup already exists: $backup" >&2
+            return 1
+          fi
+          run cp -p -- "$destination" "$backup"
         fi
-        run cp -p -- "$destination" "$backup"
+        run rm -f -- "$destination"
       fi
     }
     backup_instruction "$HOME/.codex/AGENTS.md" ${../../config/codex/AGENTS.md}

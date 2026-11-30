@@ -2,6 +2,7 @@ import importlib.util
 import pathlib
 import os
 import re
+import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -114,9 +115,48 @@ class MergeTest(unittest.TestCase):
             module.merge(link / "config.toml", self.instructions)
         self.assertEqual(target.read_bytes(), b'value = 1\n')
 
+    def activation_function(self, name):
+        source = (ROOT / 'home/modules/agent-instructions.nix').read_text()
+        start = source.index(f'    {name}() {{')
+        end = source.index('\n    }', start) + len('\n    }')
+        return source[start:end]
+
+    def shell(self, script):
+        return subprocess.run(['bash', '-e', '-c', script], env=os.environ.copy(),
+                              capture_output=True, text=True)
+
     def test_backup_order(self):
         source = (ROOT / 'home/modules/agent-instructions.nix').read_text()
-        self.assertIn('backupAgentInstructions = lib.hm.dag.entryBefore ["checkLinkTargets"]', source)
+        self.assertIn('checkAgentInstructionPaths = lib.hm.dag.entryBefore ["checkLinkTargets"]', source)
+        self.assertIn('backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["writeBoundary"]', source)
+
+    def test_preflight_rejects_symlinked_parent_without_copy(self):
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (pathlib.Path(outside.name) / 'AGENTS.md').write_text('old')
+        (pathlib.Path(self.directory.name) / '.codex').symlink_to(outside.name)
+        result = self.shell(self.activation_function('check_instruction_path') +
+                            '\ncheck_instruction_path "$HOME/.codex" parent')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Unsafe agent instruction path', result.stderr)
+        self.assertEqual(sorted(p.name for p in pathlib.Path(outside.name).iterdir()), ['AGENTS.md'])
+
+    def test_regular_files_migrated(self):
+        destination = pathlib.Path(self.directory.name) / 'destination'
+        source = pathlib.Path(self.directory.name) / 'source'
+        source.write_text('new')
+        for contents in ('new', 'old'):
+            with self.subTest(contents=contents):
+                destination.write_text(contents)
+                result = self.shell('run() { "$@"; }\n' + self.activation_function('backup_instruction') +
+                                    '\nbackup_instruction "$HOME/destination" "$HOME/source"')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse(destination.exists())
+                backups = list(destination.parent.glob('destination.pre-dotfiles-*'))
+                self.assertEqual(len(backups), int(contents == 'old'))
+                if backups:
+                    self.assertEqual(backups[0].read_text(), 'old')
+                    backups[0].unlink()
 
     def test_team_rules_match(self):
         def rules(path):

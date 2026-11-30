@@ -20,8 +20,8 @@
 #     with tomlkit (comments, order and every other key preserved) and refuses
 #     to write unless every other key parses back identical.
 #
-# Failure boundary: user home only. A config.toml that fails to parse is left
-# untouched and activation warns.
+# Failure boundary: user home only. A config.toml that fails to parse or is a
+# symlink is left untouched and activation warns; a dry run writes nothing.
 {
   lib,
   pkgs,
@@ -36,9 +36,11 @@
     })
   codexAgentRoleFiles);
   mergeCodexDeveloperInstructions = pkgs.writeText "merge-codex-developer-instructions.py" ''
-    import pathlib, sys, tomllib, tomlkit
+    import os, pathlib, sys, tempfile, tomllib, tomlkit
 
     config_path = pathlib.Path(sys.argv[1])
+    if config_path.is_symlink():
+        sys.exit(f"{config_path} is a symlink; left untouched")
     instructions = pathlib.Path(sys.argv[2]).read_text().rstrip("\n")
     original = config_path.read_text() if config_path.exists() else ""
     try:
@@ -59,8 +61,11 @@
     if after["developer_instructions"].strip("\n") != instructions:
         sys.exit("developer_instructions does not round-trip; left untouched")
     if updated != original:
-        config_path.write_text(updated)
-        config_path.chmod(0o600)
+        descriptor, temporary = tempfile.mkstemp(dir=config_path.parent, prefix=".config.toml.")
+        with os.fdopen(descriptor, "w") as temporary_file:
+            temporary_file.write(updated)
+        os.replace(temporary, config_path)
+    config_path.chmod(0o600)
   '';
 in {
   home.file =
@@ -77,8 +82,8 @@ in {
     // codexAgentRoleLinks;
 
   home.activation.mergeCodexDeveloperInstructions = lib.hm.dag.entryAfter ["writeBoundary"] ''
-    mkdir -p "$HOME/.codex"
-    if ! ${pythonWithTomlkit}/bin/python3 ${mergeCodexDeveloperInstructions} \
+    run mkdir -p "$HOME/.codex"
+    if ! run ${pythonWithTomlkit}/bin/python3 ${mergeCodexDeveloperInstructions} \
       "$HOME/.codex/config.toml" ${../../config/codex/developer-instructions.md}; then
       echo "mergeCodexDeveloperInstructions: ~/.codex/config.toml left unchanged" >&2
     fi

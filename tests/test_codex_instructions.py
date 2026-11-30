@@ -167,7 +167,8 @@ class MergeTest(unittest.TestCase):
             with self.subTest(contents=contents):
                 destination.write_text(contents)
                 result = self.shell('run() { "$@"; }\n' + self.activation_function('backup_instruction') +
-                                    '\nbackup_instruction "$HOME/destination" "$HOME/source"')
+                                    '\ninstruction_removals=()\nbackup_instruction "$HOME/destination" "$HOME/source"\n' +
+                                    'for destination in "${instruction_removals[@]}"; do run rm -f -- "$destination"; done')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(destination.exists())
                 backups = list(destination.parent.glob('destination.pre-dotfiles-*'))
@@ -175,6 +176,24 @@ class MergeTest(unittest.TestCase):
                 if backups:
                     self.assertEqual(backups[0].read_text(), 'old')
                     backups[0].unlink()
+
+    def test_backup_failure_keeps_all_destinations(self):
+        home = pathlib.Path(self.directory.name)
+        (home / 'first').write_bytes(b'same bytes')
+        (home / 'first-source').write_bytes(b'same bytes')
+        (home / 'second').write_bytes(b'original bytes')
+        (home / 'second-source').write_bytes(b'new bytes')
+        script = ('run() { if [ "$1" = cp ]; then return 1; fi; "$@"; }\n' +
+                  self.activation_function('backup_instruction') +
+                  '\ninstruction_removals=()\n' +
+                  'backup_instruction "$HOME/first" "$HOME/first-source"\n' +
+                  'backup_instruction "$HOME/second" "$HOME/second-source"\n' +
+                  'for destination in "${instruction_removals[@]}"; do run rm -f -- "$destination"; done')
+        result = self.shell(script)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Failed to back up agent instruction', result.stderr)
+        self.assertEqual((home / 'first').read_bytes(), b'same bytes')
+        self.assertEqual((home / 'second').read_bytes(), b'original bytes')
 
     def test_team_rules_match(self):
         def rules(path):

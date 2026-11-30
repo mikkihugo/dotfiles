@@ -92,6 +92,7 @@ in {
   '';
 
   home.activation.backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["installPackages" "writeBoundary"] ''
+    instruction_removals=()
     backup_instruction() {
       local destination="$1" source="$2" backup
       if [ -f "$destination" ] && [ ! -L "$destination" ]; then
@@ -101,9 +102,12 @@ in {
             echo "Backup already exists: $backup" >&2
             return 1
           fi
-          run cp -p -- "$destination" "$backup"
+          if ! run cp -p -- "$destination" "$backup"; then
+            echo "Failed to back up agent instruction: $destination" >&2
+            return 1
+          fi
         fi
-        run rm -f -- "$destination"
+        instruction_removals+=("$destination")
       fi
     }
     backup_instruction "$HOME/.codex/AGENTS.md" ${../../config/codex/AGENTS.md}
@@ -112,6 +116,9 @@ in {
         backup_instruction "$HOME/.codex/agents/${roleFile}" ${../../config/codex/agents + "/${roleFile}"}
       '')
       codexAgentRoleFiles}
+    for destination in "''${instruction_removals[@]}"; do
+      run rm -f -- "$destination"
+    done
   '';
 
   home.activation.mergeCodexDeveloperInstructions = lib.hm.dag.entryAfter ["writeBoundary"] ''

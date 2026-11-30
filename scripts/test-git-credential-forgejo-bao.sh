@@ -40,6 +40,7 @@ printf '%s\n' "$*" >>"$STUB_LOG"
 case "${STUB_MODE:-ok}" in
 ok) printf '%s' 'tok-canned-123' ;;
 empty) ;;
+hang) sleep 2 ;;
 fail)
 	echo 'permission denied' >&2
 	exit 2
@@ -69,6 +70,32 @@ rc="$(run ok get "$input_forgejo")"
 [[ "$(cat "$tmp/out")" == $'username=mhugo\npassword=tok-canned-123' ]] || fail 'get/forgejo must print exactly username=mhugo and password=<token>'
 grep -Fxq 'kv get -mount=kv -field=token forgejo/cli-mhugo' "$tmp/log" || fail 'bao must be asked for kv/forgejo/cli-mhugo field token'
 grep -q 'tok-canned-123' "$tmp/err" && fail 'token leaked to stderr'
+
+# Git sends a blank line and may keep stdin open until the helper answers.
+# A helper that reads until EOF deadlocks with git-remote-https.
+: >"$tmp/log"
+set +e
+{ printf '%s\n' "$input_forgejo"; sleep 2; } | \
+	STUB_LOG="$tmp/log" STUB_MODE=ok BAO_BIN="$tmp/bao" HOME="$home" \
+	FORGEJO_TOKEN_FILE='' timeout 1 "$helper" get >"$tmp/out" 2>"$tmp/err"
+rc=$?
+set -e
+[[ "$rc" == 0 ]] || fail "blank-line request must finish before stdin closes (exit $rc)"
+[[ "$(cat "$tmp/out")" == $'username=mhugo\npassword=tok-canned-123' ]] || fail 'blank-line request returned the wrong credential'
+
+# A hung OpenBao call must fall back within the configured deadline.
+printf 'tok-copy-456\n' >"$home/.config/forgejo/token"
+chmod 0600 "$home/.config/forgejo/token"
+: >"$tmp/log"
+set +e
+STUB_LOG="$tmp/log" STUB_MODE=hang BAO_BIN="$tmp/bao" \
+	FORGEJO_BAO_TIMEOUT=0.1s HOME="$home" FORGEJO_TOKEN_FILE='' \
+	"$helper" get <<<"$input_forgejo" >"$tmp/out" 2>"$tmp/err"
+rc=$?
+set -e
+[[ "$rc" == 0 ]] || fail "OpenBao timeout must fall back (exit $rc)"
+[[ "$(cat "$tmp/out")" == $'username=mhugo\npassword=tok-copy-456' ]] || fail 'OpenBao timeout must use the owner-only copy'
+rm -f "$home/.config/forgejo/token"
 
 rc="$(run ok get "$input_github")"
 [[ "$rc" == 0 && ! -s "$tmp/out" ]] || fail 'get/github.com must print nothing'

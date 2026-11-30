@@ -22,6 +22,8 @@
 #
 # Failure boundary: user home only. A config.toml that fails to parse or is a
 # symlink is left untouched and activation warns; a dry run writes nothing.
+# Activation runs only on hms. Codex takes no lock, so a save between the final
+# metadata/content check and rename can be lost.
 {
   lib,
   pkgs,

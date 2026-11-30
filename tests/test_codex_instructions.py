@@ -2,6 +2,7 @@ import importlib.util
 import pathlib
 import re
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -36,8 +37,41 @@ class MergeTest(unittest.TestCase):
                 self.merge()
                 result = self.path.read_bytes()
                 self.assertIn(source, result)
+                self.assertEqual(tomllib.loads(result.decode())['developer_instructions'], 'hello\n')
                 if b'\r\n' in source:
                     self.assertNotIn(b'\n', result.replace(b'\r\n', b''))
+
+    def test_mixed_endings(self):
+        source = b'# comment\n[features]\r\nmemories = false\r\n'
+        self.path.write_bytes(source)
+        self.merge()
+        result = self.path.read_bytes()
+        self.assertTrue(result.startswith(b'# comment\n'))
+        self.assertTrue(result.endswith(b'[features]\r\nmemories = false\r\n'))
+        self.assertEqual(tomllib.loads(self.path.read_text())['developer_instructions'], 'hello\n')
+
+    def test_replace_with_mixed_endings(self):
+        self.path.write_bytes(b'# comment\ndeveloper_instructions = "old"\r\nvalue = 1\r\n')
+        self.merge()
+        result = self.path.read_bytes()
+        self.assertTrue(result.startswith(b'# comment\n'))
+        self.assertTrue(result.endswith(b'value = 1\r\n'))
+        self.assertIn(b'hello\r\n', result)
+        self.assertEqual(tomllib.loads(result.decode())['developer_instructions'], 'hello\n')
+
+    def test_write_before_final_check(self):
+        self.path.write_text('value = 1\n')
+        real_snapshot = module.snapshot
+        calls = 0
+        def interleave(path):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                path.write_text('value = 2\n')
+            return real_snapshot(path)
+        with patch.object(module, 'snapshot', side_effect=interleave):
+            self.merge()
+        self.assertEqual(tomllib.loads(self.path.read_text())['value'], 2)
 
     def test_malformed_and_symlink(self):
         self.path.write_text('invalid = [')
@@ -69,6 +103,21 @@ class MergeTest(unittest.TestCase):
         def rules(path):
             return re.split(r'\n#{1,2} ', path.read_text().split('## Team rules (all sessions, all repositories)\n', 1)[1], maxsplit=1)[0]
         self.assertEqual(rules(ROOT / 'config/codex/AGENTS.md'), rules(ROOT / 'config/codex/developer-instructions.md'))
+        claude = rules(ROOT / 'config/claude/CLAUDE.md').lower()
+        codex = rules(ROOT / 'config/codex/AGENTS.md').lower()
+        shared = [
+            ('merges', 'forgejo', 'review', 'falsifier'),
+            ('claim live work',), ('host, cluster, dns',), ('doubt', 'falsifier'),
+            ('orchestrator', 'push', 'merge'), ('recommended',), ('60 seconds',),
+            ('full hostnames',), ('agent-access.md',), ('task',), ('5 minutes',),
+        ]
+        for keywords in shared:
+            for keyword in keywords:
+                self.assertIn(keyword, claude)
+                self.assertIn(keyword, codex.replace('five minutes', '5 minutes'))
+        for keyword in ('structured question tool', 'remote control', 'idle', 'unchanged', 'brief'):
+            self.assertIn(keyword, codex)
+
 
 
 if __name__ == '__main__':

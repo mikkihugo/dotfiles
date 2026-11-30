@@ -1,3 +1,6 @@
+"""Merge on activation only. Codex takes no lock: a save between the final
+check and os.replace can be lost despite retries.
+"""
 import math
 import os
 import pathlib
@@ -29,9 +32,41 @@ def snapshot(path):
         return None
 
 
+def metadata(path):
+    try:
+        stat = path.lstat()
+        return (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    except FileNotFoundError:
+        return None
+
+
+def preserve_endings(original, updated):
+    normalized = original.replace("\r\n", "\n")
+    updated = updated.replace("\r\n", "\n")
+    start = 0
+    while start < min(len(normalized), len(updated)) and normalized[start] == updated[start]:
+        start += 1
+    end = 0
+    while end < min(len(normalized) - start, len(updated) - start) and normalized[-end - 1] == updated[-end - 1]:
+        end += 1
+    def original_offset_limit(pos):
+        i = j = 0
+        while j < pos:
+            i += 2 if original[i:i + 2] == "\r\n" else 1
+            j += 1
+        return i
+    left = original_offset_limit(start)
+    right = original_offset_limit(len(normalized) - end)
+    line_end = original.find("\n", left)
+    ending = ("\r\n" if line_end > 0 and original[line_end - 1] == "\r" else "\n") if line_end >= 0 else ("\r\n" if original.count("\r\n") > original.count("\n") - original.count("\r\n") else "\n")
+    replacement = updated[start:len(updated) - end if end else len(updated)].replace("\n", ending)
+    return original[:left] + replacement + original[right:]
+
+
 def merge(config_path, instructions_path):
     instructions = instructions_path.read_text().rstrip("\n")
     for _ in range(MAX_ATTEMPTS):
+        original_metadata = metadata(config_path)
         original = snapshot(config_path)
         text = (original or b"").decode("utf-8")
         try:
@@ -39,8 +74,7 @@ def merge(config_path, instructions_path):
             document = tomlkit.parse(text)
             document["developer_instructions"] = tomlkit.string("\n" + instructions + "\n", multiline=True)
             updated = tomlkit.dumps(document)
-            if "\r\n" in text:
-                updated = updated.replace("\r\n", "\n").replace("\n", "\r\n")
+            updated = preserve_endings(text, updated)
             after = tomllib.loads(updated)
         except (tomllib.TOMLDecodeError, ValueError) as exc:
             sys.exit(f"{config_path} does not parse; left untouched: {exc}")
@@ -61,7 +95,7 @@ def merge(config_path, instructions_path):
         try:
             with os.fdopen(descriptor, "wb") as temporary_file:
                 temporary_file.write(data)
-            if snapshot(config_path) != original:
+            if snapshot(config_path) != original or metadata(config_path) != original_metadata:
                 continue
             os.replace(temporary, config_path)
         finally:

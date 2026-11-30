@@ -33,10 +33,11 @@ esac
 
 echo "==> Applying home-manager profile: $PROFILE (hostname: $HOSTNAME)"
 
+flake_ref="$(bash "$ROOT_DIR/scripts/lib/flake-source.sh" "$ROOT_DIR")"
 nix run \
 	--extra-experimental-features 'nix-command flakes' \
-	"path:$ROOT_DIR#home-manager" -- switch \
-	--flake "${ROOT_DIR}#${PROFILE}" \
+	"$flake_ref#home-manager" -- switch \
+	--flake "${flake_ref}#${PROFILE}" \
 	-b backup
 
 echo "   ✅ home-manager applied"

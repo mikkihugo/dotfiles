@@ -150,6 +150,11 @@
     # honest; re-vendor from infra when that check fails.
     direnvExportShellGuard = ./config/direnv/direnv-export-shell-guard.nix;
 
+    lib = import ./nix/lib/source-lib.nix nixpkgs.lib;
+    # Extend each package set's own lib. Home Manager takes pkgs.lib and adds
+    # lib.hm on top, so lib must not be passed through specialArgs (that
+    # would replace Home Manager's extended lib and drop lib.hm).
+    sourceOverlay = _final: prev: {lib = import ./nix/lib/source-lib.nix prev.lib;};
     specialArgs = {
       inherit sops-nix llm-agents direnv-instant;
     };
@@ -163,6 +168,7 @@
       import nixpkgs {
         inherit system;
         config.allowUnfree = true;
+        overlays = [sourceOverlay];
       };
 
     # The host `ergo` entry point.
@@ -201,6 +207,7 @@
         system = sys;
         config.allowUnfree = true;
         overlays = [
+          sourceOverlay
           # jujutsu 0.47.1 comes from the exact nixpkgs-jujutsu input.
           # 26.05 still ships 0.41.0. Do not take it from nixpkgs-unstable.
           #
@@ -309,7 +316,7 @@
 
       # Hydra flake project (fleet build fabric): main-push eval builds the devbox
       # activation closure into the binary cache so repo-check can substitute.
-      hydraJobs = nixpkgs.lib.genAttrs ["x86_64-linux"] (_system: {
+      hydraJobs = lib.genAttrs ["x86_64-linux"] (_system: {
         homeConfigurations-cc-se-sto-devbox-01-activationPackage =
           homeConfigurations."cc-se-sto-devbox-01".activationPackage;
         homeConfigurations-cc-fr-lau-devbox-01-activationPackage =
@@ -318,7 +325,7 @@
 
       # `nix fmt` runs alejandra on every .nix file in the repo.
       formatter =
-        nixpkgs.lib.genAttrs ["x86_64-linux" "aarch64-linux"]
+        lib.genAttrs ["x86_64-linux" "aarch64-linux"]
         (sys: (pkgsFor sys).alejandra);
 
       # `nix flake check` runs the same lint chain the pre-commit hook
@@ -328,7 +335,7 @@
       # derivation;` is read as a derivation whose `.outPath` is then
       # checked as if it were itself a derivation).
       checks =
-        nixpkgs.lib.genAttrs ["x86_64-linux" "aarch64-linux"]
+        lib.genAttrs ["x86_64-linux" "aarch64-linux"]
         (sys: let
           pkgs = pkgsFor sys;
         in {
@@ -347,7 +354,7 @@
               '';
           format =
             pkgs.runCommand "dotfiles-format-check-${sys}" {
-              src = ./.;
+              src = lib.cleanSource ./.;
               buildInputs = [pkgs.alejandra];
             } ''
               cd "$src"
@@ -356,7 +363,7 @@
             '';
           statix-check =
             pkgs.runCommand "dotfiles-statix-check-${sys}" {
-              src = ./.;
+              src = lib.cleanSource ./.;
               buildInputs = [pkgs.statix];
             } ''
               cd "$src"
@@ -365,7 +372,7 @@
             '';
           deadnix-check =
             pkgs.runCommand "dotfiles-deadnix-check-${sys}" {
-              src = ./.;
+              src = lib.cleanSource ./.;
               buildInputs = [pkgs.deadnix];
             } ''
               cd "$src"

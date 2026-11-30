@@ -154,7 +154,8 @@ echo "   This will install all tools (SOPS, age, etc.) and run the installation.
 echo ""
 
 # Use nix develop to run the installation
-nix develop --command bash -c '
+flake_ref="$(bash scripts/lib/flake-source.sh "$PWD")"
+nix develop "$flake_ref" --command bash -c '
     echo "🔧 Setting up SOPS decryption key..."
 
     # Set up SOPS age key

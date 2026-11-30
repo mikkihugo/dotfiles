@@ -47,7 +47,11 @@ if [ -z "\${DOTFILES_NIX_AUTOSTART-}" ] \
    && [ -t 0 ] && [ -t 1 ] \
    && [ -f "$ROOT_DIR/flake.nix" ]; then
   export DOTFILES_NIX_AUTOSTART=1
-  exec nix develop "$ROOT_DIR"#default --command "$ZSH_PATH" -l
+  # A failed source admission skips autostart; it must not end the login.
+  if flake_ref="\$(bash "$ROOT_DIR/scripts/lib/flake-source.sh" "$ROOT_DIR")"; then
+    exec nix develop "\$flake_ref"#default --command "$ZSH_PATH" -l
+  fi
+  echo "dotfiles: flake source admission failed; staying in the login shell without the Nix dev shell" >&2
 fi
 $BLOCK_END
 EOF

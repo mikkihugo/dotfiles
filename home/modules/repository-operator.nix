@@ -16,6 +16,7 @@
 #      digest), reused while it still exists;
 #   3. otherwise the checkout's own launcher, when it ships one;
 #   4. otherwise one build of that repository's own operator output, cached.
+#      Operations: docs/runbooks/repository-operator-launcher.md.
 #
 # The previous revision resolved the delegate with
 # `nix eval --raw path:$root#packages.<system>` — a full flake evaluation

@@ -54,19 +54,18 @@ crush = "latest"
 # profile; the mise rust toolchains and shims were uninstalled.
 "github:ovh/ovhcloud-cli" = "latest"
 awscli = { version = "latest", symlink_bins = "true" }
-# claude: managed by the native installer (~/.local/bin/claude, auto-updating), not mise.
 # claude-squad removed 2026-11-07 — not fleet-maintained; use tmux/abduco or ad-hoc install.
 "npm:@kilocode/cli" = "latest"
-# droid: managed by the official npm package (`npm i -g droid`,
-# ~/.npm-global/bin/droid), not mise. The mise npm backend reinstalls the
-# package but its postinstall (downloads the platform binary) is blocked by
-# npm's install-scripts policy, which leaves the binary missing.
 azure-cli = { version = "latest", uvx_args = "--prerelease=allow" }
 "npm:wrangler" = "latest"
 "pipx:b2" = "latest"
 # gogcli: renamed upstream from steipete/gogcli to openclaw/gogcli
 "go:github.com/openclaw/gogcli/cmd/gog" = "latest"
 ollama = "latest"
+claude = "latest"
+cursor-agent = "latest"
+grok = "latest"
+"npm:droid" = "latest"
 # jcode: managed by CI deploy + auto-deploy timer (~/.jcode/server/jcode), not mise.
 
 [env]

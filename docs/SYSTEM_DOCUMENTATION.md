@@ -25,21 +25,19 @@ The flake defines the following home profiles in `flake.nix`:
 
 ### Machine roles
 
-Machine-specific behavior is driven by `bootstrap/steps/05-machine-setup.sh` and `home/modules/machine-role.nix`.
+`bootstrap/steps/05-machine-setup.sh` asks for a machine role and whether to
+validate sudo, checks sudo right away when asked, and stores the answers in
+`~/.config/dotfiles/machine-role.json` and `~/.config/dotfiles/machine-role.env`.
+The JSON marks the step as done (a rerun exits early unless
+`DOTFILES_BOOTSTRAP_RECONFIGURE=1`); the env file holds the values a rerun
+prints. Home Manager does not read either file: `hms` and Hydra evaluate the
+flake purely, and pure evaluation cannot see host files.
 
-The role metadata is stored in:
+Home Manager machine options (`home/modules/machine-role.nix`):
 
-- `~/.config/dotfiles/machine-role.json`
-- `~/.config/dotfiles/machine-role.env`
-
-Supported role-related options:
-
-- `dotfiles.machine.role` — machine purpose string (`laptop`, `workstation`, `worker`, `server`, `general`).
-- `dotfiles.machine.validateSudoAccess` — whether bootstrap validates sudo.
-
-Default semantics:
-
-- `workstation` and `worker` roles default `enableHermesProxy=true`.
+- `dotfiles.machine.enableTailscale` — install the Tailscale client (default
+  `false`). No host sets it today; to enable it on one, set it in Nix keyed by
+  hostname (home/home.nix receives `hostname`).
 
 ## Network Overlay
 
@@ -53,9 +51,8 @@ Primary configuration lives in:
 
 What `home/modules/tailscale.nix` actually does (verified 2026-11-18):
 
-1. Reads the machine role gate `config.dotfiles.machine.enableTailscale`, which
-   defaults from `~/.config/dotfiles/machine-role.json` (written by
-   `bootstrap/steps/05-machine-setup.sh`).
+1. Reads the gate `config.dotfiles.machine.enableTailscale` (default `false`;
+   no host sets it today; see Machine roles).
 2. When that gate is true, adds `pkgs.tailscale` to `home.packages`.
 
 What it does NOT do: it never installs or starts `tailscaled`, never reads
@@ -129,8 +126,8 @@ Current repository structure supporting system configuration:
 
 - `home/home.nix` — root home-manager entrypoint.
 - `home/modules/packages.nix` — packages installed for every host.
-- `home/modules/tailscale.nix` — Tailnet join logic.
-- `home/modules/machine-role.nix` — machine role options.
+- `home/modules/tailscale.nix` — Tailscale client package (join is system-owned).
+- `home/modules/machine-role.nix` — Home Manager machine options (`enableTailscale`).
 - `bootstrap/steps/05-machine-setup.sh` — interactive machine role bootstrap.
 - `secrets/api-keys.yaml` — SOPS-encrypted keys and service credentials.
 - `README.md` / `NEW_MACHINE_SETUP.md` — user-facing onboarding and setup guidance.
@@ -147,7 +144,6 @@ This repo does not currently contain Flux GitOps manifests, `flux-system` resour
 
 - Confirm that laptop and bunker both join the Headscale tailnet successfully.
 - Verify `bao login -method=oidc` and `bao kv get` on each machine.
-- Keep machine role JSON/env in sync after bootstrap.
 - Document any additional server hostnames or services as they are brought under the repo.
 
 ---

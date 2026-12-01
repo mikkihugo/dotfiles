@@ -57,6 +57,18 @@
       flake = false;
     };
 
+    # Rust for the cc-se-sto-devbox-01 cargo proxies (cargo-fmt, cargo-clippy,
+    # clippy-driver): Engine's toolchain rev, exactly. Source of truth is
+    # singularity-engine nix/toolchains/versions.json (`nixpkgs_rev` and
+    # `languages.rust.attr`). clippy-driver must match the rustc Engine
+    # builds with down to the patch release, so this does not follow the
+    # dotfiles nixpkgs. Bump this URL and the attr in the toolchain block
+    # below together with Engine.
+    nixpkgs-engine-rust = {
+      url = "github:NixOS/nixpkgs/2ced669bc364aaadc953d5891c0d3edb6f521a00"; # nixos-26.05, Engine rustPackages_1_100
+      flake = false;
+    };
+
     # Unstable provides selected tools that lag in nixos-26.05: mise and
     # ast-grep. Drop each override when the stable input meets its contract.
     # jujutsu is not on this input. A channel update must not move it.
@@ -128,6 +140,7 @@
   outputs = {
     nixpkgs,
     nixpkgs-go,
+    nixpkgs-engine-rust,
     nixpkgs-unstable,
     nixpkgs-jujutsu,
     nixpkgs-direnv,
@@ -266,7 +279,10 @@
         (import ./home/lib/toolchain.nix pkgs)
         // (
           if hostname == "cc-se-sto-devbox-01"
-          then {inherit (import nixpkgs-go {system = sys;}) go;}
+          then {
+            inherit (import nixpkgs-go {system = sys;}) go;
+            engineRustPackages = (import nixpkgs-engine-rust {system = sys;}).rustPackages_1_100;
+          }
           else {}
         );
       home = home-manager.lib.homeManagerConfiguration {

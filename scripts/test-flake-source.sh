@@ -2,7 +2,8 @@
 # Offline contract for scripts/lib/flake-source.sh and nix/lib: one reference
 # on stdout, git+file for a plain Git checkout, the pre-copy filter for jj and
 # exports, every excluded name dropped at any depth, an explicit exception
-# kept, and the secret rule (tracked kept, ignored excluded, untracked refused).
+# kept, and the secret rule (committed with its committed bytes kept, ignored
+# excluded, untracked or modified since the commit refused).
 set -euo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
@@ -84,6 +85,24 @@ git -C "$checkout" rm -q --cached .env
 refuses .env "$checkout"
 rm -- "$checkout/.env"
 [[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'Git checkout did not recover'
+# A committed secret is admitted only with its committed bytes and mode: an
+# unstaged edit, a staged one and a mode change all refuse until the committed
+# file is restored. git+file copies the index, so there a staged edit refuses
+# even with the working file restored; the filter copies the working tree.
+modified_refuses() { # $1 checkout (HEAD holds the committed file), $2 file, $3 route
+  printf 'DUMMY=uncommitted\n' >"$1/$2"
+  refuses "$2" "$1"
+  git -C "$1" add -- "$2"
+  refuses "$2" "$1"
+  git -C "$1" show "HEAD:$2" >"$1/$2"
+  if [[ "${3:-}" == git+file ]]; then refuses "$2" "$1"; fi
+  git -C "$1" reset -q -- "$2"
+  chmod +x "$1/$2"
+  refuses "$2" "$1"
+  chmod -x "$1/$2"
+}
+modified_refuses "$checkout" .env.example git+file
+[[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'Git checkout did not recover from a modified secret'
 # The lists are newline-separated: a name containing a newline must refuse.
 nl_name="$checkout/x"$'\n'".env"
 touch "$nl_name"
@@ -133,6 +152,17 @@ git -C "$checkout" -c user.name=fixture -c user.email=fixture@example.invalid me
 refuses ours.key "$checkout"
 git -C "$checkout" merge --abort
 [[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'Git checkout did not recover after the merge'
+# A secret in both parents whose merged content matches one parent only refuses.
+git -C "$checkout" switch -q -c side-content
+printf 'DUMMY=side\n' >"$checkout/both.key"
+git -C "$checkout" add both.key
+commit side-content
+git -C "$checkout" switch -q "$base_branch"
+git -C "$checkout" -c user.name=fixture -c user.email=fixture@example.invalid merge -q --no-ff --no-commit side-content
+[[ -s "$checkout/both.key" ]] || fail 'merge fixture did not take the side content'
+refuses both.key "$checkout"
+git -C "$checkout" merge --abort
+[[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'Git checkout did not recover after the content merge'
 
 # jj-colocated: the filter.
 mkdir "$checkout/.jj"
@@ -143,6 +173,9 @@ out="${ref#path:}"
 [[ -f "$out/.env.example" && -f "$out/secrets/api.age" && -f "$out/new.nix" ]] || fail 'committed or new source lost'
 [[ ! -e "$out/.env.local" && ! -e "$out/age-keys.txt" && ! -e "$out/.jj" ]] || fail 'ignored secret or .jj entered the store'
 [[ ! -e "$out/local.yaml" ]] || fail 'ignored file matching no secret pattern entered the store'
+[[ ! -s "$out/.env.example" ]] || fail 'committed secret entered the store with other content'
+# The filter copies the working tree: uncommitted secret content refuses too.
+modified_refuses "$checkout" .env.example
 # jj writes intent-to-add entries for new files; that is not a commit.
 touch "$checkout/.env"
 git -C "$checkout" add -N .env
@@ -189,6 +222,27 @@ if command -v jj >/dev/null; then
   ref="$(one_ref "$jr")"
   [[ "$ref" == path:/nix/store/* && -f "${ref#path:}/a.key" && -f "${ref#path:}/both.key" ]] ||
     fail 'jj single-parent checkout lost committed secrets'
+  # Not snapshotted (the helper never snapshots), so the edit is uncommitted.
+  modified_refuses "$jr" a.key
+  [[ "$(one_ref "$jr")" == path:/nix/store/* ]] || fail 'jj checkout did not recover from a modified secret'
+  # A merge whose working copy matches one parent only refuses.
+  jjc new "$jj_base"
+  printf 'DUMMY=c\n' >"$jr/both.key"
+  jjc commit -m c
+  jj_c="$(jj_id)"
+  jjc new "$jj_b" "$jj_c"
+  refuses both.key "$jr"
+  # jj without Git colocation verifies through its Git store.
+  jo="$tmp/jj only"
+  jj git init --no-colocate "$jo" >/dev/null 2>&1 || fail 'cannot create the jj-only fixture'
+  printf '{ outputs = _: {}; }\n' >"$jo/flake.nix"
+  touch "$jo/c.key"
+  jj -R "$jo" --config user.name=fixture --config user.email=fixture@example.invalid commit -m base >/dev/null 2>&1
+  [[ ! -e "$jo/.git" ]] || fail 'jj-only fixture is colocated'
+  ref="$(one_ref "$jo")"
+  [[ "$ref" == path:/nix/store/* && -f "${ref#path:}/c.key" ]] || fail 'jj-only checkout lost a committed secret'
+  printf 'DUMMY=uncommitted\n' >"$jo/c.key"
+  refuses c.key "$jo"
 fi
 if bash "$helper" "$tmp/missing" >"$tmp/ref" 2>/dev/null || [[ -s "$tmp/ref" ]]; then fail 'invalid root was admitted'; fi
 printf 'flake-source contract: ok\n'

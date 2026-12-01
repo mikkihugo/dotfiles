@@ -1,9 +1,9 @@
 # Per-host machine settings for Home Manager.
 #
 # Set values in Nix keyed by hostname (home/home.nix receives `hostname`),
-# never by reading the host. Flake evaluation is pure, so a host file such as
-# ~/.config/dotfiles/machine-role.json is not readable here: reading it
-# silently yielded the defaults on every host, and Hydra and `hms` must
+# never by reading the host. `hms` and Hydra evaluate the flake purely, so a
+# host file such as ~/.config/dotfiles/machine-role.json is not readable:
+# reading it silently yielded the defaults on every host, and both must
 # evaluate the same closure anyway. That file is bootstrap-only metadata
 # (bootstrap/steps/05-machine-setup.sh).
 #

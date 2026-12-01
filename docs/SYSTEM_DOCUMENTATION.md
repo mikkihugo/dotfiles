@@ -126,8 +126,8 @@ Current repository structure supporting system configuration:
 
 - `home/home.nix` — root home-manager entrypoint.
 - `home/modules/packages.nix` — packages installed for every host.
-- `home/modules/tailscale.nix` — Tailnet join logic.
-- `home/modules/machine-role.nix` — machine role options.
+- `home/modules/tailscale.nix` — Tailscale client package (join is system-owned).
+- `home/modules/machine-role.nix` — Home Manager machine options (`enableTailscale`).
 - `bootstrap/steps/05-machine-setup.sh` — interactive machine role bootstrap.
 - `secrets/api-keys.yaml` — SOPS-encrypted keys and service credentials.
 - `README.md` / `NEW_MACHINE_SETUP.md` — user-facing onboarding and setup guidance.
@@ -144,7 +144,6 @@ This repo does not currently contain Flux GitOps manifests, `flux-system` resour
 
 - Confirm that laptop and bunker both join the Headscale tailnet successfully.
 - Verify `bao login -method=oidc` and `bao kv get` on each machine.
-- Keep machine role JSON/env in sync after bootstrap.
 - Document any additional server hostnames or services as they are brought under the repo.
 
 ---

@@ -12,6 +12,6 @@
   options.dotfiles.machine.enableTailscale = lib.mkOption {
     type = lib.types.bool;
     default = false;
-    description = "Whether this machine should install and join tailscale. Set true on laptops/desktops; leave false on servers where tailscale is not needed.";
+    description = "Install the Tailscale client package (daemon and tailnet join are system-owned). Set true per host in Nix.";
   };
 }

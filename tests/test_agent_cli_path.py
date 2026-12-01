@@ -298,7 +298,7 @@ class AgentPathTest(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), ["pnpm-wrapper", "managed-claude", "gcloud-shim"])
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
-    def test_generated_bare_kimi_supplies_node_and_falls_back_to_native(self):
+    def test_generated_kimi_uses_packaged_node_and_falls_back_to_native(self):
         launcher = Path(GENERATION) / "home-files" / AGENT_BIN / "kimi"
         self.agents.mkdir(parents=True)
         (self.agents / "kimi").symlink_to(launcher)
@@ -316,10 +316,6 @@ class AgentPathTest(unittest.TestCase):
         program.write_text(
             'console.log(`cap=${process.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}:${process.argv[2]}`);\n',
         )
-        self.executable(
-            self.home / ".kimi-code/bin/kimi",
-            'echo "native:${KIMI_MODEL_MAX_COMPLETION_TOKENS:-missing}:$1"',
-        )
         command = '! command -v node >/dev/null && kimi "example arg"'
         cap = tomllib.loads(MISE_CONFIG.read_text())["env"]["KIMI_MODEL_MAX_COMPLETION_TOKENS"]
         for env, expected in (({}, cap), ({"KIMI_MODEL_MAX_COMPLETION_TOKENS": "16384"}, "16384")):
@@ -327,6 +323,24 @@ class AgentPathTest(unittest.TestCase):
                 result = self.bash("-c", command, PATH=str(self.agents), **env)
                 self.assert_ok(result)
                 self.assertEqual(result.stdout, f"cap={expected}:example arg\n")
+
+        project_node = self.executable(
+            self.home / "project/bin/node",
+            '[ "$1" = --version ] || exit 1\necho v20.0.0',
+        )
+        result = self.bash(
+            "-c", 'node --version && kimi "example arg" && node --version',
+            PATH=f"{project_node.parent}:{self.agents}",
+        )
+        self.assert_ok(result)
+        self.assertEqual(result.stdout.splitlines(), [
+            "v20.0.0", f"cap={cap}:example arg", "v20.0.0",
+        ])
+
+        self.executable(
+            self.home / ".kimi-code/bin/kimi",
+            'echo "native:${KIMI_MODEL_MAX_COMPLETION_TOKENS:-missing}:$1"',
+        )
         # A missing npm payload leaves the executable shim present.
         program.unlink()
         result = self.bash("-c", command, PATH=str(self.agents))

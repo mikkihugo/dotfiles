@@ -183,8 +183,9 @@
     if [ -z "''${KIMI_MODEL_MAX_COMPLETION_TOKENS:-}" ]; then
       export KIMI_MODEL_MAX_COMPLETION_TOKENS=${lib.escapeShellArg miseConfig.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}
     fi
-    # The npm shim uses dirname, readlink and Node when launched from a bare shell.
-    export PATH="''${PATH:+$PATH:}${pkgs.coreutils}/bin"
+    # The npm shim needs packaged Node even when the caller uses an older Node.
+    # Supply dirname and readlink for invocations from bare shells as well.
+    export PATH="${toolchain.nodejs_26}/bin''${PATH:+:$PATH}:${pkgs.coreutils}/bin"
     ${checkAgentLaunch}
     ${useLaunchableAgent [
       ''"$HOME/.local/bin/kimi"''

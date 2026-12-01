@@ -5,17 +5,25 @@
 #   committedFile - files present in every parent of the working copy (jj
 #                   parents(@), else Git HEAD and any MERGE_HEAD);
 #                   empty: no committed revision is known
+#   verifiedFile  - committed secret-like files whose working-tree content and
+#                   mode (and, on the git+file route, index entry) equal the
+#                   committed blob in every parent; empty: none verified
 # With a Git index, any Git-ignored file is left out of the copy. A
-# secret-like file is admitted only when it is committed or a listed
-# exception, excluded when Git ignores it, and refused by name otherwise.
+# secret-like file is admitted only when it is a listed exception or committed
+# and verified unchanged; a committed one with uncommitted changes refuses by
+# name, an uncommitted one is excluded when Git ignores it and refused by name
+# otherwise.
 # checkOnly = true applies that rule to the index and untracked files without
-# copying anything and returns "ok".
+# copying anything and returns "ok". listCommittedSecrets = true returns the
+# committed secret-like files (newline-separated) the helper must verify.
 {
   root,
   indexFile ? "",
   untrackedFile ? "",
   committedFile ? "",
+  verifiedFile ? "",
   checkOnly ? false,
+  listCommittedSecrets ? false,
 }: let
   policy = import ./source-policy.nix;
   rootString = toString root;
@@ -38,6 +46,7 @@
   untracked = toSet untrackedList;
   committedList = readList committedFile;
   committed = toSet committedList;
+  verified = toSet (readList verifiedFile);
   relativeOf = value: builtins.substring (builtins.stringLength rootString + 1) (builtins.stringLength value) value;
   # Fail closed, on both routes: a tracked path (committed or in the Git
   # index, which git+file copies) under an excluded name must be an
@@ -73,9 +82,13 @@
   # Ignored by Git: neither indexed nor reported as untracked. Unknown without
   # a Git index (exports, jj-only checkouts).
   ignored = relative: gitKnown && !(index ? ${relative}) && !(untracked ? ${relative});
+  # Committed means the path is in every parent; its bytes must be too, or
+  # uncommitted secret content would enter the store under a committed name.
   admitSecret = relative:
-    if builtins.elem relative policy.exceptions || committed ? ${relative}
+    if builtins.elem relative policy.exceptions || verified ? ${relative}
     then true
+    else if committed ? ${relative}
+    then throw "flake-source: refusing ${relative}: it matches the secret rule in nix/lib/source-policy.nix and differs from the committed revision (uncommitted content or mode change, staged or not, or a merge parent with other content); commit the change or restore the committed file"
     else if ignored relative
     then false
     else throw "flake-source: refusing ${relative}: it matches the secret rule in nix/lib/source-policy.nix and is not in the committed revision; remove it, ignore it, commit it, or list it as an exception";
@@ -100,16 +113,23 @@
       then false
       else !policy.isSecret path type || admitSecret relative
     );
-  checkCandidate = relative: !policy.isSecret (/. + "${rootString}/${relative}") "regular" || admitSecret relative;
+  secretName = relative: policy.isSecret (/. + "${rootString}/${relative}") "regular";
+  checkCandidate = relative: !secretName relative || admitSecret relative;
   trackedOk = builtins.all checkTracked trackedList;
 in
-  builtins.seq trackedOk (
-    if checkOnly
-    then builtins.seq (builtins.all checkCandidate (indexList ++ untrackedList)) "ok"
-    else
-      builtins.path {
-        path = root;
-        name = "filtered-flake-source";
-        inherit filter;
-      }
-  )
+  if listCommittedSecrets
+  then
+    builtins.concatStringsSep "\n" (builtins.filter
+      (relative: secretName relative && !(builtins.elem relative policy.exceptions))
+      committedList)
+  else
+    builtins.seq trackedOk (
+      if checkOnly
+      then builtins.seq (builtins.all checkCandidate (indexList ++ untrackedList)) "ok"
+      else
+        builtins.path {
+          path = root;
+          name = "filtered-flake-source";
+          inherit filter;
+        }
+    )

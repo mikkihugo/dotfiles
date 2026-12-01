@@ -8,14 +8,17 @@ if grep -Eq '(^|[[:space:]])export[[:space:]]+(SCCACHE_|RUSTC_(WORKSPACE_)?WRAPP
 	exit 1
 fi
 
-# The Nix expression is intentionally literal; it reads the root from the
-# narrowly scoped child-process environment instead of interpolating Nix code.
+flake_ref="$(bash "$root/scripts/lib/flake-source.sh" "$root")"
+# The Nix expression is intentionally literal; it reads the flake reference
+# from the narrowly scoped child-process environment instead of interpolating
+# Nix code.
 # shellcheck disable=SC2016
 # shellcheck source=scripts/org2nix.sh
 source "$root/scripts/org2nix.sh"
-matrix="$(DOTFILES_TEST_ROOT="$root" org2nix eval --json --impure --expr '
+# shellcheck disable=SC2016
+matrix="$(DOTFILES_TEST_FLAKE="$flake_ref" org2nix eval --json --impure --expr '
   let
-    flake = builtins.getFlake ("path:" + builtins.getEnv "DOTFILES_TEST_ROOT");
+    flake = builtins.getFlake (builtins.getEnv "DOTFILES_TEST_FLAKE");
     inspect = name:
       let cfg = flake.homeConfigurations.${name}.config;
       in {

@@ -38,6 +38,27 @@ before making non-trivial changes.
 - New files go under `config/` and get linked through a profile manifest —
   don't hand-symlink into `$HOME`.
 
+## Flake source admission
+
+`scripts/lib/flake-source.sh` selects Git-indexed sources for ordinary Git
+checkouts and the pre-copy filter for jj checkouts and exports. Add new files
+to the Git index before evaluating in a Git checkout. jj-colocated indexes can
+lag the working copy, so they always use the filtered working tree, which
+leaves out every Git-ignored file. The single policy is
+`nix/lib/source-policy.nix`; a tracked (committed or indexed) path under an
+excluded name refuses on both routes unless it is listed as an exception
+there. The same file holds the secret rule: on both routes a secret-like file
+(`.env*`, `*.pem`, `*.key`, SSH keys, `keys.txt`, ..., matched
+case-insensitively; `*.pub` stays) is kept only when it is committed in every
+parent of the working copy (jj `parents(@)`, else Git HEAD and any
+MERGE_HEAD), excluded when ignored, and otherwise refused by name; a staged or
+jj intent-to-add entry is not a commit. The helper prints exactly one
+reference or nothing, and uses the profile's git and jj before PATH (agent
+VCS shims). `hms`, the `home-manager` wrapper, `.envrc`, bootstrap and
+repo-check all go through it. Falsifier: `scripts/test-flake-source.sh`
+admits an excluded fixture or an uncommitted secret, or drops its explicit
+exception. Direct `path:.` or a bare checkout path bypasses this boundary.
+
 ## Agent memory
 
 Coding clients do not keep their own memory. Durable agent memory lives in the

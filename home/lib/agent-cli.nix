@@ -1,5 +1,5 @@
 {
-  bin = ".local/share/agent-cli/bin";
+  bin = builtins.head (builtins.split "\n" (builtins.readFile ../../shell/bash/agent-cli-bin));
   tools = {
     claude = "claude";
     copilot = "copilot";

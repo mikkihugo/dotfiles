@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Keep the agent launchers and existing local wrappers visible after mise or
-# direnv adjusts PATH. The general mise shim directory is a fallback.
+# Keep the managed agent launchers visible after mise or direnv adjusts PATH.
 _agent_cli_path() {
-	local rest entry ordered=
+	local agent_dir rest entry ordered=
 	local shims="$HOME/.local/share/mise/shims"
-	rest="$HOME/bin:$HOME/.local/share/agent-cli/bin:$HOME/.local/bin:${PATH:-}:$HOME/.npm-global/bin"
+	IFS= read -r agent_dir < "${AGENT_CLI_BIN_FILE:-$HOME/.dotfiles/shell/bash/agent-cli-bin}" || return 1
+	rest="$HOME/$agent_dir:${PATH:-}:$HOME/bin:$HOME/.local/bin:$HOME/.npm-global/bin"
+	# Keep interactive operator overrides ahead of managed launchers.
+	case "$-" in
+	*i*) rest="$HOME/bin:$rest" ;;
+	esac
 	while [ -n "$rest" ]; do
 		entry="${rest%%:*}"
 		case "$rest" in

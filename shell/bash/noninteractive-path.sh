@@ -12,7 +12,8 @@ fi
 [ -f "$HOME/.dotfiles/shell/bash/direnv-export.sh" ] &&
 	. "$HOME/.dotfiles/shell/bash/direnv-export.sh"
 
-# A direnv snapshot can replace PATH; restore the agent ordering afterwards.
+# A direnv snapshot can replace PATH. Restore the managed launchers while
+# preserving the order of the repository's tool directories.
 if command -v _agent_cli_path >/dev/null 2>&1; then
 	_agent_cli_path
 fi

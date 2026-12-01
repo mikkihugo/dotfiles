@@ -17,7 +17,7 @@
 #   systemctl --user start droid-remote-control.service
 # After provider-key rotation, refresh both services with:
 #   systemctl --user restart droid-provider-config.service droid-remote-control.service
-# The launcher uses a verified mise install and falls back to npm-global Droid.
+# The launcher probes the selected and retained mise installs before npm-global Droid.
 # To pick up a newer CLI after a mise upgrade, restart the unit explicitly.
 {
   config,

@@ -14,6 +14,7 @@ GENERATION = os.environ.get("AGENT_CLI_TEST_GENERATION")
 SERVICE_GENERATION = os.environ.get("AGENT_CLI_TEST_SERVICE_GENERATION")
 MANAGED_MISE = os.environ.get("AGENT_CLI_TEST_MISE")
 MISE_CONFIG = ROOT / "config/mise/config.toml"
+AGENT_BIN = Path(".local/share/agent-cli/bin")
 
 
 class AgentPathTest(unittest.TestCase):
@@ -23,7 +24,7 @@ class AgentPathTest(unittest.TestCase):
         self.home = Path(tmp.name)
         self.local = self.home / ".local/bin"
         self.npm = self.home / ".npm-global/bin"
-        self.agents = self.home / ".local/share/agent-cli/bin"
+        self.agents = self.home / AGENT_BIN
         self.shims = self.home / ".local/share/mise/shims"
         self.installs = self.shims.parent / "installs"
         self.profile = self.home / ".nix-profile/bin"
@@ -55,7 +56,7 @@ class AgentPathTest(unittest.TestCase):
             self.executable(self.shims / tool, "echo shim")
         for tool in ("opencode", "goose", "vtcode"):
             self.executable(self.shims / tool, "echo active-stale-mise")
-            self.executable(self.local / tool, "echo wrapper")
+            self.executable(self.agents / tool, "echo wrapper")
         self.executable(self.agents / "claude", "echo managed-agent")
         self.executable(self.local / "claude", "echo legacy")
         result = self.bash(
@@ -72,12 +73,41 @@ class AgentPathTest(unittest.TestCase):
         self.assertEqual(len(entries), len(set(entries)))
         self.assertEqual(selected, ["profile"] * 4 + ["wrapper"] * 3 + ["managed-agent"])
 
+    def test_agent_shell_keeps_repository_node_npm_and_npx_after_direnv(self):
+        project = self.home / "project/bin"
+        for tool in ("node", "npm", "npx"):
+            self.executable(project / tool, f"echo project-{tool}")
+            self.executable(self.local / tool, f"echo local-{tool}")
+            self.executable(self.home / "bin" / tool, f"echo operator-{tool}")
+        self.executable(project / "opencode", "echo project-opencode")
+        self.executable(self.local / "opencode", "echo managed-opencode")
+        self.executable(self.agents / "opencode", "echo managed-opencode")
+        dotfiles = self.home / ".dotfiles"
+        dotfiles.unlink()
+        shell = dotfiles / "shell/bash"
+        shell.mkdir(parents=True)
+        for name in ("noninteractive-path.sh", "agent-cli-path.sh", "agent-cli-bin"):
+            (shell / name).symlink_to(ROOT / "shell/bash" / name)
+        (shell / "direnv-export.sh").write_text(f'export PATH="{project}:$PATH"\n')
+        command = "node; npm; npx; opencode; bash -ec 'node; npm; npx; opencode'"
+        expected = [
+            "project-node", "project-npm", "project-npx", "managed-opencode",
+        ] * 2
+        result = self.bash("-ec", command, BASH_ENV=str(shell / "noninteractive-path.sh"))
+        self.assert_ok(result)
+        self.assertEqual(result.stdout.splitlines(), expected)
+        if GENERATION:
+            agent_shell = Path(GENERATION) / "home-files/.local/share/stable-shell/bash"
+            result = self.run_launcher(agent_shell, "-ec", command)
+            self.assert_ok(result)
+            self.assertEqual(result.stdout.splitlines(), expected)
+
     def test_checker_detects_shadow_and_inactive_install(self):
         for tool in TOOLS:
             self.executable(self.agents / tool, "echo managed")
             if tool != "gemini":
                 self.executable(self.installs / tool / "1/bin" / tool, "echo installed")
-        self.executable(self.local / "opencode", "echo wrapper")
+        self.executable(self.agents / "opencode", "echo wrapper")
         self.executable(self.npm / "codex", "echo npm")
         self.executable(self.local / "goose", "echo gateway")
         self.executable(
@@ -159,7 +189,7 @@ class AgentPathTest(unittest.TestCase):
         native = self.installs / "copilot"
         native.mkdir()
         (native / "latest").symlink_to("1.0.118")
-        launcher = generation / "home-files/.local/share/agent-cli/bin/copilot"
+        launcher = generation / "home-files" / AGENT_BIN / "copilot"
         self.local.mkdir(parents=True)
         for mise in filter(None, [generation / "home-path/bin/mise", MANAGED_MISE]):
             (self.local / "mise").unlink(missing_ok=True)
@@ -181,7 +211,7 @@ class AgentPathTest(unittest.TestCase):
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_interactive_shells_keep_wrappers_after_mise_hooks(self):
-        self.executable(self.local / "opencode", "echo pnpm-wrapper")
+        self.executable(self.agents / "opencode", "echo pnpm-wrapper")
         self.executable(self.home / "bin/claude", "echo operator-wrapper")
         for version in ("2.4.2", "2.4.3"):
             directory = self.installs / "github-anomalyco-opencode" / version
@@ -199,10 +229,11 @@ class AgentPathTest(unittest.TestCase):
         dotfiles.unlink()
         shell = dotfiles / "shell/bash"
         shell.mkdir(parents=True)
-        for name in ("bashrc", "agent-cli-path.sh"):
+        for name in ("bashrc", "agent-cli-path.sh", "agent-cli-bin"):
             (shell / name).symlink_to(ROOT / "shell/bash" / name)
 
         mise = MANAGED_MISE or Path(GENERATION) / "home-path/bin/mise"
+        self.local.mkdir(parents=True)
         (self.local / "mise").symlink_to(mise)
         env = dict(self.env, TERM="dumb", MISE_OFFLINE="1", MISE_AUTO_INSTALL="0",
                    MISE_TRUSTED_CONFIG_PATHS=str(self.home))
@@ -246,7 +277,7 @@ class AgentPathTest(unittest.TestCase):
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_fish_path_keeps_wrappers_and_shim_only_tools(self):
         profile = Path(GENERATION) / "home-path"
-        self.executable(self.local / "opencode", "echo pnpm-wrapper")
+        self.executable(self.agents / "opencode", "echo pnpm-wrapper")
         self.executable(self.shims / "opencode", "echo stale-opencode")
         self.executable(self.agents / "claude", "echo managed-claude")
         self.executable(self.shims / "claude", "echo stale-claude")
@@ -263,7 +294,7 @@ class AgentPathTest(unittest.TestCase):
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_bare_kimi_exports_configured_completion_cap(self):
-        launcher = Path(GENERATION) / "home-files/.local/share/agent-cli/bin/kimi"
+        launcher = Path(GENERATION) / "home-files" / AGENT_BIN / "kimi"
         self.agents.mkdir(parents=True)
         (self.agents / "kimi").symlink_to(launcher)
         candidate = self.installs / "npm-moonshot-ai-kimi-code/1/bin/kimi"
@@ -278,6 +309,43 @@ class AgentPathTest(unittest.TestCase):
                 result = self.bash("-c", 'kimi "example arg"', PATH=f"{self.agents}:{self.env['PATH']}", **env)
                 self.assert_ok(result)
                 self.assertEqual(result.stdout, f"cap={expected}:example arg\n")
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_generated_kimi_loads_telemetry_and_gateway_in_a_clean_environment(self):
+        launcher = Path(GENERATION) / "home-files" / AGENT_BIN / "kimi"
+        program = launcher.read_text()
+        for name, value in (
+            ("llm_gateway_api_key", "fixture-key"),
+            ("llm_gateway_base_url", "https://gateway.test/v1"),
+        ):
+            secret = self.home / name
+            secret.write_text(f"{value}\n")
+            program = re.sub(rf'"[^"\n]*/{name}"', f'"{secret}"', program)
+        fixture_launcher = self.home / "kimi"
+        fixture_launcher.write_text(program)
+        fixture_launcher.chmod(0o755)
+        candidate = self.installs / "npm-moonshot-ai-kimi-code/1/bin/kimi"
+        self.executable(self.local / "mise", rf"printf '%s\n' '{candidate}'")
+        self.executable(
+            candidate,
+            'printf "%s\\n" "$OTEL_EXPORTER_OTLP_ENDPOINT" "$KIMI_HOOK_SESSION_START" '
+            '"$LLM_MUX_BASE_URL" "$1"\n'
+            '[ "$LLM_MUX_API_KEY" = "$EXPECTED_KEY" ]',
+        )
+        for env, key, url in (
+            ({}, "fixture-key", "https://gateway.test/v1"),
+            (
+                {"LLM_MUX_API_KEY": "caller-key", "LLM_MUX_BASE_URL": "https://caller.test/v1"},
+                "caller-key", "https://caller.test/v1",
+            ),
+        ):
+            with self.subTest(env=env):
+                result = self.run_launcher(fixture_launcher, "example arg", EXPECTED_KEY=key, **env)
+                endpoint, hook, actual_url, argument = result.stdout.splitlines()
+                self.assertTrue(endpoint)
+                self.assertEqual(hook, str(self.home / ".kimi-code/hooks/otel-resource-attrs.sh"))
+                self.assertEqual((actual_url, argument), (url, "example arg"))
+                self.assert_ok(result)
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_telemetry_and_gateway_wrappers_win_over_active_shims(self):
@@ -298,12 +366,14 @@ class AgentPathTest(unittest.TestCase):
             path = self.agents / tool
             path.write_text(wrapper)
             path.chmod(0o755)
-        opentext = (files / ".local/bin/opencode").read_text()
+        open_launcher = files / AGENT_BIN / "opencode"
+        self.assertTrue(open_launcher.samefile(files / ".local/bin/opencode"))
+        opentext = open_launcher.read_text()
         exa = self.home / "fake-exa"
         exa.write_text("test-key\n")
         opencode, count = re.subn(r'^exa_key_file="[^"]+"$', f'exa_key_file="{exa}"', opentext, flags=re.M)
         self.assertEqual(count, 1)
-        path = self.local / "opencode"
+        path = self.agents / "opencode"
         path.write_text(opencode)
         path.chmod(0o755)
         self.executable(self.local / "pnpm", 'exit 1')
@@ -397,6 +467,28 @@ class AgentPathTest(unittest.TestCase):
         self.assertEqual(result.stdout, "verified\n")
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_generated_droid_recovers_from_a_broken_mise_upgrade(self):
+        droid = Path(GENERATION) / "home-files/.local/bin/droid"
+        install = self.installs / "npm-droid"
+        self.executable(
+            self.local / "mise",
+            '[ "${NO_SELECTION:-}" != 1 ] || exit 1\n'
+            'printf "%s/.local/share/mise/installs/npm-droid/latest/node_modules/.bin/droid\n" "$HOME"',
+        )
+        for version in ("1.9", "1.10"):
+            self.executable(
+                install / version / "node_modules/.bin/droid",
+                f'echo "{version}:$OTEL_SERVICE_NAME:$*"',
+            )
+        self.executable(install / "2/node_modules/.bin/droid", "exit 126")
+        (install / "latest").symlink_to("2")
+        for no_selection in ("0", "1"):
+            with self.subTest(no_selection=no_selection):
+                result = self.run_launcher(droid, "daemon", "--remote-control", NO_SELECTION=no_selection)
+                self.assert_ok(result)
+                self.assertEqual(result.stdout, "1.10:factory-droid:daemon --remote-control\n")
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_cursor_agent_and_agent_share_telemetry_and_fallback(self):
         files = Path(GENERATION) / "home-files/.local/bin"
         self.executable(
@@ -444,13 +536,13 @@ class AgentPathTest(unittest.TestCase):
         self.executable(self.local / "grok", 'echo "legacy:$*"')
         self.executable(
             self.local / "mise",
-            'printf "%s/.local/share/mise/installs/grok/1/bin/grok\n" "$HOME"',
+            'printf "%s/.local/share/mise/installs/grok/1/grok\n" "$HOME"',
         )
         launch = "agent leader --no-exit-on-disconnect"
         result = self.run_launcher(supervisor)
         self.assert_ok(result)
         self.assertTrue(result.stdout.startswith(f"legacy:{launch}"), result.stdout)
-        candidate = self.installs / "grok/1/bin/grok"
+        candidate = self.installs / "grok/1/grok"
         self.executable(candidate, "exit 127")
         result = self.run_launcher(supervisor)
         self.assert_ok(result)
@@ -462,6 +554,20 @@ class AgentPathTest(unittest.TestCase):
             '  echo "(Reachable) -- $HOME/.grok/leader.sock"\n'
             'else echo "mise:$*"; fi',
         )
+        result = self.run_launcher(supervisor)
+        self.assert_ok(result)
+        self.assertTrue(result.stdout.startswith(f"mise:{launch}"), result.stdout)
+
+        install = self.installs / "grok"
+        self.executable(install / "2/grok", "exit 126")
+        (install / "latest").symlink_to("2")
+        self.executable(
+            self.local / "mise",
+            'printf "%s/.local/share/mise/installs/grok/latest/grok\n" "$HOME"',
+        )
+        result = self.run_launcher(self.home / managed, "--version")
+        self.assert_ok(result)
+        self.assertEqual(result.stdout, "mise:--version\n")
         result = self.run_launcher(supervisor)
         self.assert_ok(result)
         self.assertTrue(result.stdout.startswith(f"mise:{launch}"), result.stdout)

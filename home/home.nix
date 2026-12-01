@@ -94,7 +94,7 @@ in {
     sessionPath = [
       "$HOME/bin" # operator wrappers
       "$HOME/${(import ./lib/agent-cli.nix).bin}"
-      "$HOME/.local/bin" # local tools and the OpenCode wrapper
+      "$HOME/.local/bin" # local tools
       "$HOME/.npm-global/bin" # codex and other npm globals
 
       "$HOME/.amp/bin"

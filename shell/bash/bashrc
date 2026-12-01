@@ -53,7 +53,8 @@ jca() { tmux attach -t jcode; }
 # shellcheck source=shell/bash/agent-cli-path.sh
 . "$HOME/.dotfiles/shell/bash/agent-cli-path.sh"
 _agent_cli_path
-mise_bin="$(command -v mise 2>/dev/null || true)"
+mise_bin="$HOME/.local/bin/mise"
+[ -x "$mise_bin" ] || mise_bin="$(command -v mise 2>/dev/null || true)"
 if [ -n "$mise_bin" ]; then
 	# mise activate installs shell completion (complete -F …). Non-interactive
 	# shells (direnv export, CI, agent Shell) source this file without

@@ -4,7 +4,8 @@ set -u
 status=0
 mise_bin="$HOME/.local/bin/mise"
 [ -x "$mise_bin" ] || mise_bin="$(command -v mise 2>/dev/null || true)"
-agent_bin="$HOME/.local/share/agent-cli/bin"
+IFS= read -r agent_dir < "${AGENT_CLI_BIN_FILE:-$(dirname -- "${BASH_SOURCE[0]}")/../shell/bash/agent-cli-bin}" || exit 1
+agent_bin="$HOME/$agent_dir"
 mise_data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
 for tool in "$@"; do
   found="$(command -v "$tool" 2>/dev/null || true)"
@@ -23,9 +24,8 @@ for tool in "$@"; do
     fi
   done
 done
-for pair in 'codex:.npm-global/bin/codex' 'opencode:.local/bin/opencode'; do
-  tool="${pair%%:*}"
-  expected="$HOME/${pair#*:}"
+for expected in "$HOME/.npm-global/bin/codex" "$agent_bin/opencode"; do
+  tool="${expected##*/}"
   found="$(command -v "$tool" 2>/dev/null || true)"
   if [ "$found" != "$expected" ]; then
     printf 'WARNING: %s resolves to %s; expected %s\n' "$tool" "${found:-<missing>}" "$expected" >&2

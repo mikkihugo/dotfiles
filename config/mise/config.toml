@@ -11,8 +11,7 @@
 mise = "packslip:github.com/jdx/mise"
 
 [tools]
-# mise itself is a managed tool, so `mise upgrade` (run by the
-# mise-auto-update systemd user timer) updates it like droid, node and awscli.
+# Home Manager activation upgrades mise before refreshing the managed agent CLIs.
 mise = "latest"
 # codex: managed by the official npm package (`npm i -g @openai/codex`,
 # ~/.npm-global/bin/codex), not mise. The aqua registry ships only the bare

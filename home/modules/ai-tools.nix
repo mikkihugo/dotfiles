@@ -99,16 +99,38 @@
   '';
 
   # Service and Cursor entrypoints can run without an interactive shell.
-  # Check the candidate before forwarding user arguments, and keep the old
-  # executable available on every launch if the candidate is unusable.
   checkAgentLaunch = ''
     case ":$PATH:" in
       *":${toolchain.nodejs_26}/bin:"*) ;;
       *) export PATH="$PATH:${toolchain.nodejs_26}/bin" ;;
     esac
-    if [ -n "$agent_bin" ] &&
-      ! ${pkgs.coreutils}/bin/timeout -k 1 5 "$agent_bin" --version >/dev/null 2>&1; then
+    agent_launches() {
+      [ -f "$1" ] && [ -x "$1" ] && [ ! "$1" -ef "$0" ] &&
+        ${pkgs.coreutils}/bin/timeout -k 1 5 "$1" --version >/dev/null 2>&1
+    }
+    agent_checked_bin="$agent_bin"
+    if ! agent_launches "$agent_bin"; then
       agent_bin=
+    fi
+  '';
+
+  # Upgrade retains concrete version directories. Ignore moving aliases and
+  # try the newest launchable install of the same backend before legacy paths.
+  useRetainedAgent = installName: candidates: ''
+    if [ -z "$agent_bin" ]; then
+      while IFS= read -r -d "" version_dir; do
+        [ -d "$version_dir" ] && [ ! -L "$version_dir" ] || continue
+        for candidate in ${lib.concatStringsSep " " candidates}; do
+          [ ! "$candidate" -ef "$agent_checked_bin" ] || continue
+          if agent_launches "$candidate"; then
+            agent_bin="$candidate"
+            break 2
+          fi
+        done
+      done < <(
+        printf '%s\0' "$agent_data/installs/${installName}/"* |
+          LC_ALL=C ${pkgs.coreutils}/bin/sort -zVr
+      )
     fi
   '';
 
@@ -133,12 +155,23 @@
 
   simpleAgentEntrypoint = tool:
     pkgs.writeShellScript tool ''
+      ${resolveAgentCli tool}
       ${lib.optionalString (tool == "kimi") ''
+        # Preserve the native wrapper environment for bare and managed Kimi.
+        set +x
+        source ${../../config/kimi-code/init-otel.sh}
+        if [ -z "''${LLM_MUX_API_KEY:-}" ] &&
+          LLM_MUX_API_KEY="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null)"; then
+          export LLM_MUX_API_KEY
+        fi
+        if [ -z "''${LLM_MUX_BASE_URL:-}" ] &&
+          LLM_MUX_BASE_URL="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_base_url.path}" 2>/dev/null)"; then
+          export LLM_MUX_BASE_URL
+        fi
         if [ -z "''${KIMI_MODEL_MAX_COMPLETION_TOKENS:-}" ]; then
           export KIMI_MODEL_MAX_COMPLETION_TOKENS=${lib.escapeShellArg miseConfig.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}
         fi
       ''}
-      ${resolveAgentCli tool}
       ${useLegacyAgent ([
           ''"$HOME/.local/bin/${tool}"''
           ''"$HOME/.npm-global/bin/${tool}"''
@@ -165,6 +198,7 @@
   grokEntrypoint = pkgs.writeShellScript "grok" ''
     ${resolveAgentCli "grok"}
     ${checkAgentLaunch}
+    ${useRetainedAgent "grok" [''"$version_dir/grok"'' ''"$version_dir/bin/grok"'']}
     ${useLegacyAgent [''"$HOME/.local/bin/grok"'']}
     ${execAgentCli "grok"}
   '';
@@ -448,8 +482,60 @@
     export OTEL_SERVICE_NAME="factory-droid"
     ${resolveAgentCli "droid"}
     ${checkAgentLaunch}
+    ${useRetainedAgent "npm-droid" [''"$version_dir/node_modules/.bin/droid"'' ''"$version_dir/bin/droid"'']}
     ${useLegacyAgent [''"$HOME/.npm-global/bin/droid"'']}
     ${execAgentCli "droid"}
+  '';
+
+  # Keep the pnpm-managed OpenCode behind the same telemetry and Exa wrapper
+  # at both its managed PATH entrypoint and its existing absolute path.
+  opencodeWrapper = pkgs.writeShellScript "opencode" ''
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
+    export OTEL_SERVICE_NAME="''${OTEL_SERVICE_NAME:-opencode}"
+    export OPENCODE_ENABLE_EXA=1
+    exa_key_file="${config.sops.secrets.exa_api_key.path}"
+    if [ ! -r "$exa_key_file" ]; then
+      echo "opencode: missing SOPS Exa API key: $exa_key_file" >&2
+      exit 1
+    fi
+    exa_key="$(cat "$exa_key_file")"
+    if [ -z "$exa_key" ]; then
+      echo "opencode: SOPS Exa API key is empty: $exa_key_file" >&2
+      exit 1
+    fi
+    export EXA_API_KEY="$exa_key"
+    if [ "''${1:-}" = "serve" ]; then
+      exec "$HOME/.config/opencode/serve-with-otel.sh" "$@"
+    fi
+    # The pnpm-managed binary is resolved at runtime, not read out of
+    # ~/.local/share/pnpm/bin/opencode: that path is Home-Manager-owned
+    # and holds the OTLP delegate (opencode-otel-ingest.nix), so it
+    # carries no cmd-shim-target marker and the lookup always missed.
+    pnpm_opencode=""
+    pnpm_root="$(pnpm root -g 2>/dev/null || true)"
+    if [ -n "$pnpm_root" ]; then
+      for cand in "$pnpm_root"/*/node_modules/@opencode/cli/bin/opencode.exe; do
+        if [ -x "$cand" ]; then
+          pnpm_opencode="$cand"
+          break
+        fi
+      done
+    fi
+    if [ -z "$pnpm_opencode" ]; then
+      for cand in "$HOME/.local/share/pnpm/global/v"*/[0-9a-f]*/node_modules/@opencode/cli/bin/opencode.exe; do
+        if [ -x "$cand" ]; then
+          pnpm_opencode="$cand"
+          break
+        fi
+      done
+    fi
+    if [ ! -x "$pnpm_opencode" ]; then
+      echo "opencode: pnpm-managed binary not found (run: pnpm add -g @opencode/cli@latest)" >&2
+      exit 127
+    fi
+    exec "$pnpm_opencode" "$@"
   '';
 
   agentEntrypoints =
@@ -460,6 +546,7 @@
       droid = droidEntrypoint;
       goose = "${gooseGatewayWrapper}/bin/goose";
       grok = grokEntrypoint;
+      opencode = opencodeWrapper;
       vtcode = "${vtcodeWrapper}/bin/vtcode";
     };
 
@@ -740,6 +827,11 @@ in {
       mode = "0600";
       sopsFile = ../../secrets/api-keys.yaml;
     };
+    llm_gateway_base_url = {
+      key = "llm_gateway/base_url";
+      mode = "0600";
+      sopsFile = ../../secrets/api-keys.yaml;
+    };
   };
 
   # Single `home` attrset — repeated `home.*` keys trip statix.
@@ -876,66 +968,10 @@ in {
       # recognisable install tree, so `opencode upgrade` now self-upgrades
       # ("Using method: pnpm").
       #
-      # `~/.local/bin/opencode` remains the HM-managed wrapper: it shadows the
-      # raw pnpm binary at `~/.local/share/pnpm/bin/opencode` so we keep the
-      # OTEL + Exa env injection (native OTLP when
-      # OTEL_EXPORTER_OTLP_ENDPOINT is set; AI SDK spans via
-      # `experimental.openTelemetry` in `~/.config/opencode/opencode.json`).
-      #
-      # The old in-tree Nix derivation (home/modules/opencode-2) and its
-      # `opencode-2x` package were removed for this reason.
+      # Keep the existing absolute entrypoint for pnpm and other callers.
       ".local/bin/opencode" = {
-        executable = true;
         force = true;
-        text = ''
-          #!/usr/bin/env bash
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
-          export OTEL_SERVICE_NAME="''${OTEL_SERVICE_NAME:-opencode}"
-          export OPENCODE_ENABLE_EXA=1
-          exa_key_file="${config.sops.secrets.exa_api_key.path}"
-          if [ ! -r "$exa_key_file" ]; then
-            echo "opencode: missing SOPS Exa API key: $exa_key_file" >&2
-            exit 1
-          fi
-          exa_key="$(cat "$exa_key_file")"
-          if [ -z "$exa_key" ]; then
-            echo "opencode: SOPS Exa API key is empty: $exa_key_file" >&2
-            exit 1
-          fi
-          export EXA_API_KEY="$exa_key"
-          if [ "''${1:-}" = "serve" ]; then
-            exec "$HOME/.config/opencode/serve-with-otel.sh" "$@"
-          fi
-          # The pnpm-managed binary is resolved at runtime, not read out of
-          # ~/.local/share/pnpm/bin/opencode: that path is Home-Manager-owned
-          # and holds the OTLP delegate (opencode-otel-ingest.nix), so it
-          # carries no cmd-shim-target marker and the lookup always missed.
-          pnpm_opencode=""
-          pnpm_root="$(pnpm root -g 2>/dev/null || true)"
-          if [ -n "$pnpm_root" ]; then
-            for cand in "$pnpm_root"/*/node_modules/@opencode/cli/bin/opencode.exe; do
-              if [ -x "$cand" ]; then
-                pnpm_opencode="$cand"
-                break
-              fi
-            done
-          fi
-          if [ -z "$pnpm_opencode" ]; then
-            for cand in "$HOME/.local/share/pnpm/global/v"*/[0-9a-f]*/node_modules/@opencode/cli/bin/opencode.exe; do
-              if [ -x "$cand" ]; then
-                pnpm_opencode="$cand"
-                break
-              fi
-            done
-          fi
-          if [ ! -x "$pnpm_opencode" ]; then
-            echo "opencode: pnpm-managed binary not found (run: pnpm add -g @opencode/cli@latest)" >&2
-            exit 127
-          fi
-          exec "$pnpm_opencode" "$@"
-        '';
+        source = opencodeWrapper;
       };
 
       ".local/bin/vtcode" = {

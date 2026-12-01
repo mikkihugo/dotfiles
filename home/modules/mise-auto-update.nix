@@ -125,6 +125,7 @@ in {
   home.activation.checkAgentCliPath = lib.hm.dag.entryBetween ["reloadSystemd"] ["refreshAgentClis"] ''
     if [ -z "''${DRY_RUN:-}" ]; then
       (
+        export AGENT_CLI_BIN_FILE=${../../shell/bash/agent-cli-bin}
         export PATH="$HOME/.npm-global/bin:$HOME/.nix-profile/bin:$HOME/.local/share/pnpm/bin:$PATH"
         source ${../../shell/bash/agent-cli-path.sh}
         _agent_cli_path

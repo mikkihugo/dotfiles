@@ -134,16 +134,19 @@
     fi
   '';
 
-  useLegacyAgent = candidates: ''
+  useAgentCandidates = check: candidates: ''
     if [ -z "$agent_bin" ]; then
       for candidate in ${lib.concatStringsSep " " candidates}; do
-        if [ -f "$candidate" ] && [ -x "$candidate" ] && [ ! "$candidate" -ef "$0" ]; then
+        if ${check}; then
           agent_bin="$candidate"
           break
         fi
       done
     fi
   '';
+
+  useLegacyAgent = useAgentCandidates ''[ -f "$candidate" ] && [ -x "$candidate" ] && [ ! "$candidate" -ef "$0" ]'';
+  useLaunchableAgent = useAgentCandidates ''agent_launches "$candidate"'';
 
   execAgentCli = tool: ''
     if [ -z "$agent_bin" ]; then
@@ -156,38 +159,52 @@
   simpleAgentEntrypoint = tool:
     pkgs.writeShellScript tool ''
       ${resolveAgentCli tool}
-      ${lib.optionalString (tool == "kimi") ''
-        # Preserve the native wrapper environment for bare and managed Kimi.
-        set +x
-        source ${../../config/kimi-code/init-otel.sh}
-        if [ -z "''${LLM_MUX_API_KEY:-}" ] &&
-          LLM_MUX_API_KEY="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null)"; then
-          export LLM_MUX_API_KEY
-        fi
-        if [ -z "''${LLM_MUX_BASE_URL:-}" ] &&
-          LLM_MUX_BASE_URL="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_base_url.path}" 2>/dev/null)"; then
-          export LLM_MUX_BASE_URL
-        fi
-        if [ -z "''${KIMI_MODEL_MAX_COMPLETION_TOKENS:-}" ]; then
-          export KIMI_MODEL_MAX_COMPLETION_TOKENS=${lib.escapeShellArg miseConfig.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}
-        fi
-      ''}
-      ${useLegacyAgent ([
-          ''"$HOME/.local/bin/${tool}"''
-          ''"$HOME/.npm-global/bin/${tool}"''
-          ''"$HOME/.nix-profile/bin/${tool}"''
-        ]
-        ++ lib.optional (tool == "kimi") ''"$HOME/.kimi-code/bin/kimi"'')}
+      ${useLegacyAgent [
+        ''"$HOME/.local/bin/${tool}"''
+        ''"$HOME/.npm-global/bin/${tool}"''
+        ''"$HOME/.nix-profile/bin/${tool}"''
+      ]}
       ${execAgentCli tool}
     '';
+
+  kimiEntrypoint = pkgs.writeShellScript "kimi" ''
+    ${resolveAgentCli "kimi"}
+    # Preserve the native wrapper environment for bare and managed Kimi.
+    set +x
+    source ${../../config/kimi-code/init-otel.sh}
+    if [ -z "''${LLM_MUX_API_KEY:-}" ] &&
+      LLM_MUX_API_KEY="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null)"; then
+      export LLM_MUX_API_KEY
+    fi
+    if [ -z "''${LLM_MUX_BASE_URL:-}" ] &&
+      LLM_MUX_BASE_URL="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_base_url.path}" 2>/dev/null)"; then
+      export LLM_MUX_BASE_URL
+    fi
+    if [ -z "''${KIMI_MODEL_MAX_COMPLETION_TOKENS:-}" ]; then
+      export KIMI_MODEL_MAX_COMPLETION_TOKENS=${lib.escapeShellArg miseConfig.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}
+    fi
+    # The npm shim uses dirname, readlink and Node when launched from a bare shell.
+    export PATH="''${PATH:+$PATH:}${pkgs.coreutils}/bin"
+    ${checkAgentLaunch}
+    ${useLaunchableAgent [
+      ''"$HOME/.local/bin/kimi"''
+      ''"$HOME/.npm-global/bin/kimi"''
+      ''"$HOME/.nix-profile/bin/kimi"''
+      ''"$HOME/.kimi-code/bin/kimi"''
+    ]}
+    ${execAgentCli "kimi"}
+  '';
 
   copilotEntrypoint = pkgs.writeShellScript "copilot" ''
     ${resolveAgentCli "copilot"}
     ${checkAgentLaunch}
     # The old npm tool is inactive in mise once the Aqua config is linked.
     # Its installed bin remains usable even when the version lookup is offline.
-    ${useLegacyAgent [
+    ${useLaunchableAgent [
       ''"$agent_data/installs/npm-github-copilot/latest/node_modules/.bin/copilot"''
+      ''"$agent_data/installs/npm-github-copilot/latest/bin/copilot"''
+    ]}
+    ${useLegacyAgent [
       ''"$HOME/.local/bin/copilot"''
       ''"$HOME/.npm-global/bin/copilot"''
       ''"$HOME/.nix-profile/bin/copilot"''
@@ -546,6 +563,7 @@
       droid = droidEntrypoint;
       goose = "${gooseGatewayWrapper}/bin/goose";
       grok = grokEntrypoint;
+      kimi = kimiEntrypoint;
       opencode = opencodeWrapper;
       vtcode = "${vtcodeWrapper}/bin/vtcode";
     };

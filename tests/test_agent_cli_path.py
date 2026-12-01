@@ -184,7 +184,7 @@ class AgentPathTest(unittest.TestCase):
         copilot = tomllib.loads(MISE_CONFIG.read_text())["tools"]["copilot"]
         config.write_text(f'[tools]\ncopilot = "{copilot}"\n')
         legacy = self.installs / "npm-github-copilot"
-        self.executable(legacy / "1.0.117/node_modules/.bin/copilot", r'printf "npm:<%s>\n" "$1"')
+        (legacy / "1.0.117").mkdir(parents=True)
         (legacy / "latest").symlink_to("1.0.117")
         native = self.installs / "copilot"
         native.mkdir()
@@ -194,20 +194,25 @@ class AgentPathTest(unittest.TestCase):
         for mise in filter(None, [generation / "home-path/bin/mise", MANAGED_MISE]):
             (self.local / "mise").unlink(missing_ok=True)
             (self.local / "mise").symlink_to(mise)
-            binary = native / "1.0.118/copilot"
-            for body, expected in (
-                (None, "npm"),
-                ('[ "$1" != --version ] || exit 126\necho broken-native', "npm"),
-                (r'printf "aqua:<%s>\n" "$1"', "aqua"),
-            ):
-                with self.subTest(mise=mise, expected=expected, body=body):
-                    if body is None:
-                        binary.unlink(missing_ok=True)
-                    else:
-                        self.executable(binary, body)
-                    result = self.run_launcher(launcher, "example arg", MISE_OFFLINE="1", MISE_JOBS="1")
-                    self.assert_ok(result)
-                    self.assertEqual(result.stdout, f"{expected}:<example arg>\n")
+            for layout in ("node_modules/.bin", "bin"):
+                npm_binary = self.executable(
+                    legacy / "1.0.117" / layout / "copilot", r'printf "npm:<%s>\n" "$1"',
+                )
+                binary = native / "1.0.118/copilot"
+                for body, expected in (
+                    (None, "npm"),
+                    ('[ "$1" != --version ] || exit 126\necho broken-native', "npm"),
+                    (r'printf "aqua:<%s>\n" "$1"', "aqua"),
+                ):
+                    with self.subTest(mise=mise, layout=layout, expected=expected, body=body):
+                        if body is None:
+                            binary.unlink(missing_ok=True)
+                        else:
+                            self.executable(binary, body)
+                        result = self.run_launcher(launcher, "example arg", MISE_OFFLINE="1", MISE_JOBS="1")
+                        self.assert_ok(result)
+                        self.assertEqual(result.stdout, f"{expected}:<example arg>\n")
+                npm_binary.unlink()
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_interactive_shells_keep_wrappers_after_mise_hooks(self):
@@ -293,22 +298,40 @@ class AgentPathTest(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), ["pnpm-wrapper", "managed-claude", "gcloud-shim"])
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
-    def test_generated_bare_kimi_exports_configured_completion_cap(self):
+    def test_generated_bare_kimi_supplies_node_and_falls_back_to_native(self):
         launcher = Path(GENERATION) / "home-files" / AGENT_BIN / "kimi"
         self.agents.mkdir(parents=True)
         (self.agents / "kimi").symlink_to(launcher)
-        candidate = self.installs / "npm-moonshot-ai-kimi-code/1/bin/kimi"
+        candidate = self.installs / "npm-moonshot-ai-kimi-code/1/node_modules/.bin/kimi"
         self.executable(self.local / "mise", rf"printf '%s\n' '{candidate}'")
         self.executable(
             candidate,
-            'echo "cap=${KIMI_MODEL_MAX_COMPLETION_TOKENS:-missing}:$1"',
+            'basedir=$(dirname "$0")\n'
+            'if [ -x "$basedir/node" ]; then\n'
+            '    exec "$basedir/node" "$basedir/../kimi.mjs" "$@"\n'
+            'fi\n'
+            'exec node "$basedir/../kimi.mjs" "$@"',
         )
+        program = candidate.parent.parent / "kimi.mjs"
+        program.write_text(
+            'console.log(`cap=${process.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}:${process.argv[2]}`);\n',
+        )
+        self.executable(
+            self.home / ".kimi-code/bin/kimi",
+            'echo "native:${KIMI_MODEL_MAX_COMPLETION_TOKENS:-missing}:$1"',
+        )
+        command = '! command -v node >/dev/null && kimi "example arg"'
         cap = tomllib.loads(MISE_CONFIG.read_text())["env"]["KIMI_MODEL_MAX_COMPLETION_TOKENS"]
         for env, expected in (({}, cap), ({"KIMI_MODEL_MAX_COMPLETION_TOKENS": "16384"}, "16384")):
             with self.subTest(env=env):
-                result = self.bash("-c", 'kimi "example arg"', PATH=f"{self.agents}:{self.env['PATH']}", **env)
+                result = self.bash("-c", command, PATH=str(self.agents), **env)
                 self.assert_ok(result)
                 self.assertEqual(result.stdout, f"cap={expected}:example arg\n")
+        # A missing npm payload leaves the executable shim present.
+        program.unlink()
+        result = self.bash("-c", command, PATH=str(self.agents))
+        self.assert_ok(result)
+        self.assertEqual(result.stdout, f"native:{cap}:example arg\n")
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_kimi_loads_telemetry_and_gateway_in_a_clean_environment(self):

@@ -1,8 +1,7 @@
 // Command ergo is the host entry point for the repository command surface.
 //
 // The operator is ONE Rust binary per checkout: pinned by that checkout's
-// flake and exported by its direnv (REPOSITORY_OPERATOR_BIN, or
-// REPOSITORY_MANAGER_BIN until the rename lands everywhere). This launcher
+// flake and exported by its direnv as REPOSITORY_OPERATOR_BIN. This launcher
 // resolves that binary for the CALLER's repository and execs it.
 //
 // It never evaluates a Nix attribute listing and never builds on --help.
@@ -60,10 +59,9 @@ const realizationTimeout = 2 * time.Hour
 // not enrolled, whatever else it declares.
 const repositoryMarker = ".purpose/repository-operator-target.v1.json"
 
-// exportedOperatorVars are the environment variables a checkout's direnv
-// exports for its pinned operator: the current name first, the pre-rename
-// spelling second.
-var exportedOperatorVars = []string{"REPOSITORY_OPERATOR_BIN", "REPOSITORY_MANAGER_BIN"}
+// operatorExportVar is the variable a checkout's direnv exports for its
+// pinned operator.
+const operatorExportVar = "REPOSITORY_OPERATOR_BIN"
 
 // operatorAttrs are the flake attribute names a repository may publish its
 // operator under. The list is fixed on purpose: listing the published
@@ -146,18 +144,11 @@ func (h *host) run(args []string) int {
 // an error when none is available. allowBuild gates the single Nix build:
 // the help path resolves without one.
 func (h *host) resolve(root string, allowBuild bool) (string, string, error) {
-	for _, name := range exportedOperatorVars {
-		candidate := h.getenv(name)
-		if candidate == "" || !isExecutable(candidate) {
-			continue
-		}
-		if h.isSelf(candidate) {
-			// The host-wide export points at THIS launcher. It is not an
-			// operator. The previous shim's `command -v` self-match handed
-			// callers the wrong surface; refuse to repeat it.
-			continue
-		}
-		return candidate, name, nil
+	// A host-wide export that points at THIS launcher is not an operator.
+	// The previous shim's `command -v` self-match handed callers the wrong
+	// surface; refuse to repeat it.
+	if candidate := h.getenv(operatorExportVar); candidate != "" && isExecutable(candidate) && !h.isSelf(candidate) {
+		return candidate, operatorExportVar, nil
 	}
 
 	// The cached path is one this launcher built for THIS repository. It
@@ -508,7 +499,7 @@ Resolution:
 
 The launcher never evaluates a Nix attribute listing and never builds on
 --help. Outside an enrolled repository it refuses.
-`, launcherVersion, strings.Join(exportedOperatorVars, " or "))
+`, launcherVersion, operatorExportVar)
 }
 
 // launcherOwns reports whether an argument is the launcher's own help

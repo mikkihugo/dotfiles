@@ -417,6 +417,23 @@
         "type": "github"
       }
     },
+    "nixpkgs-engine-rust": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795745122,
+        "narHash": "sha256-Gja9/QSid9d+cZFxkfouWo1V75Sm04sSFXQ9ZpwERXs=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2ced669bc364aaadc953d5891c0d3edb6f521a00",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2ced669bc364aaadc953d5891c0d3edb6f521a00",
+        "type": "github"
+      }
+    },
     "nixpkgs-go": {
       "flake": false,
       "locked": {
@@ -523,6 +540,7 @@
         "llm-agents": "llm-agents",
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-direnv": "nixpkgs-direnv",
+        "nixpkgs-engine-rust": "nixpkgs-engine-rust",
         "nixpkgs-go": "nixpkgs-go",
         "nixpkgs-jujutsu": "nixpkgs-jujutsu",
         "nixpkgs-unstable": "nixpkgs-unstable",

@@ -61,11 +61,21 @@ if [ -n "$mise_bin" ]; then
 	if [ -n "${ZSH_VERSION:-}" ]; then
 		if [[ $- == *i* ]]; then
 			eval "$("$mise_bin" activate zsh)"
+			add-zsh-hook chpwd _agent_cli_path
+			add-zsh-hook precmd _agent_cli_path
 		else
 			eval "$("$mise_bin" env -s zsh)"
 		fi
 	elif [[ $- == *i* ]]; then
 		eval "$("$mise_bin" activate bash)"
+		# mise prepends active install directories on cd and at the prompt.
+		# Reapply wrapper precedence after each refresh of the environment.
+		chpwd_functions+=(_agent_cli_path)
+		if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+			PROMPT_COMMAND+=(_agent_cli_path)
+		else
+			printf -v PROMPT_COMMAND '%s\n%s' "${PROMPT_COMMAND[0]-}" _agent_cli_path
+		fi
 	else
 		eval "$("$mise_bin" env -s bash)"
 	fi

@@ -4,6 +4,7 @@ import re
 import subprocess
 import tempfile
 import time
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,6 +12,8 @@ SCRIPT = ROOT / "scripts/check-agent-cli-path.sh"
 TOOLS = "claude copilot cursor-agent grok droid kimi gemini goose vtcode kilocode".split()
 GENERATION = os.environ.get("AGENT_CLI_TEST_GENERATION")
 SERVICE_GENERATION = os.environ.get("AGENT_CLI_TEST_SERVICE_GENERATION")
+MANAGED_MISE = os.environ.get("AGENT_CLI_TEST_MISE")
+MISE_CONFIG = ROOT / "config/mise/config.toml"
 
 
 class AgentPathTest(unittest.TestCase):
@@ -137,6 +140,144 @@ class AgentPathTest(unittest.TestCase):
 
     def run_launcher(self, path, *args, **env):
         return self.bash("-c", 'exec "$@"', "--", str(path), *args, **env)
+
+    def test_mise_remote_versions_cache_keeps_fetch_timeout(self):
+        settings = tomllib.loads(MISE_CONFIG.read_text())["settings"]
+        self.assertEqual(settings["fetch_remote_versions_timeout"], "15s")
+        self.assertEqual(settings.get("fetch_remote_versions_cache"), "24h")
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_generated_copilot_keeps_mise_npm_until_native_can_launch(self):
+        generation = Path(GENERATION)
+        config = self.home / ".config/mise/config.toml"
+        config.parent.mkdir(parents=True)
+        copilot = tomllib.loads(MISE_CONFIG.read_text())["tools"]["copilot"]
+        config.write_text(f'[tools]\ncopilot = "{copilot}"\n')
+        legacy = self.installs / "npm-github-copilot"
+        self.executable(legacy / "1.0.117/node_modules/.bin/copilot", r'printf "npm:<%s>\n" "$1"')
+        (legacy / "latest").symlink_to("1.0.117")
+        native = self.installs / "copilot"
+        native.mkdir()
+        (native / "latest").symlink_to("1.0.118")
+        launcher = generation / "home-files/.local/share/agent-cli/bin/copilot"
+        self.local.mkdir(parents=True)
+        for mise in filter(None, [generation / "home-path/bin/mise", MANAGED_MISE]):
+            (self.local / "mise").unlink(missing_ok=True)
+            (self.local / "mise").symlink_to(mise)
+            binary = native / "1.0.118/copilot"
+            for body, expected in (
+                (None, "npm"),
+                ('[ "$1" != --version ] || exit 126\necho broken-native', "npm"),
+                (r'printf "aqua:<%s>\n" "$1"', "aqua"),
+            ):
+                with self.subTest(mise=mise, expected=expected, body=body):
+                    if body is None:
+                        binary.unlink(missing_ok=True)
+                    else:
+                        self.executable(binary, body)
+                    result = self.run_launcher(launcher, "example arg", MISE_OFFLINE="1", MISE_JOBS="1")
+                    self.assert_ok(result)
+                    self.assertEqual(result.stdout, f"{expected}:<example arg>\n")
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_interactive_shells_keep_wrappers_after_mise_hooks(self):
+        self.executable(self.local / "opencode", "echo pnpm-wrapper")
+        self.executable(self.home / "bin/claude", "echo operator-wrapper")
+        for version in ("2.4.2", "2.4.3"):
+            directory = self.installs / "github-anomalyco-opencode" / version
+            self.executable(directory / "opencode", "echo stale-opencode")
+            self.executable(directory / "project-tool", f"echo {version}")
+        self.executable(self.installs / "claude/2.1.333/claude", "echo stale-claude")
+        config = self.home / ".config/mise/config.toml"
+        config.parent.mkdir(parents=True)
+        config.write_text('[tools]\n"github:anomalyco/opencode" = "2.4.2"\nclaude = "2.1.333"\n')
+        for name in ("chpwd", "prompt"):
+            (self.home / name).mkdir()
+        (self.home / "prompt/mise.toml").write_text('[tools]\n"github:anomalyco/opencode" = "2.4.3"\n')
+        # Source the real rc and PATH helper without loading live credentials or direnv.
+        dotfiles = self.home / ".dotfiles"
+        dotfiles.unlink()
+        shell = dotfiles / "shell/bash"
+        shell.mkdir(parents=True)
+        for name in ("bashrc", "agent-cli-path.sh"):
+            (shell / name).symlink_to(ROOT / "shell/bash" / name)
+
+        mise = MANAGED_MISE or Path(GENERATION) / "home-path/bin/mise"
+        (self.local / "mise").symlink_to(mise)
+        env = dict(self.env, TERM="dumb", MISE_OFFLINE="1", MISE_AUTO_INSTALL="0",
+                   MISE_TRUSTED_CONFIG_PATHS=str(self.home))
+        commands = (
+            '. "$HOME/.dotfiles/shell/bash/bashrc"; opencode; claude; project-tool\n'
+            'cd chpwd; opencode; claude; project-tool\n'
+            'builtin cd ../prompt\n'
+            'opencode; claude; project-tool\n'
+            'exit\n'
+        )
+        expected = [
+            "existing-prompt", "pnpm-wrapper", "operator-wrapper", "2.4.2",
+            "existing-prompt", "pnpm-wrapper", "operator-wrapper", "2.4.2",
+            "existing-prompt", "existing-prompt", "pnpm-wrapper", "operator-wrapper", "2.4.3",
+            "existing-prompt",
+        ]
+        for prompt in ('"echo existing-prompt;"', '("echo existing-prompt")'):
+            with self.subTest(prompt=prompt):
+                result = subprocess.run(
+                    ["/bin/bash", "--noprofile", "--norc", "-i"],
+                    input=f"PROMPT_COMMAND={prompt}\n{commands}",
+                    env=env,
+                    cwd=self.home, text=True, capture_output=True, timeout=30,
+                )
+                self.assert_ok(result)
+                self.assertEqual(result.stdout.splitlines(), expected)
+
+        result = subprocess.run(
+            [Path(GENERATION) / "home-path/bin/zsh", "-fic",
+             '. "$HOME/.dotfiles/shell/bash/bashrc"; opencode; claude; project-tool; '
+             'cd chpwd; opencode; claude; project-tool'],
+            env=env,
+            cwd=self.home, text=True, capture_output=True, timeout=30,
+        )
+        self.assert_ok(result)
+        self.assertEqual(result.stdout.splitlines(), [
+            "pnpm-wrapper", "operator-wrapper", "2.4.2",
+            "pnpm-wrapper", "operator-wrapper", "2.4.2",
+        ])
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_generated_fish_path_keeps_wrappers_and_shim_only_tools(self):
+        profile = Path(GENERATION) / "home-path"
+        self.executable(self.local / "opencode", "echo pnpm-wrapper")
+        self.executable(self.shims / "opencode", "echo stale-opencode")
+        self.executable(self.agents / "claude", "echo managed-claude")
+        self.executable(self.shims / "claude", "echo stale-claude")
+        self.executable(self.shims / "gcloud", "echo gcloud-shim")
+        result = subprocess.run(
+            [profile / "bin/fish", "--no-config", "-c",
+             'source "$argv[1]"; and opencode; and claude; and gcloud',
+             profile / "etc/profile.d/hm-session-vars.fish"],
+            env=dict(self.env, PATH="/usr/bin:/bin"), cwd=self.home,
+            text=True, capture_output=True, timeout=15,
+        )
+        self.assert_ok(result)
+        self.assertEqual(result.stdout.splitlines(), ["pnpm-wrapper", "managed-claude", "gcloud-shim"])
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_generated_bare_kimi_exports_configured_completion_cap(self):
+        launcher = Path(GENERATION) / "home-files/.local/share/agent-cli/bin/kimi"
+        self.agents.mkdir(parents=True)
+        (self.agents / "kimi").symlink_to(launcher)
+        candidate = self.installs / "npm-moonshot-ai-kimi-code/1/bin/kimi"
+        self.executable(self.local / "mise", rf"printf '%s\n' '{candidate}'")
+        self.executable(
+            candidate,
+            'echo "cap=${KIMI_MODEL_MAX_COMPLETION_TOKENS:-missing}:$1"',
+        )
+        cap = tomllib.loads(MISE_CONFIG.read_text())["env"]["KIMI_MODEL_MAX_COMPLETION_TOKENS"]
+        for env, expected in (({}, cap), ({"KIMI_MODEL_MAX_COMPLETION_TOKENS": "16384"}, "16384")):
+            with self.subTest(env=env):
+                result = self.bash("-c", 'kimi "example arg"', PATH=f"{self.agents}:{self.env['PATH']}", **env)
+                self.assert_ok(result)
+                self.assertEqual(result.stdout, f"cap={expected}:example arg\n")
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_telemetry_and_gateway_wrappers_win_over_active_shims(self):

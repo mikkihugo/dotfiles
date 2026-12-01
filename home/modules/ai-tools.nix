@@ -74,6 +74,7 @@
   # When ready, re-enable + add the amp_token sops.secrets block below.
 
   agentCli = import ../lib/agent-cli.nix;
+  miseConfig = builtins.fromTOML (builtins.readFile ../../config/mise/config.toml);
   # Resolve the selected global install directly. An existing shim can be
   # stale, and mise may select a legacy PATH executable when offline.
   resolveAgentCli = tool: ''
@@ -132,6 +133,11 @@
 
   simpleAgentEntrypoint = tool:
     pkgs.writeShellScript tool ''
+      ${lib.optionalString (tool == "kimi") ''
+        if [ -z "''${KIMI_MODEL_MAX_COMPLETION_TOKENS:-}" ]; then
+          export KIMI_MODEL_MAX_COMPLETION_TOKENS=${lib.escapeShellArg miseConfig.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}
+        fi
+      ''}
       ${resolveAgentCli tool}
       ${useLegacyAgent ([
           ''"$HOME/.local/bin/${tool}"''
@@ -141,6 +147,20 @@
         ++ lib.optional (tool == "kimi") ''"$HOME/.kimi-code/bin/kimi"'')}
       ${execAgentCli tool}
     '';
+
+  copilotEntrypoint = pkgs.writeShellScript "copilot" ''
+    ${resolveAgentCli "copilot"}
+    ${checkAgentLaunch}
+    # The old npm tool is inactive in mise once the Aqua config is linked.
+    # Its installed bin remains usable even when the version lookup is offline.
+    ${useLegacyAgent [
+      ''"$agent_data/installs/npm-github-copilot/latest/node_modules/.bin/copilot"''
+      ''"$HOME/.local/bin/copilot"''
+      ''"$HOME/.npm-global/bin/copilot"''
+      ''"$HOME/.nix-profile/bin/copilot"''
+    ]}
+    ${execAgentCli "copilot"}
+  '';
 
   grokEntrypoint = pkgs.writeShellScript "grok" ''
     ${resolveAgentCli "grok"}
@@ -435,6 +455,7 @@
   agentEntrypoints =
     builtins.mapAttrs (name: _: simpleAgentEntrypoint name) agentCli.tools
     // {
+      copilot = copilotEntrypoint;
       cursor-agent = cursorAgentEntrypoint;
       droid = droidEntrypoint;
       goose = "${gooseGatewayWrapper}/bin/goose";

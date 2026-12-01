@@ -104,6 +104,7 @@ in {
       # pnpm global bin — opencode (pnpm-managed, so `opencode upgrade` can
       # detect its install method and self-upgrade). pnpm itself is nixpkgs (pnpm_12 12.9.0).
       "$HOME/.local/share/pnpm/bin"
+      "$HOME/.local/share/mise/shims" # shim-only tools in sessions without mise activation
     ];
 
     # Environment variables exported into every session before shell init runs.

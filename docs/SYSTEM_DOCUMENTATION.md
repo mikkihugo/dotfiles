@@ -25,21 +25,16 @@ The flake defines the following home profiles in `flake.nix`:
 
 ### Machine roles
 
-Machine-specific behavior is driven by `bootstrap/steps/05-machine-setup.sh` and `home/modules/machine-role.nix`.
+`bootstrap/steps/05-machine-setup.sh` asks for a machine role and whether to
+validate sudo, and stores the answers in `~/.config/dotfiles/machine-role.json`
+and `~/.config/dotfiles/machine-role.env`. These files are bootstrap-only: they
+mark the step as done and drive its sudo check. Home Manager does not read
+them, because flake evaluation is pure and cannot see host files.
 
-The role metadata is stored in:
+Per-host Home Manager settings live in Nix, keyed by hostname
+(`home/modules/machine-role.nix`):
 
-- `~/.config/dotfiles/machine-role.json`
-- `~/.config/dotfiles/machine-role.env`
-
-Supported role-related options:
-
-- `dotfiles.machine.role` — machine purpose string (`laptop`, `workstation`, `worker`, `server`, `general`).
-- `dotfiles.machine.validateSudoAccess` — whether bootstrap validates sudo.
-
-Default semantics:
-
-- `workstation` and `worker` roles default `enableHermesProxy=true`.
+- `dotfiles.machine.enableTailscale` — install the Tailscale client (default `false`).
 
 ## Network Overlay
 
@@ -53,9 +48,8 @@ Primary configuration lives in:
 
 What `home/modules/tailscale.nix` actually does (verified 2026-11-18):
 
-1. Reads the machine role gate `config.dotfiles.machine.enableTailscale`, which
-   defaults from `~/.config/dotfiles/machine-role.json` (written by
-   `bootstrap/steps/05-machine-setup.sh`).
+1. Reads the per-host gate `config.dotfiles.machine.enableTailscale`
+   (default `false`, set in Nix by hostname; see Machine roles).
 2. When that gate is true, adds `pkgs.tailscale` to `home.packages`.
 
 What it does NOT do: it never installs or starts `tailscaled`, never reads

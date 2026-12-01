@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Bootstrap-only metadata: marks this step done and drives the sudo check.
+# Home Manager never reads these files (pure flake eval); per-host Nix
+# settings live in home/modules/machine-role.nix, keyed by hostname.
 CONFIG_DIR="${HOME}/.config/dotfiles"
 CONFIG_JSON="${CONFIG_DIR}/machine-role.json"
 CONFIG_ENV="${CONFIG_DIR}/machine-role.env"

@@ -64,6 +64,7 @@ cursor-agent = "latest"
 grok = "latest"
 "npm:droid" = "latest"
 "npm:@moonshot-ai/kimi-code" = "latest"
+"npm:@google/gemini-cli" = "latest"
 # jcode: managed by CI deploy + auto-deploy timer (~/.jcode/server/jcode), not mise.
 
 [env]

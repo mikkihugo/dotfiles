@@ -329,43 +329,14 @@
     exec "$code_bin" "$@"
   '';
 
-  # Cursor Agent — shared OTEL wrapper for ~/.local/bin/cursor-agent and agent.
-  # Resolution: newest Cursor installer binary, then Nix store pin, then mise
-  # install tree (never the mise shim or these wrappers — avoids recursion).
+  # Explicit legacy entrypoints retain telemetry and delegate to mise.
   cursorAgentEntrypoint = ''
     #!/usr/bin/env bash
     set -euo pipefail
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="cursor-agent"
-
-    cursor_agent_bin=""
-    versions="$HOME/.local/share/cursor-agent/versions"
-    if [ -d "$versions" ]; then
-      cursor_agent_bin="$(ls -1dt "$versions"/*/cursor-agent 2>/dev/null | head -n 1 || true)"
-    fi
-    if [ -z "$cursor_agent_bin" ] || [ ! -x "$cursor_agent_bin" ]; then
-      nix_bin="${llm-pkgs.cursor-agent}/bin/cursor-agent"
-      if [ -x "$nix_bin" ]; then
-        cursor_agent_bin="$nix_bin"
-      fi
-    fi
-    if [ -z "$cursor_agent_bin" ] || [ ! -x "$cursor_agent_bin" ]; then
-      cursor_agent_bin="$(ls -1d \
-        "$HOME"/.local/share/mise/installs/*/bin/cursor-agent \
-        "$HOME"/.local/share/mise/installs/*/*/bin/cursor-agent \
-        2>/dev/null | sort -V | tail -n 1 || true)"
-    fi
-    case "$cursor_agent_bin" in
-      "$HOME/.local/bin/cursor-agent"|"$HOME/.local/bin/agent"|"$HOME/.local/share/mise/shims/"*)
-        cursor_agent_bin=""
-        ;;
-    esac
-    if [ -z "$cursor_agent_bin" ] || [ ! -x "$cursor_agent_bin" ]; then
-      echo "cursor-agent: binary not found" >&2
-      exit 127
-    fi
-    exec "$cursor_agent_bin" "$@"
+    exec "$HOME/.local/share/mise/shims/cursor-agent" "$@"
   '';
 
   # jcode — shadow the self-updater binary with an exact provider allowlist:
@@ -651,24 +622,8 @@ in {
   home = {
     packages =
       [
-        # API-key-injecting wrappers (shadow the raw Nix binaries for these tools).
-        # kimi is standalone since 2026-11-20: upstream native binary
-        # (~/.kimi-code/bin/kimi) behind the hand-written ~/.local/bin/kimi shim
-        # — intentionally not managed here.
-        # vtcode: llm-gateway.svc only (see wrappers + ~/.local/bin/vtcode).
-        vtcodeWrapper
-        # Raw llm-agents packages — no key injection needed.      # NOTE: numtide's prebuilt cache is x86_64-only. On aarch64 (laptop)
-        # these packages compile from source — disable per-host as needed.
-        # Claude Code is owned by its native installer outside Home Manager.
-        # Cursor Agent is resolved by the wrapper below without a raw profile bin.
-        # codex is npm-managed only (see the note after this list).
-        # opencode is pnpm-managed only (see the note above): `pnpm add -g
-        # @opencode/cli`. It is deliberately NOT installed by Nix, mise, or
-        # npm, so `opencode upgrade` can detect its install method and
-        # self-upgrade.
-        # llm-pkgs.goose-cli # disabled — Rust rebuild on aarch64
-        # droid is managed globally by npm (wrapped below for OTEL).
-        gooseGatewayWrapper # binary: goose -> resolves provider; openai uses llm-gateway
+        # Agent CLIs resolve through mise; explicit gateway helpers remain available.
+        # OpenCode remains pnpm-managed behind its telemetry wrapper.
         gooseModels # binary: goose-models -> list llm-gateway /v1/models
         gooseClaude # binary: goose-claude -> claude-acp
         gooseGateway # binary: goose-gateway -> openai via llm-gateway
@@ -852,16 +807,14 @@ in {
         '';
       };
 
-      # VT Code — shadow mise install so llm-gateway.svc wrapper wins.
-      # Delegates to the HM package (same name in nix-profile) which injects
-      # OPENAI_BASE_URL=http://llm-gateway.svc/v1 + OTEL.
+      # Explicit VT Code gateway entrypoint; PATH selects mise directly.
       ".local/bin/vtcode" = {
         executable = true;
         force = true;
         text = ''
           #!/usr/bin/env bash
           set -euo pipefail
-          exec "$HOME/.nix-profile/bin/vtcode" "$@"
+          exec "${vtcodeWrapper}/bin/vtcode" "$@"
         '';
       };
 
@@ -892,7 +845,7 @@ in {
         text = cursorAgentEntrypoint;
       };
 
-      # Factory Droid — npm-managed; inject OTEL.
+      # Explicit Factory Droid entrypoint — mise-managed; inject OTEL.
       ".local/bin/droid" = {
         executable = true;
         force = true;
@@ -902,12 +855,11 @@ in {
           # shellcheck source=/dev/null
           [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
           export OTEL_SERVICE_NAME="factory-droid"
-          exec "$HOME/.npm-global/bin/droid" "$@"
+          exec "$HOME/.local/share/mise/shims/droid" "$@"
         '';
       };
 
-      # Shadow mise `goose` so the llm-gateway + SOPS/bao inject wrapper wins
-      # (~/.local/bin before mise shims).
+      # Explicit gateway entrypoint; PATH selects mise directly.
       ".local/bin/goose" = {
         executable = true;
         force = true;

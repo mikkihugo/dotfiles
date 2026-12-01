@@ -94,4 +94,24 @@ in {
       unset mise_bin
       ${linkManagedMise}
     '';
+  # Populate and refresh the requested global agents on switch. Network or
+  # registry outages are non-fatal and surfaced by the following path check.
+  home.activation.refreshAgentClis = lib.hm.dag.entryAfter ["linkMutableMiseConfig" "linkManagedMise"] ''
+    agent_mise="$HOME/.local/bin/mise"
+    [ -x "$agent_mise" ] || agent_mise="${pkgs.mise}/bin/mise"
+    if ! (cd "$HOME" && MISE_YES=1 ${pkgs.coreutils}/bin/timeout -k 10 600 "$agent_mise" install \
+      claude copilot cursor-agent grok npm:droid npm:@moonshot-ai/kimi-code \
+      npm:@google/gemini-cli github:aaif-goose/goose github:vinhnx/vtcode npm:@kilocode/cli && \
+      MISE_YES=1 ${pkgs.coreutils}/bin/timeout -k 10 600 "$agent_mise" upgrade --global --no-prune \
+      claude copilot cursor-agent grok npm:droid npm:@moonshot-ai/kimi-code \
+      npm:@google/gemini-cli github:aaif-goose/goose github:vinhnx/vtcode npm:@kilocode/cli); then
+      echo "WARNING: agent CLI mise refresh failed; run mise install and mise upgrade --global manually" >&2
+    fi
+    unset agent_mise
+  '';
+
+  home.activation.checkAgentCliPath = lib.hm.dag.entryAfter ["refreshAgentClis" "linkGeneration"] ''
+    PATH="$HOME/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.nix-profile/bin:$HOME/.local/share/pnpm/bin:$PATH" \
+      ${pkgs.bash}/bin/bash ${../../scripts/check-agent-cli-path.sh} || true
+  '';
 }

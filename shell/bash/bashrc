@@ -67,15 +67,13 @@ if [ -n "$mise_bin" ]; then
 		eval "$("$mise_bin" env -s bash)"
 	fi
 
-	# mise activate prepends tool install dirs ahead of home.sessionPath, which
-	# shadows HM wrappers in ~/.local/bin (goose → llm-gateway, kimi, …).
-	export PATH="$HOME/.local/bin:$PATH"
+	# Keep operator wrappers first and mise ahead of stale local installs.
+	export PATH="$HOME/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
 fi
 unset mise_bin
 
 # Non-interactive/agent shells skip ~/.bashrc (HM's `[[ $- == *i* ]] || return`),
-# so they miss the wrapper-precedence restore above and run raw mise binaries
-# instead of the llm-gateway wrappers. Export BASH_ENV so every non-interactive
+# so they use the shared PATH ordering independently. Export BASH_ENV so every non-interactive
 # child bash sources the shared PATH + direnv enter-once loader.
 if [ -f "$HOME/.dotfiles/shell/bash/noninteractive-path.sh" ]; then
 	export BASH_ENV="$HOME/.dotfiles/shell/bash/noninteractive-path.sh"

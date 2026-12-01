@@ -38,10 +38,12 @@
       # clipboard; tell tmux so colors and copy survive the hop.
       set -as terminal-features ",xterm-256color:RGB:hyperlinks:usstyle:clipboard:extkeys"
       set -as terminal-features ",xterm*:RGB"
-      # Windows Terminal Preview 1.25+ speaks the Kitty/CSI-u keyboard
-      # protocol but does not advertise it, so modified keys (Shift+Enter in
-      # Claude Code, editors) are lost unless tmux is told extkeys works.
-      set -as terminal-features ",*:extkeys"
+
+      # For Windows Terminal 1.25+, set and clear Kitty's disambiguation flag.
+      # tmux can refresh capabilities during an attach, so avoid pushing a
+      # new keyboard mode onto the stack each time.
+      set -as terminal-features ",ms-terminal:RGB:hyperlinks:usstyle:clipboard:extkeys"
+      set -as terminal-overrides ',ms-terminal:Eneks=\E[=1;2u:Dseks=\E[=1;3u'
       set -g set-clipboard on
       set -g extended-keys on
       set -s extended-keys-format csi-u
@@ -75,8 +77,9 @@
     '';
   };
 
-  # One tmux session per terminal tab, recoverable after a network drop; the
-  # Windows Terminal devbox profile runs `ssh -t devbox tmux-resume`.
+  # One tmux session per terminal tab, recoverable after a network drop.
+  # In the Windows Terminal 1.25+ SSH profile, use the remote command
+  # `TERM=ms-terminal tmux-resume` to opt in to Kitty key negotiation.
   home.packages = [
     (pkgs.writeShellApplication {
       name = "tmux-resume";

@@ -35,7 +35,7 @@ mise = "latest"
 # shell/bash/bashrc: COPILOT_ENABLE_ALT_PROVIDERS / COPILOT_AGENT_MODEL
 # (multi-model BYOK). Those vars exist from 1.0.92-4 onward, but 1.0.103 is
 # the version this host resolves and is what the helpers were written against.
-"npm:@github/copilot" = "latest"
+copilot = "latest"  # native release binary from github/copilot-cli (aqua backend), no node
 "npm:@hrrrsn/mcp-vnc" = "latest"
 gcloud = "latest"
 "npm:firebase-tools" = "latest"

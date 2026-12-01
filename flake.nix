@@ -336,6 +336,10 @@
           homeConfigurations."cc-se-sto-devbox-01".activationPackage;
         homeConfigurations-cc-fr-lau-devbox-01-activationPackage =
           homeConfigurations."cc-fr-lau-devbox-01".activationPackage;
+        # WSL workstation: its max-jobs = 0 user config builds nothing locally,
+        # so hms there substitutes this closure from the fleet cache.
+        homeConfigurations-mikki-bunker-activationPackage =
+          homeConfigurations."mikki-bunker".activationPackage;
       });
 
       # `nix fmt` runs alejandra on every .nix file in the repo.

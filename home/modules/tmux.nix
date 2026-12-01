@@ -39,14 +39,12 @@
       set -as terminal-features ",xterm-256color:RGB:hyperlinks:usstyle:clipboard:extkeys"
       set -as terminal-features ",xterm*:RGB"
 
-      # For Windows Terminal 1.25+, set and clear Kitty's disambiguation flag.
-      # tmux can refresh capabilities during an attach, so avoid pushing a
-      # new keyboard mode onto the stack each time.
+      # Windows Terminal 1.25+ can opt in to tmux's extended-key feature.
+      # Keep tmux's default modifyOtherKeys negotiation: Kitty disambiguation
+      # encodes an unmodified Escape in a form tmux does not parse.
       set -as terminal-features ",ms-terminal:RGB:hyperlinks:usstyle:clipboard:extkeys"
-      set -as terminal-overrides ',ms-terminal:Eneks=\E[=1;2u:Dseks=\E[=1;3u'
       set -g set-clipboard on
       set -g extended-keys on
-      set -s extended-keys-format csi-u
       set -g focus-events on
 
       set -g pane-base-index 1
@@ -79,22 +77,22 @@
 
   # One tmux session per terminal tab, recoverable after a network drop.
   # In the Windows Terminal 1.25+ SSH profile, use the remote command
-  # `TERM=ms-terminal tmux-resume` to opt in to Kitty key negotiation.
+  # `TERM=ms-terminal tmux-resume` to opt in to extended-key negotiation.
   home.packages = [
     (pkgs.writeShellApplication {
       name = "tmux-resume";
       runtimeInputs = [pkgs.tmux pkgs.gawk pkgs.coreutils];
       text = ''
-    # tmux-resume — one tmux session per terminal tab, recoverable after a drop.
-    # Attaches the oldest detached session if any exists (a tab that lost its
-    # network); otherwise starts a new session. N tabs therefore get N independent
-    # sessions, and each reconnecting tab picks up one orphaned session.
-    detached_session="$(tmux list-sessions -F '#{session_attached} #{session_created} #{session_name}' 2>/dev/null \
-      | awk '$1 == 0' | sort -k2,2n | head -n1 | cut -d' ' -f3- || true)"
-    if [ -n "$detached_session" ]; then
-      exec tmux attach-session -t "=$detached_session"
-    fi
-    exec tmux new-session
+        # tmux-resume — one tmux session per terminal tab, recoverable after a drop.
+        # Attaches the oldest detached session if any exists (a tab that lost its
+        # network); otherwise starts a new session. N tabs therefore get N independent
+        # sessions, and each reconnecting tab picks up one orphaned session.
+        detached_session="$(tmux list-sessions -F '#{session_attached} #{session_created} #{session_name}' 2>/dev/null \
+          | awk '$1 == 0' | sort -k2,2n | head -n1 | cut -d' ' -f3- || true)"
+        if [ -n "$detached_session" ]; then
+          exec tmux attach-session -t "=$detached_session"
+        fi
+        exec tmux new-session
       '';
     })
   ];

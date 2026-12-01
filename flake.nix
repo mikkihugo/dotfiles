@@ -276,9 +276,36 @@
           ./home/home.nix
         ];
       };
+      # Exercise the generated configuration in the same tmux package shipped
+      # to this profile. Both Hydra activation jobs depend on this check.
+      tmuxConfigurationCheck =
+        pkgs.runCommand "tmux-configuration-${hostname}" {
+          nativeBuildInputs = [pkgs.tmux];
+          configuration = pkgs.writeText "tmux.conf" home.config.xdg.configFile."tmux/tmux.conf".text;
+        } ''
+          export HOME="$TMPDIR/home" TMUX_TMPDIR="$TMPDIR" TERM=xterm-256color
+          mkdir -p "$HOME"
+          tmux -L configuration-check -f /dev/null new-session -d -s configuration-check '${pkgs.coreutils}/bin/sleep 60'
+          trap 'tmux -L configuration-check kill-server || true' EXIT
+          default_format=$(tmux -L configuration-check show-options -sv extended-keys-format)
+          tmux -L configuration-check source-file "$configuration"
+          test "$(tmux -L configuration-check show-options -gv extended-keys)" = on
+          test "$(tmux -L configuration-check show-options -sv extended-keys-format)" = "$default_format"
+          terminal_features=$(tmux -L configuration-check show-options -sv terminal-features)
+          case "$terminal_features" in
+            *ms-terminal:RGB:hyperlinks:usstyle:clipboard:extkeys*) ;;
+            *) echo "Windows Terminal extended-key features missing" >&2; exit 1 ;;
+          esac
+          terminal_overrides=$(tmux -L configuration-check show-options -sv terminal-overrides)
+          case "$terminal_overrides" in
+            *ms-terminal:*) echo "Windows Terminal must use default key negotiation" >&2; exit 1 ;;
+          esac
+          touch "$out"
+        '';
     in
       home
       // {
+        inherit tmuxConfigurationCheck;
         # Home Manager upstream still emits the deprecated Nix 2.34 alias.
         # Patch only the generated activation entrypoint until upstream #9598
         # replaces `profile install` with `profile add`.
@@ -286,6 +313,7 @@
           buildCommand =
             old.buildCommand
             + ''
+              test -e ${tmuxConfigurationCheck}
               substituteInPlace $out/activate \
                 --replace-fail "profile install" "profile add"
             '';
@@ -332,6 +360,7 @@
         (sys: let
           pkgs = pkgsFor sys;
         in {
+          tmux-configuration = (mkHome sys "").tmuxConfigurationCheck;
           lau-home-profile = let
             home = homeConfigurations."cc-fr-lau-devbox-01".config;
             hostnamectl = pkgs.writeShellScriptBin "hostnamectl" ''

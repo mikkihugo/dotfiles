@@ -14,6 +14,8 @@ GENERATION = os.environ.get("AGENT_CLI_TEST_GENERATION")
 SERVICE_GENERATION = os.environ.get("AGENT_CLI_TEST_SERVICE_GENERATION")
 MANAGED_MISE = os.environ.get("AGENT_CLI_TEST_MISE")
 MISE_CONFIG = ROOT / "config/mise/config.toml"
+TEST_BASH = os.environ.get("AGENT_CLI_TEST_BASH", "/bin/bash")
+TEST_PATH = os.environ.get("AGENT_CLI_TEST_PATH", "")
 AGENT_BIN = Path(".local/share/agent-cli/bin")
 
 
@@ -31,7 +33,7 @@ class AgentPathTest(unittest.TestCase):
         (self.home / ".dotfiles").symlink_to(ROOT)
         self.env = {
             "HOME": tmp.name,
-            "PATH": f"{self.shims}:{self.profile}:{self.local}:{self.npm}:/usr/bin:/bin:/usr/bin",
+            "PATH": f"{self.shims}:{self.profile}:{self.local}:{self.npm}:/usr/bin:/bin:/usr/bin:{TEST_PATH}",
             "XDG_DATA_HOME": str(self.home / ".local/share"),
         }
 
@@ -42,8 +44,11 @@ class AgentPathTest(unittest.TestCase):
         return path
 
     def bash(self, *args, **env):
+        merged = dict(self.env, **env)
+        if TEST_PATH:
+            merged["PATH"] += f":{TEST_PATH}"
         return subprocess.run(
-            ["/bin/bash", *args], env=dict(self.env, **env), cwd=self.home,
+            [TEST_BASH, *args], env=merged, cwd=self.home,
             text=True, capture_output=True, timeout=65,
         )
 
@@ -141,6 +146,49 @@ class AgentPathTest(unittest.TestCase):
         return self.activation_step("refreshAgentClis", **env)
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_activation_path_check_propagates_failure(self):
+        self.executable(self.local / "mise", "exit 1")
+        result = self.activation_step("checkAgentCliPath")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Agent CLI PATH check failed", result.stderr)
+
+    def test_retention_keeps_selected_and_launchable_fallback(self):
+        install = self.installs / "npm-droid"
+        for version in ("1", "2", "3", "4", "5"):
+            self.executable(install / version / "bin/droid", "exit 1" if version == "4" else "exit 0")
+        (install / "latest").symlink_to("5")
+        mise = self.executable(self.local / "mise", 'printf "%s\\n" "$HOME/.local/share/mise/installs/npm-droid/latest/bin/droid"')
+        script = ROOT / "scripts/prune-agent-cli-versions.sh"
+        result = self.bash(str(script), str(mise), "droid")
+        self.assert_ok(result)
+        self.assertEqual({p.name for p in install.iterdir()}, {"3", "4", "5", "latest"})
+        self.executable(install / "5/bin/droid", "exit 1")
+        self.executable(install / "2/bin/droid", "exit 0")
+        result = self.bash(str(script), str(mise), "droid")
+        self.assert_ok(result)
+        self.assertTrue((install / "2").exists())
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_refresh_prunes_only_after_success(self):
+        install = self.installs / "npm-droid"
+        for version in ("1", "2", "3"):
+            self.executable(install / version / "bin/droid", "exit 0")
+        (install / "latest").symlink_to("3")
+        self.executable(
+            self.local / "mise",
+            r'''case "$1" in
+  install) [ "${OFFLINE:-}" != 1 ] ;;
+  upgrade) exit 0 ;;
+  which) [ "$2" = droid ] || exit 1; printf "%s\n" "$HOME/.local/share/mise/installs/npm-droid/latest/bin/droid" ;;
+esac''',
+
+        )
+        self.assert_ok(self.refresh(OFFLINE="1"))
+        self.assertTrue((install / "1").exists())
+        self.assert_ok(self.refresh())
+        self.assertEqual({p.name for p in install.iterdir()}, {"2", "3", "latest"})
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_dry_run_does_not_invoke_mise(self):
         self.executable(self.local / "mise", 'printf "%s\n" "$*" >> "$HOME/mise.log"')
         for name in ("linkManagedMise", "refreshAgentClis", "checkAgentCliPath"):
@@ -161,7 +209,7 @@ class AgentPathTest(unittest.TestCase):
         result = self.refresh()
         self.assert_ok(result)
         self.assertLess(time.monotonic() - start, 3)
-        self.assertEqual([line.split()[0] for line in log.read_text().splitlines()], ["install", "upgrade"])
+        self.assertEqual([line.split()[0] for line in log.read_text().splitlines()], ["install", "upgrade"] + ["which"] * len(TOOLS))
         log.unlink()
         result = self.refresh(OFFLINE="1")
         self.assert_ok(result)
@@ -264,7 +312,7 @@ class AgentPathTest(unittest.TestCase):
         for prompt in ('"echo existing-prompt;"', '("echo existing-prompt")'):
             with self.subTest(prompt=prompt):
                 result = subprocess.run(
-                    ["/bin/bash", "--noprofile", "--norc", "-i"],
+                    [TEST_BASH, "--noprofile", "--norc", "-i"],
                     input=f"PROMPT_COMMAND={prompt}\n{commands}",
                     env=env,
                     cwd=self.home, text=True, capture_output=True, timeout=30,
@@ -320,7 +368,8 @@ class AgentPathTest(unittest.TestCase):
         )
         program = candidate.parent.parent / "kimi.mjs"
         program.write_text(
-            'console.log(`cap=${process.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}:${process.argv[2]}`);\n',
+            'console.log(`cap=${process.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}:${process.argv[2]}`);\n'
+            'if (process.env.CHECK_CHILD) (await import("node:child_process")).execFileSync("node", ["--version"], {stdio:"inherit"});\n',
         )
         command = '! command -v node >/dev/null && kimi "example arg"'
         cap = tomllib.loads(MISE_CONFIG.read_text())["env"]["KIMI_MODEL_MAX_COMPLETION_TOKENS"]
@@ -336,11 +385,11 @@ class AgentPathTest(unittest.TestCase):
         )
         result = self.bash(
             "-c", 'node --version && kimi "example arg" && node --version',
-            PATH=f"{project_node.parent}:{self.agents}",
+            PATH=f"{project_node.parent}:{self.agents}", CHECK_CHILD="1",
         )
         self.assert_ok(result)
         self.assertEqual(result.stdout.splitlines(), [
-            "v20.0.0", f"cap={cap}:example arg", "v20.0.0",
+            "v20.0.0", f"cap={cap}:example arg", "v20.0.0", "v20.0.0",
         ])
 
         self.executable(

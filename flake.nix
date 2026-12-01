@@ -314,6 +314,7 @@
           homeConfigurations."cc-se-sto-devbox-01".activationPackage;
         homeConfigurations-cc-fr-lau-devbox-01-activationPackage =
           homeConfigurations."cc-fr-lau-devbox-01".activationPackage;
+        agent-cli-path = checks.x86_64-linux.agent-cli-path;
       });
 
       # `nix fmt` runs alejandra on every .nix file in the repo.
@@ -331,77 +332,92 @@
         nixpkgs.lib.genAttrs ["x86_64-linux" "aarch64-linux"]
         (sys: let
           pkgs = pkgsFor sys;
-        in {
-          lau-home-profile = let
-            home = homeConfigurations."cc-fr-lau-devbox-01".config;
-            hostnamectl = pkgs.writeShellScriptBin "hostnamectl" ''
-              echo cc-fr-lau-devbox-01
-            '';
-          in
-            assert home.home.username == "mhugo";
-            assert !home.programs.direnv.enable;
-            assert !(home.home.file ? ".config/nix/nix.conf");
-              pkgs.runCommand "lau-home-profile" {nativeBuildInputs = [hostnamectl pkgs.bash];} ''
-                test "$(bash ${./scripts/current-home-profile})" = cc-fr-lau-devbox-01
+        in
+          {
+            lau-home-profile = let
+              home = homeConfigurations."cc-fr-lau-devbox-01".config;
+              hostnamectl = pkgs.writeShellScriptBin "hostnamectl" ''
+                echo cc-fr-lau-devbox-01
+              '';
+            in
+              assert home.home.username == "mhugo";
+              assert !home.programs.direnv.enable;
+              assert !(home.home.file ? ".config/nix/nix.conf");
+                pkgs.runCommand "lau-home-profile" {nativeBuildInputs = [hostnamectl pkgs.bash];} ''
+                  test "$(bash ${./scripts/current-home-profile})" = cc-fr-lau-devbox-01
+                  touch "$out"
+                '';
+            codex-instructions =
+              pkgs.runCommand "codex-instructions-test" {
+                nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.tomlkit]))];
+              } ''
+                cp -r ${./.} source
+                chmod -R u+w source
+                python source/tests/test_codex_instructions.py
                 touch "$out"
               '';
-          codex-instructions =
-            pkgs.runCommand "codex-instructions-test" {
-              nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.tomlkit]))];
-            } ''
-              cp -r ${./.} source
-              chmod -R u+w source
-              python source/tests/test_codex_instructions.py
-              touch "$out"
-            '';
-          format =
-            pkgs.runCommand "dotfiles-format-check-${sys}" {
-              src = ./.;
-              buildInputs = [pkgs.alejandra];
-            } ''
-              cd "$src"
-              alejandra --check .
-              touch $out
-            '';
-          statix-check =
-            pkgs.runCommand "dotfiles-statix-check-${sys}" {
-              src = ./.;
-              buildInputs = [pkgs.statix];
-            } ''
-              cd "$src"
-              statix check .
-              touch $out
-            '';
-          deadnix-check =
-            pkgs.runCommand "dotfiles-deadnix-check-${sys}" {
-              src = ./.;
-              buildInputs = [pkgs.deadnix];
-            } ''
-              cd "$src"
-              # 1.3 dropped --no-unused/--error. --fail matches lefthook.
-              deadnix --fail .
-              touch $out
-            '';
-          jujutsu-pin = let
-            pinned = import nixpkgs-jujutsu {system = sys;};
-          in
-            pkgs.runCommand "dotfiles-jujutsu-pin-${sys}" {
-              inherit (pinned.jujutsu) version;
-            } ''
-              test "$version" = ${jujutsuVersion}
-              printf '%s\n' "$version" > "$out"
-            '';
-          vultr-cli-pin =
-            pkgs.runCommand "dotfiles-vultr-cli-pin-${sys}" {
-              inherit (nixpkgs-unstable.legacyPackages.${sys}."vultr-cli") version;
-            } ''
-              test "$version" = 3.11.0
-              printf '%s\n' "$version" > "$out"
-            '';
-          # The host `ergo` launcher, with its test suite: `nix flake check`
-          # builds it, and that build runs `go test ./...`.
-          ergo-launcher = ergoLauncher sys;
-        });
+            format =
+              pkgs.runCommand "dotfiles-format-check-${sys}" {
+                src = ./.;
+                buildInputs = [pkgs.alejandra];
+              } ''
+                cd "$src"
+                alejandra --check .
+                touch $out
+              '';
+            statix-check =
+              pkgs.runCommand "dotfiles-statix-check-${sys}" {
+                src = ./.;
+                buildInputs = [pkgs.statix];
+              } ''
+                cd "$src"
+                statix check .
+                touch $out
+              '';
+            deadnix-check =
+              pkgs.runCommand "dotfiles-deadnix-check-${sys}" {
+                src = ./.;
+                buildInputs = [pkgs.deadnix];
+              } ''
+                cd "$src"
+                # 1.3 dropped --no-unused/--error. --fail matches lefthook.
+                deadnix --fail .
+                touch $out
+              '';
+            jujutsu-pin = let
+              pinned = import nixpkgs-jujutsu {system = sys;};
+            in
+              pkgs.runCommand "dotfiles-jujutsu-pin-${sys}" {
+                inherit (pinned.jujutsu) version;
+              } ''
+                test "$version" = ${jujutsuVersion}
+                printf '%s\n' "$version" > "$out"
+              '';
+            vultr-cli-pin =
+              pkgs.runCommand "dotfiles-vultr-cli-pin-${sys}" {
+                inherit (nixpkgs-unstable.legacyPackages.${sys}."vultr-cli") version;
+              } ''
+                test "$version" = 3.11.0
+                printf '%s\n' "$version" > "$out"
+              '';
+            # The host `ergo` launcher, with its test suite: `nix flake check`
+            # builds it, and that build runs `go test ./...`.
+            ergo-launcher = ergoLauncher sys;
+          }
+          // nixpkgs.lib.optionalAttrs (sys == "x86_64-linux") {
+            agent-cli-path =
+              pkgs.runCommand "agent-cli-path-test" {
+                nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.gnused pkgs.gnugrep];
+                AGENT_CLI_TEST_GENERATION = homeConfigurations."cc-se-sto-devbox-01".activationPackage;
+                AGENT_CLI_TEST_SERVICE_GENERATION = homeConfigurations."cc-se-sto-devbox-01".activationPackage;
+                AGENT_CLI_TEST_MISE = "${homeConfigurations."cc-se-sto-devbox-01".activationPackage}/home-path/bin/mise";
+                AGENT_CLI_TEST_BASH = "${pkgs.bash}/bin/bash";
+                AGENT_CLI_TEST_PATH = nixpkgs.lib.makeBinPath [pkgs.bash pkgs.coreutils pkgs.gnused pkgs.gnugrep];
+              } ''
+                python ${./.}/tests/test_agent_cli_path.py
+                touch "$out"
+              '';
+          });
     }
     // flake-utils.lib.eachDefaultSystem (sys: let
       # Re-use the shared `pkgsFor` binding so this block's derivations

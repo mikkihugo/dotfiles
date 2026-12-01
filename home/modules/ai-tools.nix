@@ -167,6 +167,12 @@
       ${execAgentCli tool}
     '';
 
+  kimiNode = pkgs.writeShellScriptBin "node" ''
+    export PATH="$KIMI_CALLER_PATH"
+    unset KIMI_CALLER_PATH
+    exec ${toolchain.nodejs_26}/bin/node "$@"
+  '';
+
   kimiEntrypoint = pkgs.writeShellScript "kimi" ''
     ${resolveAgentCli "kimi"}
     # Preserve the native wrapper environment for bare and managed Kimi.
@@ -185,7 +191,8 @@
     fi
     # The npm shim needs packaged Node even when the caller uses an older Node.
     # Supply dirname and readlink for invocations from bare shells as well.
-    export PATH="${toolchain.nodejs_26}/bin''${PATH:+:$PATH}:${pkgs.coreutils}/bin"
+    export KIMI_CALLER_PATH="$PATH"
+    export PATH="${kimiNode}/bin:$PATH:${pkgs.coreutils}/bin"
     ${checkAgentLaunch}
     ${useLaunchableAgent [
       ''"$HOME/.local/bin/kimi"''
@@ -193,6 +200,10 @@
       ''"$HOME/.nix-profile/bin/kimi"''
       ''"$HOME/.kimi-code/bin/kimi"''
     ]}
+    case "$agent_bin" in
+      "$agent_data"/installs/npm-moonshot-ai-kimi-code/*) ;;
+      *) export PATH="$KIMI_CALLER_PATH"; unset KIMI_CALLER_PATH ;;
+    esac
     ${execAgentCli "kimi"}
   '';
 

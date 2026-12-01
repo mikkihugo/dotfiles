@@ -68,9 +68,10 @@
     set -e
     cd "$HOME"
     export MISE_YES=1
-    export PATH="${toolchain.nodejs_26}/bin:${pkgs.git}/bin:$PATH"
+    export PATH="${toolchain.nodejs_26}/bin:${pkgs.git}/bin:${pkgs.coreutils}/bin:$PATH"
     "$1" install ${agentBackends}
     "$1" upgrade --global --no-prune ${agentBackends}
+    ${pkgs.bash}/bin/bash ${../../scripts/prune-agent-cli-versions.sh} "$1" ${lib.escapeShellArgs (builtins.attrNames agentCli.tools)}
   '';
 in {
   # A fresh activation must converge on the managed mise too: the symlink
@@ -131,7 +132,7 @@ in {
         _agent_cli_path
         ${pkgs.coreutils}/bin/timeout -k 1 5 ${pkgs.bash}/bin/bash ${../../scripts/check-agent-cli-path.sh} \
           ${lib.escapeShellArgs (builtins.attrNames agentCli.tools)}
-      ) || true
+      )
     fi
   '';
 }

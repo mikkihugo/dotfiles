@@ -14,6 +14,11 @@
     abduco # session detach/attach only (no multiplexing); pairs with mosh
     dnsutils # dig, host, nslookup — DNS query tools
 
+    # Agent sandboxing — Codex runs shell commands under bubblewrap and looks
+    # for `bwrap` on PATH first. NixOS hosts (the devboxes) ship none; WSL has
+    # the distro's /usr/bin/bwrap, which this shadows via ~/.nix-profile/bin.
+    bubblewrap
+
     # Modern CLI replacements — faster, friendlier alternatives to coreutils.
     # Aliases (ls→eza, man→batman) are declared in shell.nix shellAliases.
     # Duplicates with /srv/infra/hosts/_shared/sysop-tools.nix are

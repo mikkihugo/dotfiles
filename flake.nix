@@ -42,13 +42,11 @@
   };
 
   inputs = {
-    # Fleet-canonical nixpkgs rev (Rust toolchain packages, Engine/jcode
-    # alignment). Engine's pin flake (nix/toolchains/nixpkgs-pin) was removed
-    # on 2026-11-11, so the rev it published now lives in Engine's own
-    # flake.nix nixpkgs input and in nix/toolchains/versions.json
-    # (`nixpkgs_rev`). This is that rev, pinned explicitly: no cross-repo
-    # flake input to go stale, no branch float, and the lock is
-    # reproducible. Bump it together with Engine's, then re-lock nixpkgs.
+    # Main nixpkgs for every home configuration: an exact nixos-26.11 rev
+    # (no branch float, reproducible lock). It is no longer the same rev as
+    # Engine's toolchain pin (nix/toolchains/versions.json `nixpkgs_rev`,
+    # still nixos-26.05); the one place that must match Engine exactly, the
+    # cc-se-sto-devbox-01 cargo proxies, uses nixpkgs-engine-rust below.
     nixpkgs.url = "github:NixOS/nixpkgs/113c61690ba6e41a3ad5d24e97c0e34f87667543"; # nixos-26.11
 
     # Go from a pinned stable nixos-26.11 package set.

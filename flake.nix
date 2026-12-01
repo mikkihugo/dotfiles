@@ -309,7 +309,8 @@
 
       # Hydra flake project (fleet build fabric): main-push eval builds the devbox
       # activation closure into the binary cache so repo-check can substitute.
-      hydraJobs = nixpkgs.lib.genAttrs ["x86_64-linux"] (_system: {
+      hydraJobs = nixpkgs.lib.genAttrs ["x86_64-linux"] (system: {
+        inherit (checks.${system}) ci-validate agent-direnv-queue;
         homeConfigurations-cc-se-sto-devbox-01-activationPackage =
           homeConfigurations."cc-se-sto-devbox-01".activationPackage;
         homeConfigurations-cc-fr-lau-devbox-01-activationPackage =
@@ -332,6 +333,20 @@
         (sys: let
           pkgs = pkgsFor sys;
         in {
+          ci-validate =
+            pkgs.runCommand "dotfiles-ci-validate" {} ''
+              tee "$out" < ${checks.${sys}.agent-direnv-queue}
+            '';
+          agent-direnv-queue =
+            pkgs.runCommand "dotfiles-agent-direnv-queue" {
+              nativeBuildInputs = with pkgs; [bash coreutils findutils gawk gnugrep gnused nodejs_26 python3 ripgrep util-linux zsh];
+            } ''
+              cd ${./.}
+              unset BASH_ENV ENV NIX_EVAL_QUEUE_STATE_DIR AGENT_DIRENV_SHELL_ENTRY
+              pattern='^((ordinary non-interactive shells|a moved flake|a legacy nix-direnv fallback|managed BASH_ENV|fill runs direnv allow|prebuilt-only shell consumers).*)$'
+              set -o pipefail
+              node --test --test-name-pattern "$pattern" scripts/test-stable-shell-path.mjs | tee "$out"
+            '';
           lau-home-profile = let
             home = homeConfigurations."cc-fr-lau-devbox-01".config;
             hostnamectl = pkgs.writeShellScriptBin "hostnamectl" ''

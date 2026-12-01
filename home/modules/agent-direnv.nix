@@ -10,9 +10,8 @@
   ...
 }: let
   # Hosts whose devshell-prewarm publishes validated dumps and whose system
-  # profile carries strip-agent-direnv-snapshot. cc-fr-lau-devbox-01 has
-  # neither yet, so prebuilt-only there would leave agent shells without an
-  # environment; add it once its producer and validator are live.
+  # profile carries strip-agent-direnv-snapshot. cc-fr-lau-devbox-01 uses
+  # managed direnv exports through its shared evaluation queue.
   prebuiltOnly = lib.toLower hostname == "cc-se-sto-devbox-01";
   prebuiltOnlyEnv = lib.optionalAttrs prebuiltOnly {AGENT_DIRENV_PREBUILT_ONLY = "1";};
   direnvAgent = pkgs.writeShellScriptBin "direnv-agent" ''

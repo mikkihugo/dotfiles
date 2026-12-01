@@ -75,7 +75,7 @@ test("ordinary non-interactive shells enter direnv once with a bounded wait", as
   assert.match(loader, /direnv allow \./);
   assert.match(loader, /timeout 15s direnv export bash/);
   assert.match(loader, /flock -w 20/);
-  assert.match(loader, /_DIRENV_MAX_PARALLEL=10/);
+  assert.doesNotMatch(loader, /_DIRENV_MAX_PARALLEL|_direnv_take_slot/);
   assert.match(loader, /_direnv_diff_snapshot="\${DIRENV_DIFF:-}"/);
   assert.match(loader, /\${#_direnv_diff_snapshot}" -gt 65536/);
   assert.match(loader, /agent-direnv/);
@@ -84,7 +84,7 @@ test("ordinary non-interactive shells enter direnv once with a bounded wait", as
     .split("\n")
     .filter((line) => !line.trimStart().startsWith("#"))
     .join("\n");
-  assert.doesNotMatch(executableLoader, /else[\s\S]+direnv export bash/);
+  assert.doesNotMatch(executableLoader, /_direnv_refresh_detached|_direnv_stale_dump/);
   assert.doesNotMatch(
     homeModule,
     /type _load_sops_secrets[^\n]+_load_sops_secrets/,
@@ -354,11 +354,18 @@ const staleFixture = async (prefix) => {
   await writeFile(join(repo, "flake.lock"), "gen1");
   await mkdir(join(base, ".dotfiles/shell/bash"), { recursive: true });
   await symlink(join(process.cwd(), "shell/bash/direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/direnv-strip-snapshot.py"));
-  // Each export reports the flake generation it evaluated, after an optional
-  // delay that stands in for a slow nix eval.
+  // Each export reports both the generation it saw and its admission mode.
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\nif [ "$1" = export ]; then sleep "\${DIRENV_TEST_SLEEP:-0}"; printf 'export DIRENV_TEST_GEN=%s;%s\\n' "$(cat flake.lock)" "\${DIRENV_TEST_EXTRA:-}"; fi\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"
+if [ "$1" = export ]; then
+  printf 'export DIRENV_TEST_GEN=%s;export DIRENV_TEST_ENTRY=%s;%s\\n' "$(cat flake.lock)" "\${NIX_DIRENV_SHELL_ENTRY:-strict}" "\${DIRENV_TEST_EXTRA:-}"
+  if [ "\${NIX_DIRENV_SHELL_ENTRY:-strict}" = agent ]; then
+    printf '%s\\n' 'fixture stale warning' >&2
+    printf '%s\\n' 'export NIX_DIRENV_LOCK_FALLBACK=1'
+  fi
+fi
+`,
     { mode: 0o755 },
   );
   const loader = join(process.cwd(), "shell/bash/direnv-export.sh");
@@ -367,68 +374,66 @@ const staleFixture = async (prefix) => {
     PATH: `${bin}:${process.env.PATH}`,
     DIRENV_TEST_LOG: log,
     XDG_RUNTIME_DIR: runtime,
-    AGENT_DIRENV_LOADER: loader,
     // `bash` on PATH may be the agent-shell wrapper, whose BASH_ENV sources the
     // primary checkout's loader before this one. A scratch HOME keeps the test
     // on the loader under test.
     HOME: base,
   };
-  for (const name of ["BASH_ENV", "ENV", "IN_NIX_SHELL", "DIRENV_DIR", "NIX_DIRENV_DID_FALLBACK", "AGENT_DIRENV_EXPORT_TRIED", "AGENT_DIRENV_EXPORT_TRIED_ROOT"]) {
+  for (const name of ["BASH_ENV", "ENV", "IN_NIX_SHELL", "DIRENV_DIR", "NIX_DIRENV_DID_FALLBACK", "NIX_DIRENV_LOCK_FALLBACK", "AGENT_DIRENV_EXPORT_TRIED", "AGENT_DIRENV_EXPORT_TRIED_ROOT"]) {
     delete env[name];
   }
   const run = (extra = {}) =>
     new Promise((resolve) => {
-      const started = Date.now();
-      const child = spawn("bash", ["-c", '. "$1"; printf "%s" "${DIRENV_TEST_GEN:-none}"', "bash", loader], {
+      const child = spawn("bash", ["-c", 'printf "%s %s %s %s" "${DIRENV_TEST_GEN:-none}" "${DIRENV_TEST_ENTRY:-none}" "${AGENT_DIRENV_SHELL_ENTRY:-gone}" "${NIX_DIRENV_LOCK_FALLBACK:-exact}"'], {
         cwd: repo,
-        env: { ...env, ...extra },
+        env: { ...env, BASH_ENV: loader, ...extra },
       });
       let stdout = "";
+      let stderr = "";
       child.stdout.on("data", (chunk) => (stdout += chunk));
-      // "close" waits for stdout EOF too, so an inherited pipe in the detached
-      // refresh would show up here as a slow run.
-      child.on("close", (status) => resolve({ status, stdout, ms: Date.now() - started }));
+      child.stderr.on("data", (chunk) => (stderr += chunk));
+      child.on("close", (status) => resolve({ status, stdout, stderr }));
     });
   const exports = async () => (await readFile(log, "utf8")).split("\n").filter((line) => line === "export bash").length;
   const dumps = async () => (await readdir(join(runtime, "agent-direnv"))).filter((name) => name.endsWith(".bash"));
-  return { repo, run, exports, dumps };
+  return { repo, runtime, run, exports, dumps };
 };
 
-test("a moved flake serves the previous dump at once and refreshes once in the background", async () => {
-  const { repo, run, exports, dumps } = await staleFixture("direnv-stale-");
-
-  const cold = await run();
-  assert.equal(cold.stdout, "gen1");
-  assert.equal(await exports(), 1);
-
+test("a moved flake rebuilds the exact-key legacy agent dump", async () => {
+  const { repo, runtime, run, exports } = await staleFixture("direnv-strict-");
+  assert.equal((await run()).stdout, "gen1 strict gone exact");
   await writeFile(join(repo, "flake.lock"), "gen2");
-  const herd = await Promise.all(Array.from({ length: 10 }, () => run({ DIRENV_TEST_SLEEP: "4" })));
-  for (const shell of herd) {
-    assert.equal(shell.status, 0);
-    assert.equal(shell.stdout, "gen1", "a stale shell must get the previous generation");
-    assert.ok(shell.ms < 3000, `a stale shell must not wait for the refresh (took ${shell.ms}ms)`);
-  }
-
-  let fresh;
-  for (let i = 0; i < 75 && (fresh = await run()).stdout !== "gen2"; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  assert.equal(fresh.stdout, "gen2", "the detached refresh must publish the new generation");
-  assert.equal(await exports(), 2, "ten stale shells must start exactly one refresh");
-  assert.ok((await dumps()).length <= 2, "keep at most two generations per root");
+  assert.equal((await run()).stdout, "gen2 strict gone exact");
+  assert.equal(await exports(), 2);
+  assert.ok(!(await readdir(join(runtime, "agent-direnv"))).some((name) => name.startsWith("slot.")));
 });
 
-test("a nix-direnv fallback export is applied but never cached", async () => {
-  const { run, exports, dumps } = await staleFixture("direnv-fallback-");
+test("a legacy nix-direnv fallback is neither applied nor cached", async () => {
+  const { run, dumps } = await staleFixture("direnv-fallback-");
   const fallback = { DIRENV_TEST_EXTRA: "export NIX_DIRENV_DID_FALLBACK=1" };
 
-  const first = await run(fallback);
-  assert.equal(first.stdout, "gen1", "the fallback environment still reaches the shell");
-  assert.deepEqual(await dumps(), [], "a fallback must not be published as fresh");
+  assert.equal((await run(fallback)).stdout, "none none gone exact");
+  assert.deepEqual(await dumps(), []);
+});
 
-  const second = await run();
-  assert.equal(second.stdout, "gen1");
-  assert.equal(await exports(), 2, "with no dump cached, the next shell evaluates again");
+test("managed BASH_ENV delegates to direnv with a one-shot agent opt-in", async () => {
+  const { runtime, run, exports } = await staleFixture("direnv-managed-");
+  const managed = { NIX_EVAL_QUEUE_STATE_DIR: "/run/nix-eval-queue", CI: "" };
+  const strict = await run(managed);
+  assert.equal(strict.stdout, "gen1 strict gone exact", strict.stderr);
+
+  const agent = await run({ ...managed, AGENT_DIRENV_SHELL_ENTRY: "1" });
+  assert.equal(agent.stdout, "gen1 agent gone 1", agent.stderr);
+  assert.equal(agent.stderr, "fixture stale warning\n");
+
+  const ci = await run({ ...managed, AGENT_DIRENV_SHELL_ENTRY: "1", CI: "1" });
+  assert.equal(ci.stdout, "gen1 strict gone exact", ci.stderr);
+  assert.deepEqual(await readdir(runtime), [], "managed export must bypass legacy dumps and locks");
+
+  const inherited = await run({ ...managed, DIRENV_DISABLE: "1", NIX_DIRENV_LOCK_FALLBACK: "1" });
+  assert.equal(inherited.status, 75, inherited.stderr);
+  assert.match(inherited.stderr, /inherited profile has a different flake.lock/);
+  assert.equal(await exports(), 3);
 });
 
 test("fill runs direnv allow only when the envrc proves blocked", async () => {
@@ -1100,10 +1105,15 @@ def clear():
 
 def load():
     return call('. "$1"; printf "loaded=%s shell=%s path=%s\\n" "${'${'}FIXTURE_LOADED:-no}" "${'${'}IN_NIX_SHELL:-unset}" "$PATH"', [loader])
+# A direnv-instant export carries the cwd but has no matching input receipt.
+raw = tmp / 'instant-export'
+raw.write_text(f'export DIRENV_DIR="{root}"\nexport FIXTURE_LOADED=yes\n')
+env['__DIRENV_INSTANT_ENV_FILE'] = str(raw)
 clear()
 r = load()
+env.pop('__DIRENV_INSTANT_ENV_FILE')
 check(
-    'missing prebuilt fails open without local execution',
+    'raw instant export rejected without local execution',
     r.returncode == 0 and 'loaded=no shell=unset' in r.stdout and (not calls.read_text()),
     repr((r.stdout, r.stderr, calls.read_text())),
 )

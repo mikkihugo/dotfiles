@@ -113,9 +113,12 @@ missing, expired (more than 7200 s) or invalid dump leaves the shell without
 an environment. It never falls back to a local `direnv export`. A matching
 inherited `IN_NIX_SHELL` environment is still kept. Freshness rests on
 timestamps, not cryptographic provenance: the local producer is trusted.
-Other profiles keep the export fallback. Add a host to `prebuiltOnly` only
-once its producer publishes dumps and its system profile ships the validator.
-Run `node --test scripts/test-stable-shell-path.mjs` after changing either side.
+Other profiles use a bounded export. On a queue-enabled host this uses
+the system evaluation queue directly. Shell launchers may prefix a single
+agent entry with `AGENT_DIRENV_SHELL_ENTRY=1`. Ordinary Bash children and CI
+retain strict admission. See
+[ADR-006](docs/adr/006-agent-direnv-evaluation-queue.md) and Hydra
+`x86_64-linux.agent-direnv-queue`.
 
 ## Secrets
 

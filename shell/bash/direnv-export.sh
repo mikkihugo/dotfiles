@@ -6,14 +6,15 @@
 # argv0; this sourced file is the live path), and the host-wide agent-shell
 # wrapper.
 # Matching Nix (impure OK, fallback != 1, DIRENV_DIR prefix of PWD): skip.
-# Else eval a content-addressed dump from $XDG_RUNTIME_DIR/agent-direnv/.
-# Miss: flock max 1, re-check cache, export, atomic mv, eval. `direnv allow`
+# With nix-eval-queue, direnv itself owns admission, profile selection, and
+# refresh. Otherwise use the exact-key dump and a per-key publication flock.
+# On a legacy miss, `direnv allow`
 # runs only when the export proves the RC blocked: allow rewrites the
 # watch-listed allow stamp even when already valid, and every rewrite forces a
 # full unload/load on the next prompt of each interactive shell on that root.
 # Waiters queue on the lock and hit the cache; they do not start another export.
 # Fills run with a deadline and close the loader admission descriptors.
-# Fail-open fallback remains timeout 15s direnv export bash.
+# Legacy recovery uses a bounded synchronous export.
 # Nested BASH_ENV after this loader already ran: dump hit only, never flock.
 # Fill strips DIRENV_DIFF / DIRENV_WATCHES from the one-line dump (python3
 # assignment scanner — not grep -v) and records # agent-direnv-root:<path>.
@@ -56,7 +57,20 @@ unset _direnv_diff_snapshot _direnv_watches_snapshot
 # and `direnv-instant` stop resolving mid-session. It also spreads, because the
 # downgraded shell goes on to fill other repositories' dumps -- the .dotfiles dump
 # on this host was observed carrying jcode's PATH.
-if [ -n "${DIRENV_DISABLE:-}" ] || [ "${-#*i}" != "$-" ]; then
+_direnv_agent_entry="${AGENT_DIRENV_SHELL_ENTRY:-}"
+unset AGENT_DIRENV_SHELL_ENTRY
+if [ "${-#*i}" != "$-" ]; then
+	unset _direnv_agent_entry
+	return 0
+fi
+# BASH_ENV is also used by build and release scripts. A child inheriting an
+# environment for an older lock must re-enter from a clean caller.
+if [ "${NIX_DIRENV_LOCK_FALLBACK:-}" = 1 ]; then
+	printf '%s\n' 'agent-direnv: start a clean shell for automation; the inherited profile has a different flake.lock' >&2
+	exit 75
+fi
+if [ -n "${DIRENV_DISABLE:-}" ]; then
+	unset _direnv_agent_entry
 	return 0
 fi
 
@@ -80,19 +94,17 @@ _direnv_skip_enter() {
 	return 1
 }
 
-# Ceiling on concurrent flake evaluations across the whole host, and the longest
-# a shell waits (in 0.2s ticks, so 100 = 20s) for a peer to publish a dump.
-_DIRENV_MAX_PARALLEL=10
+# 100 ticks at 0.2s bound legacy waiters rechecking the exact-key dump.
 _DIRENV_WAIT_TICKS=100
 
 _direnv_cleanup() {
 	unset _direnv_lock _direnv_cache_dir _direnv_key _direnv_file _direnv_tmp _direnv_root
 	unset _direnv_stripped _direnv_strip_helper _direnv_hdr _direnv_recorded _direnv_old _direnv_export
-	unset _direnv_slot _direnv_ticks _DIRENV_MAX_PARALLEL _DIRENV_WAIT_TICKS
+	unset _direnv_ticks _DIRENV_WAIT_TICKS _direnv_agent_entry
 	unset _direnv_caller_path _direnv_restore_rest _direnv_restore_entry
-	unset _direnv_loader _direnv_line _direnv_kept _direnv_refresh_active _direnv_eval_wait _direnv_stale_file _direnv_dump_age
-	unset -f _direnv_take_slot _direnv_await_cache 2>/dev/null || true
-	unset -f _direnv_stale_dump _direnv_refresh_detached _direnv_prune_root_generations _direnv_dump_within_age _direnv_export_for_fill 2>/dev/null || true
+	unset _direnv_eval_wait _direnv_dump_age _direnv_entry_mode _direnv_config _direnv_host_queue
+	unset -f _direnv_await_cache _direnv_managed_enter _direnv_dump_has_fallback 2>/dev/null || true
+	unset -f _direnv_dump_within_age _direnv_export_for_fill 2>/dev/null || true
 	unset -f _direnv_restore_caller_path 2>/dev/null || true
 	unset -f _direnv_skip_enter _direnv_cleanup _direnv_envrc_root \
 		_direnv_cache_key _direnv_store_paths_exist _direnv_eval_hit _direnv_fill_cache \
@@ -164,13 +176,47 @@ _direnv_do_enter() {
 	# the allow stamp even when it is already valid, the stamp sits in every
 	# loaded shell's watch list, and each rewrite forces a full unload/load on
 	# the next prompt of every interactive shell holding this root.
-	_direnv_export="$(timeout 15s direnv export bash 2>/dev/null)" || {
+	_direnv_export="$(env -u BASH_ENV -u ENV -u NIX_DIRENV_SHELL_ENTRY timeout 15s direnv export bash 2>/dev/null)" || {
 		direnv allow . >/dev/null 2>&1 || true
-		_direnv_export="$(timeout 15s direnv export bash 2>/dev/null)" || true
+		_direnv_export="$(env -u BASH_ENV -u ENV -u NIX_DIRENV_SHELL_ENTRY timeout 15s direnv export bash 2>/dev/null)" || true
 	}
-	eval "$_direnv_export" || true
+	if ! _direnv_dump_has_fallback <<EOF
+$_direnv_export
+EOF
+	then
+		eval "$_direnv_export" || true
+	fi
 	unset _direnv_export
 	_direnv_restore_caller_path
+}
+
+_direnv_dump_has_fallback() {
+	grep -Eq '(^|[;[:space:]])(export[[:space:]]+)?NIX_DIRENV_(DID_FALLBACK|LOCK_FALLBACK)='
+}
+
+_direnv_managed_enter() {
+	# Avoid tracing the exported environment, which can include secrets.
+	[ -n "${BASH_VERSION:-}" ] && local -
+	[ -n "${ZSH_VERSION:-}" ] && setopt localoptions
+	set +x
+	_direnv_entry_mode=
+	if [ "$_direnv_agent_entry" = 1 ] && [ -z "${CI:-}" ]; then
+		_direnv_entry_mode=agent
+	fi
+	_direnv_config="${DIRENV_CONFIG:-}"
+	if [ "$_direnv_host_queue" = 1 ]; then
+		_direnv_config=/etc/direnv
+	fi
+	# With no explicit config, leave discovery to direnv on standalone hosts.
+	set --
+	if [ -n "$_direnv_config" ]; then set -- "DIRENV_CONFIG=$_direnv_config"; fi
+	if _direnv_export="$(env -u BASH_ENV -u ENV -u DIRENV_DIFF -u DIRENV_WATCHES \
+		NIX_DIRENV_SHELL_ENTRY="$_direnv_entry_mode" "$@" \
+		timeout --kill-after=2s 20s direnv export bash)"; then
+		eval "$_direnv_export" || true
+		unset DIRENV_DIFF DIRENV_WATCHES
+		_direnv_restore_caller_path
+	fi
 }
 
 _direnv_envrc_root() {
@@ -262,7 +308,7 @@ _direnv_eval_hit() {
 	# was published anyway. Applying it leaves the shell with no environment,
 	# and the hit looks successful, so the loader never refills and the root
 	# stays broken. Drop it and let the next shell fill again.
-	if ! _direnv_dump_has_environment "$_direnv_file"; then
+	if ! _direnv_dump_has_environment "$_direnv_file" || _direnv_dump_has_fallback <"$_direnv_file"; then
 		rm -f -- "$_direnv_file"
 		return 1
 	fi
@@ -351,23 +397,6 @@ _direnv_prune_dead_dumps() {
 	unset _direnv_old _direnv_hdr _direnv_recorded _direnv_stem
 }
 
-# Keep the newest two dumps per root: the current one plus one stale generation
-# for stale-while-revalidate. $XDG_RUNTIME_DIR is a small tmpfs.
-_direnv_prune_root_generations() {
-	find "$_direnv_cache_dir" -maxdepth 1 -name '*.bash' -type f -printf '%T@ %p\n' 2>/dev/null |
-		sort -rn |
-		while IFS= read -r _direnv_line; do
-			_direnv_old=${_direnv_line#* }
-			IFS= read -r _direnv_hdr <"$_direnv_old" || continue
-			case "$_direnv_hdr" in
-			"# agent-direnv-envrc-root:${_direnv_root}" | "# agent-direnv-root:${_direnv_root}") ;;
-			*) continue ;;
-			esac
-			_direnv_kept=$((${_direnv_kept:-0} + 1))
-			[ "$_direnv_kept" -le 2 ] || rm -f -- "$_direnv_old"
-		done
-}
-
 # Apply host-published v2 dumps (producer: devshell-prewarm on the devbox).
 _direnv_try_host_prebuilt() {
 	[ -n "${_direnv_root:-}" ] || return 1
@@ -391,9 +420,8 @@ _direnv_try_host_prebuilt() {
 }
 
 _direnv_export_for_fill() {
-	# Avoid the legacy cleanup matcher for the literal `timeout ... direnv export`.
-	BASH_ENV=/dev/null timeout --kill-after=5s 120s bash --noprofile --norc \
-		-c 'exec direnv export bash' 8>&- 9>&-
+	env -u BASH_ENV -u ENV -u NIX_DIRENV_SHELL_ENTRY timeout --kill-after=5s 120s \
+		direnv export bash 9>&-
 }
 
 _direnv_fill_cache() {
@@ -407,12 +435,9 @@ _direnv_fill_cache() {
 	# `direnv allow` only after a failed export (blocked RC) -- an unconditional
 	# allow rewrites the watch-listed stamp and forces a reload on the next
 	# prompt of every interactive shell holding this root (see _direnv_do_enter).
-	# A foreground fill keeps the nix eval-slot wait short (direnvrc defaults to
-	# 300s, sized for detached refreshes and the direnv-instant daemon); a cold
-	# agent shell with no stale dump must not block for five minutes.
+	# Keep legacy foreground admission shorter than direnvrc's daemon budget.
 	unset NIX_DIRENV_DID_FALLBACK
 	_direnv_eval_wait="${DIRENV_NIX_EVAL_WAIT:-20}"
-	[ "${_direnv_refresh_active:-}" != 1 ] || _direnv_eval_wait="${DIRENV_NIX_EVAL_WAIT:-300}"
 	if DIRENV_NIX_EVAL_WAIT=$_direnv_eval_wait _direnv_export_for_fill >"$_direnv_tmp" 2>/dev/null; then
 		:
 	else
@@ -426,18 +451,11 @@ _direnv_fill_cache() {
 		esac
 	fi
 	unset _direnv_eval_wait
-	# nix-direnv fell back to its previous environment (eval failed, or the eval
-	# gate in direnvrc refused a slot). Publishing that under the new key would
-	# pass it off as fresh until the flake changes again: use it, never cache it.
-	if [ -s "$_direnv_tmp" ] && grep -qF 'NIX_DIRENV_DID_FALLBACK=' "$_direnv_tmp" 2>/dev/null; then
-		if [ "${_direnv_refresh_active:-}" != 1 ]; then
-			# shellcheck disable=SC1090
-			. "$_direnv_tmp" 2>/dev/null || true
-			unset DIRENV_DIFF DIRENV_WATCHES
-			_direnv_restore_caller_path
-		fi
+	# Legacy exports carry no verified fallback identity. A failed
+	# rebuild must never supply an older environment under the new key.
+	if _direnv_dump_has_fallback <"$_direnv_tmp"; then
 		rm -f -- "$_direnv_tmp"
-		return 0
+		return 1
 	fi
 	if [ -s "$_direnv_tmp" ]; then
 		# Byte-safe assignment strip. grep -v is a no-op or a dump-killer on
@@ -477,7 +495,6 @@ _direnv_fill_cache() {
 		rm -f -- "$_direnv_stripped"
 		chmod 0600 "$_direnv_tmp" 2>/dev/null || true
 		mv -f -- "$_direnv_tmp" "${_direnv_cache_dir}/${_direnv_key}.bash"
-		_direnv_prune_root_generations
 		_direnv_eval_hit && return 0
 	fi
 	rm -f -- "$_direnv_tmp" "$_direnv_stripped"
@@ -485,6 +502,24 @@ _direnv_fill_cache() {
 }
 
 if ! _direnv_root=$(_direnv_envrc_root); then
+	_direnv_cleanup
+	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+	return 0
+fi
+
+# A managed export reaches the installed direnvrc directly. Bypass the
+# legacy dump cache and its flocks even when a previous dump is present.
+_direnv_host_queue=0
+if [ "${NIX_EVAL_QUEUE_STATE_DIR:-}" = /run/nix-eval-queue ] || [ -d /run/nix-eval-queue ]; then
+	_direnv_host_queue=1
+fi
+if [ "${AGENT_DIRENV_PREBUILT_ONLY:-}" != 1 ] &&
+	{ [ "$_direnv_host_queue" = 1 ] || command -v nix-eval-queue >/dev/null 2>&1; }; then
+	if [ "${AGENT_DIRENV_EXPORT_TRIED_ROOT:-}" != "$_direnv_root" ] || [ "$_direnv_agent_entry" = 1 ]; then
+		export AGENT_DIRENV_EXPORT_TRIED=1
+		export AGENT_DIRENV_EXPORT_TRIED_ROOT="$_direnv_root"
+		_direnv_managed_enter
+	fi
 	_direnv_cleanup
 	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
 	return 0
@@ -523,9 +558,8 @@ fi
 # Canonical read-only Engine observation tree: host prebuilt direnv export + .envrc
 # agent_direnv_try_shared_dump are authoritative. Do not publish a parallel
 # per-agent dump here; still honor an existing hit, otherwise one direnv export.
-# This branch returns before the nested-root guard further down. direnv's own
-# bash sources BASH_ENV, so a marker has to be set and honored here or every
-# export starts another `timeout 15s direnv export bash`.
+# This branch returns before the nested-root guard further down. Keep the
+# marker so child shells can recognize that this root has been attempted.
 _direnv_canonical_engine_ro="/home/mhugo/code/singularity-engine"
 if [ "$_direnv_root" = "$_direnv_canonical_engine_ro" ]; then
 	if [ "${AGENT_DIRENV_EXPORT_TRIED_ROOT:-}" = "$_direnv_root" ]; then
@@ -592,34 +626,6 @@ if [ -n "$_direnv_key" ]; then
 	_direnv_lock="${_direnv_cache_dir}/${_direnv_key}.lock"
 fi
 
-# Host-wide ceiling, so N cold repositories cannot start N evaluations at once.
-# Slots are probed non-blocking: a shell that finds all of them busy learns so
-# immediately and waits for the dump instead of joining a queue. fd 8 holds the
-# slot, fd 9 below holds the per-root lock.
-_direnv_take_slot() {
-	_direnv_slot=0
-	while [ "$_direnv_slot" -lt "$_DIRENV_MAX_PARALLEL" ]; do
-		# Create the slot in a subshell: `exec` with redirections and no command
-		# applies them to THIS shell permanently, so an `exec ... 2>/dev/null`
-		# would send every later diagnostic on this shell to /dev/null. That is
-		# not hypothetical -- it silently swallowed a wrapper's stderr until the
-		# cargo-pgrx contract test caught it. Keep suppression inside a subshell
-		# or on a real command, never on a bare exec.
-		if (
-			umask 077
-			: >>"${_direnv_cache_dir}/slot.${_direnv_slot}"
-		) 2>/dev/null; then
-			exec 8>>"${_direnv_cache_dir}/slot.${_direnv_slot}"
-			if flock -n 8 2>/dev/null; then
-				return 0
-			fi
-			exec 8>&-
-		fi
-		_direnv_slot=$((_direnv_slot + 1))
-	done
-	return 1
-}
-
 # Poll for a dump a peer is filling. Re-checking beats blocking on the lock: the
 # moment any filler publishes, every waiter returns on its next tick for the
 # cost of one file read.
@@ -634,87 +640,6 @@ _direnv_await_cache() {
 	done
 	return 1
 }
-
-# Stale-while-revalidate. Operator 2026-10-24: an agent running a generation or
-# two behind is fine; an agent blocked behind a cold evaluation is not. On a miss
-# whose root still has an older dump (the flake moved on), serve the newest one
-# at once and refresh in a detached loader run. Ordering is load-bearing:
-#   - the recursion marker above is already exported, and the refresh clears it
-#     only for its own entry, so the `direnv export` it starts (which re-enters
-#     this loader through BASH_ENV) cannot fork a second refresh;
-#   - the fork happens before the stale dump is sourced, so the refresh exports
-#     from the caller's PATH, not a frozen snapshot (see the PATH note above);
-#   - the refresh takes the per-root lock and a slot non-blocking, so a herd of
-#     stale shells still starts at most one evaluation per root.
-_direnv_loader="${AGENT_DIRENV_LOADER:-$HOME/.dotfiles/shell/bash/direnv-export.sh}"
-
-# Newest same-root dump whose store paths survive GC. find -printf, not a glob:
-# zsh nomatch aborts on an empty glob.
-_direnv_stale_dump() {
-	local _direnv_rc_digest
-	_direnv_rc_digest=$(sha256sum <"$_direnv_root/.envrc") || return 1
-	_direnv_rc_digest=${_direnv_rc_digest%% *}
-	find "$_direnv_cache_dir" -maxdepth 1 -name '*.bash' -type f -printf '%T@ %p\n' 2>/dev/null |
-		sort -rn |
-		while IFS= read -r _direnv_line; do
-			_direnv_old=${_direnv_line#* }
-			{
-				IFS= read -r _direnv_hdr && IFS= read -r _direnv_recorded
-			} <"$_direnv_old" || continue
-			[ "$_direnv_hdr" = "# agent-direnv-envrc-root:$_direnv_root" ] &&
-				[ "$_direnv_recorded" = "# agent-direnv-envrc-sha256:$_direnv_rc_digest" ] &&
-				_direnv_dump_within_age "$_direnv_old" || continue
-			_direnv_store_paths_exist "$_direnv_old" || continue
-			printf '%s\n' "$_direnv_old"
-			break
-		done
-}
-
-_direnv_refresh_detached() {
-	command -v setsid >/dev/null 2>&1 || return 1
-	[ -f "$_direnv_loader" ] || return 1
-	# The single quotes are intended: $1/$2 expand in the child bash.
-	# shellcheck disable=SC2016
-	AGENT_DIRENV_REFRESH=1 AGENT_DIRENV_EXPORT_TRIED_ROOT='' \
-		setsid -f bash -c 'cd "$1" && . "$2"' bash "$_direnv_root" "$_direnv_loader" \
-		</dev/null >/dev/null 2>&1
-}
-
-if [ "${AGENT_DIRENV_REFRESH:-}" = 1 ]; then
-	# Detached refresh: publish or give up quietly. Never wait, never fall back
-	# to an unbounded enter; the next stale shell retries.
-	unset AGENT_DIRENV_REFRESH
-	_direnv_refresh_active=1
-	if [ -n "$_direnv_key" ] && command -v flock >/dev/null 2>&1 && (
-		umask 077
-		: >>"$_direnv_lock"
-	) 2>/dev/null; then
-		{
-			if flock -n 9 && ! _direnv_eval_hit && _direnv_take_slot; then
-				_direnv_fill_cache || true
-				exec 8>&-
-			fi
-		} 9>>"$_direnv_lock"
-	fi
-	_direnv_cleanup
-	return 0
-fi
-
-if [ -n "$_direnv_key" ] && _direnv_stale_file=$(_direnv_stale_dump) &&
-	[ -n "$_direnv_stale_file" ] && _direnv_dump_within_age "$_direnv_stale_file"; then
-	_direnv_refresh_detached || true
-	_direnv_file=$_direnv_stale_file
-	# shellcheck disable=SC1090
-	. "$_direnv_file" 2>/dev/null || true
-	export NIX_DIRENV_DID_FALLBACK=1
-	printf 'direnv: using stale last-good shell dump (age %ss) for %s\n' "$_direnv_dump_age" "$_direnv_root" >&2
-	unset DIRENV_DIFF DIRENV_WATCHES _direnv_stale_file
-	_direnv_restore_caller_path
-	_direnv_cleanup
-	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
-	return 0
-fi
-unset _direnv_stale_file
 
 # Host prebuilt before queueing on the export lock (devshell-prewarm producer).
 if [ -n "$_direnv_key" ] && _direnv_try_host_prebuilt; then
@@ -747,9 +672,8 @@ if command -v flock >/dev/null 2>&1 && (
 			:
 		elif [ -n "$_direnv_key" ] && _direnv_eval_hit; then
 			:
-		elif [ -n "$_direnv_key" ] && _direnv_take_slot; then
+		elif [ -n "$_direnv_key" ]; then
 			_direnv_fill_cache || _direnv_do_enter
-			exec 8>&-
 		else
 			_direnv_await_cache || _direnv_do_enter
 		fi

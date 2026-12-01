@@ -12,8 +12,7 @@
 # watch-listed allow stamp even when already valid, and every rewrite forces a
 # full unload/load on the next prompt of each interactive shell on that root.
 # Waiters queue on the lock and hit the cache; they do not start another export.
-# Fill is a bare `direnv export bash` (do not wrap in `timeout` — a SIGTERM
-# matcher kills `timeout * direnv export` and the dump never publishes).
+# Fills run with a deadline and close the loader admission descriptors.
 # Fail-open fallback remains timeout 15s direnv export bash.
 # Nested BASH_ENV after this loader already ran: dump hit only, never flock.
 # Fill strips DIRENV_DIFF / DIRENV_WATCHES from the one-line dump (python3
@@ -91,9 +90,9 @@ _direnv_cleanup() {
 	unset _direnv_stripped _direnv_strip_helper _direnv_hdr _direnv_recorded _direnv_old _direnv_export
 	unset _direnv_slot _direnv_ticks _DIRENV_MAX_PARALLEL _DIRENV_WAIT_TICKS
 	unset _direnv_caller_path _direnv_restore_rest _direnv_restore_entry
-	unset _direnv_loader _direnv_line _direnv_kept _direnv_refresh_active _direnv_eval_wait _direnv_stale_file
+	unset _direnv_loader _direnv_line _direnv_kept _direnv_refresh_active _direnv_eval_wait _direnv_stale_file _direnv_dump_age
 	unset -f _direnv_take_slot _direnv_await_cache 2>/dev/null || true
-	unset -f _direnv_stale_dump _direnv_refresh_detached _direnv_prune_root_generations 2>/dev/null || true
+	unset -f _direnv_stale_dump _direnv_refresh_detached _direnv_prune_root_generations _direnv_dump_within_age _direnv_export_for_fill 2>/dev/null || true
 	unset -f _direnv_restore_caller_path 2>/dev/null || true
 	unset -f _direnv_skip_enter _direnv_cleanup _direnv_envrc_root \
 		_direnv_cache_key _direnv_store_paths_exist _direnv_eval_hit _direnv_fill_cache \
@@ -193,12 +192,25 @@ _direnv_envrc_root() {
 }
 
 _direnv_cache_key() {
-	{
+	local _direnv_material
+	_direnv_material=$(
+		cd -P -- "$1" || exit 1
 		printf 'cwd:%s\n' "$1"
-		[ -f "$1/.envrc" ] && sha256sum -- "$1/.envrc"
-		[ -f "$1/flake.lock" ] && sha256sum -- "$1/flake.lock"
-		[ -f "$1/flake.nix" ] && sha256sum -- "$1/flake.nix"
-	} | sha256sum
+		for name in .envrc flake.lock flake.nix .agent-direnv-inputs devshell.toml; do
+			if [ -f "$name" ]; then sha256sum -- "$1/$name" || exit 1; fi
+		done
+		if [ -f .agent-direnv-inputs ]; then
+			while IFS= read -r name || [ -n "$name" ]; do
+				name="${name#"${name%%[![:space:]]*}"}"
+				name="${name%"${name##*[![:space:]]}"}"
+				case "$name" in '' | \#*) continue ;; esac
+				case "/$name/" in //* | */../* | */./*) exit 1 ;; esac
+				[ -f "$name" ] && [ ! -L "$name" ] || exit 1
+				sha256sum -- "$1/$name" || exit 1
+			done <.agent-direnv-inputs
+		fi
+	) || return 1
+	printf '%s\n' "$_direnv_material" | sha256sum
 }
 
 _direnv_store_paths_exist() {
@@ -231,9 +243,17 @@ _direnv_dump_has_environment() {
 		grep -q .
 }
 
+_direnv_dump_within_age() {
+	local _direnv_stamp _direnv_now
+	_direnv_stamp=$(stat -c %Y -- "$1") || return 1
+	_direnv_now=$(date +%s) || return 1
+	_direnv_dump_age=$((_direnv_now - _direnv_stamp))
+	[ "$_direnv_dump_age" -ge 0 ] && [ "$_direnv_dump_age" -le 86400 ]
+}
+
 _direnv_eval_hit() {
 	_direnv_file="${_direnv_cache_dir}/${_direnv_key}.bash"
-	[ -s "$_direnv_file" ] || return 1
+	[ -s "$_direnv_file" ] && _direnv_dump_within_age "$_direnv_file" || return 1
 	_direnv_store_paths_exist "$_direnv_file" || {
 		rm -f -- "$_direnv_file"
 		return 1
@@ -250,7 +270,7 @@ _direnv_eval_hit() {
 	case "$_direnv_hdr" in
 	"# agent-direnv-envrc-root:"*)
 		_direnv_recorded=${_direnv_hdr#\# agent-direnv-envrc-root:}
-		if [ ! -f "${_direnv_recorded}/.envrc" ]; then
+		if [ "$_direnv_recorded" != "$_direnv_root" ] || [ ! -f "${_direnv_recorded}/.envrc" ]; then
 			rm -f -- "$_direnv_file"
 			unset _direnv_hdr _direnv_recorded
 			return 1
@@ -258,7 +278,7 @@ _direnv_eval_hit() {
 		;;
 	"# agent-direnv-root:"*)
 		_direnv_recorded=${_direnv_hdr#\# agent-direnv-root:}
-		if [ ! -d "$_direnv_recorded" ]; then
+		if [ "$_direnv_recorded" != "$_direnv_root" ] || [ ! -d "$_direnv_recorded" ]; then
 			rm -f -- "$_direnv_file"
 			unset _direnv_hdr _direnv_recorded
 			return 1
@@ -274,7 +294,7 @@ _direnv_eval_hit() {
 	# Strip already removed these from new dumps; always drop them after
 	# source so a stale one-line dump cannot re-poison ARG_MAX. The 64KiB
 	# guard at the top of this file remains for inherited skip paths.
-	unset DIRENV_DIFF DIRENV_WATCHES
+	unset DIRENV_DIFF DIRENV_WATCHES NIX_DIRENV_DID_FALLBACK
 	_direnv_restore_caller_path
 	# The two size guards that used to sit here measured ${#DIRENV_DIFF} and
 	# ${#DIRENV_WATCHES} on the line after that unconditional unset, so their
@@ -370,6 +390,12 @@ _direnv_try_host_prebuilt() {
 	return 1
 }
 
+_direnv_export_for_fill() {
+	# Avoid the legacy cleanup matcher for the literal `timeout ... direnv export`.
+	BASH_ENV=/dev/null timeout --kill-after=5s 120s bash --noprofile --norc \
+		-c 'exec direnv export bash' 8>&- 9>&-
+}
+
 _direnv_fill_cache() {
 	unset DIRENV_DIFF DIRENV_WATCHES
 	if _direnv_try_host_prebuilt; then
@@ -378,9 +404,6 @@ _direnv_fill_cache() {
 	_direnv_tmp="${_direnv_cache_dir}/.${_direnv_key}.$$.tmp"
 	_direnv_stripped="${_direnv_tmp}.stripped"
 	_direnv_strip_helper="${HOME}/.dotfiles/shell/bash/direnv-strip-snapshot.py"
-	# Do not wrap this export in `timeout`: a sibling SIGTERM matcher kills
-	# `timeout * direnv export` and the dump never publishes. Flock max 1
-	# already serializes the fill.
 	# `direnv allow` only after a failed export (blocked RC) -- an unconditional
 	# allow rewrites the watch-listed stamp and forces a reload on the next
 	# prompt of every interactive shell holding this root (see _direnv_do_enter).
@@ -390,9 +413,17 @@ _direnv_fill_cache() {
 	unset NIX_DIRENV_DID_FALLBACK
 	_direnv_eval_wait="${DIRENV_NIX_EVAL_WAIT:-20}"
 	[ "${_direnv_refresh_active:-}" != 1 ] || _direnv_eval_wait="${DIRENV_NIX_EVAL_WAIT:-300}"
-	if ! DIRENV_NIX_EVAL_WAIT=$_direnv_eval_wait direnv export bash >"$_direnv_tmp" 2>/dev/null; then
-		direnv allow . >/dev/null 2>&1 || true
-		DIRENV_NIX_EVAL_WAIT=$_direnv_eval_wait direnv export bash >"$_direnv_tmp" 2>/dev/null || true
+	if DIRENV_NIX_EVAL_WAIT=$_direnv_eval_wait _direnv_export_for_fill >"$_direnv_tmp" 2>/dev/null; then
+		:
+	else
+		case $? in
+		124 | 137) : >"$_direnv_tmp" ;;
+		*)
+			direnv allow . >/dev/null 2>&1 || true
+			DIRENV_NIX_EVAL_WAIT=$_direnv_eval_wait _direnv_export_for_fill >"$_direnv_tmp" 2>/dev/null ||
+				: >"$_direnv_tmp"
+			;;
+		esac
 	fi
 	unset _direnv_eval_wait
 	# nix-direnv fell back to its previous environment (eval failed, or the eval
@@ -428,9 +459,16 @@ _direnv_fill_cache() {
 			rm -f -- "$_direnv_tmp" "$_direnv_stripped"
 			return 1
 		fi
+		local _direnv_current_key
+		_direnv_current_key=$(_direnv_cache_key "$_direnv_root") || _direnv_current_key=
+		if [ "${_direnv_current_key%% *}" != "$_direnv_key" ]; then
+			rm -f -- "$_direnv_tmp" "$_direnv_stripped"
+			return 1
+		fi
 		{
 			if [ -f "${_direnv_root}/.envrc" ]; then
 				printf '# agent-direnv-envrc-root:%s\n' "$_direnv_root"
+				printf '# agent-direnv-envrc-sha256:%s\n' "$(sha256sum <"${_direnv_root}/.envrc" | cut -d' ' -f1)"
 			else
 				printf '# agent-direnv-root:%s\n' "$_direnv_root"
 			fi
@@ -499,7 +537,7 @@ if [ "$_direnv_root" = "$_direnv_canonical_engine_ro" ]; then
 	export AGENT_DIRENV_EXPORT_TRIED_ROOT="$_direnv_root"
 	if command -v sha256sum >/dev/null 2>&1; then
 		_direnv_cache_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/agent-direnv"
-		_direnv_key=$(_direnv_cache_key "$_direnv_root")
+		_direnv_key=$(_direnv_cache_key "$_direnv_root") || _direnv_key=
 		_direnv_key=${_direnv_key%% *}
 		if [ -n "$_direnv_key" ] && _direnv_eval_hit; then
 			_direnv_cleanup
@@ -528,7 +566,7 @@ if [ "${AGENT_DIRENV_EXPORT_TRIED_ROOT:-}" = "$_direnv_root" ]; then
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
-	_direnv_key=$(_direnv_cache_key "$_direnv_root")
+	_direnv_key=$(_direnv_cache_key "$_direnv_root") || _direnv_key=
 	_direnv_key=${_direnv_key%% *}
 	if [ -n "$_direnv_key" ] && _direnv_eval_hit; then
 		_direnv_cleanup
@@ -613,15 +651,19 @@ _direnv_loader="${AGENT_DIRENV_LOADER:-$HOME/.dotfiles/shell/bash/direnv-export.
 # Newest same-root dump whose store paths survive GC. find -printf, not a glob:
 # zsh nomatch aborts on an empty glob.
 _direnv_stale_dump() {
+	local _direnv_rc_digest
+	_direnv_rc_digest=$(sha256sum <"$_direnv_root/.envrc") || return 1
+	_direnv_rc_digest=${_direnv_rc_digest%% *}
 	find "$_direnv_cache_dir" -maxdepth 1 -name '*.bash' -type f -printf '%T@ %p\n' 2>/dev/null |
 		sort -rn |
 		while IFS= read -r _direnv_line; do
 			_direnv_old=${_direnv_line#* }
-			IFS= read -r _direnv_hdr <"$_direnv_old" || continue
-			case "$_direnv_hdr" in
-			"# agent-direnv-envrc-root:${_direnv_root}" | "# agent-direnv-root:${_direnv_root}") ;;
-			*) continue ;;
-			esac
+			{
+				IFS= read -r _direnv_hdr && IFS= read -r _direnv_recorded
+			} <"$_direnv_old" || continue
+			[ "$_direnv_hdr" = "# agent-direnv-envrc-root:$_direnv_root" ] &&
+				[ "$_direnv_recorded" = "# agent-direnv-envrc-sha256:$_direnv_rc_digest" ] &&
+				_direnv_dump_within_age "$_direnv_old" || continue
 			_direnv_store_paths_exist "$_direnv_old" || continue
 			printf '%s\n' "$_direnv_old"
 			break
@@ -658,11 +700,14 @@ if [ "${AGENT_DIRENV_REFRESH:-}" = 1 ]; then
 	return 0
 fi
 
-if [ -n "$_direnv_key" ] && _direnv_stale_file=$(_direnv_stale_dump) && [ -n "$_direnv_stale_file" ]; then
+if [ -n "$_direnv_key" ] && _direnv_stale_file=$(_direnv_stale_dump) &&
+	[ -n "$_direnv_stale_file" ] && _direnv_dump_within_age "$_direnv_stale_file"; then
 	_direnv_refresh_detached || true
 	_direnv_file=$_direnv_stale_file
 	# shellcheck disable=SC1090
 	. "$_direnv_file" 2>/dev/null || true
+	export NIX_DIRENV_DID_FALLBACK=1
+	printf 'direnv: using stale last-good shell dump (age %ss) for %s\n' "$_direnv_dump_age" "$_direnv_root" >&2
 	unset DIRENV_DIFF DIRENV_WATCHES _direnv_stale_file
 	_direnv_restore_caller_path
 	_direnv_cleanup

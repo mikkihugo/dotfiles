@@ -25,6 +25,17 @@ if [[ -n "$_nix_direnv_rc" ]]; then
 fi
 unset -v _nix_direnv_rc _candidate
 
+# The fleet package supplies the shared supervisor and verified cache reader.
+# Standalone installations without the package retain the flock gate below.
+_direnv_queue_ready=
+if _nix_eval_queue=$(command -v nix-eval-queue); then
+	_nix_eval_queue=$(readlink -f -- "$_nix_eval_queue")
+	_nix_eval_queue_direnv="${_nix_eval_queue%/bin/nix-eval-queue}/share/nix-eval-queue/direnv.sh"
+	if [[ -r $_nix_eval_queue_direnv ]] && source "$_nix_eval_queue_direnv" && _nix_eval_queue_install; then
+		_direnv_queue_ready=1
+	fi
+fi
+
 # Dev-shell evaluation admission: at most one `nix print-dev-env` per flake
 # root and DIRENV_NIX_EVAL_SLOTS (default 4) host-wide. On 2026-10-24 ~180
 # concurrent evaluations (83 for /srv/infra alone) piled up behind an
@@ -35,7 +46,7 @@ unset -v _nix_direnv_rc _candidate
 # (default 300, matching direnv warn_timeout) fails the eval, and nix-direnv
 # falls back to the previous cached environment. flock locks
 # are held by an fd, so a killed eval never wedges a slot.
-if declare -F _nix >/dev/null && command -v flock >/dev/null 2>&1; then
+if [[ -z $_direnv_queue_ready ]] && declare -F _nix >/dev/null && command -v flock >/dev/null 2>&1; then
 	eval "_direnv_unguarded_nix() $(declare -f _nix | tail -n +2)"
 	# Every nix call gets a hard deadline. On 2026-10-25 nix-direnv's
 	# `nix eval --impure --expr <nixpkgs>` (its gcroot step, which skips the

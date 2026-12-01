@@ -51,27 +51,33 @@ class AgentPathTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_nested_shell_keeps_non_agent_tools_and_wrappers(self):
-        for tool in ("ruff", "uv", "starship", "zellij"):
+        cursor_dist = self.installs / "cursor-agent/2026.11.30-6facbbb/dist-package"
+        for tool in ("node", "rg", "cursor-agent"):
+            self.executable(cursor_dist / tool, "echo cursor-distribution")
+        for tool in ("ruff", "uv", "starship", "zellij", "node", "rg"):
             self.executable(self.profile / tool, "echo profile")
             self.executable(self.shims / tool, "echo shim")
         for tool in ("opencode", "goose", "vtcode"):
             self.executable(self.shims / tool, "echo active-stale-mise")
             self.executable(self.agents / tool, "echo wrapper")
         self.executable(self.agents / "claude", "echo managed-agent")
+        self.executable(self.agents / "cursor-agent", "echo cursor-wrapper")
         self.executable(self.local / "claude", "echo legacy")
         result = self.bash(
             "-c", """printf '%s\n' "$PATH"; bash -c '
               printf "%s\n" "$PATH"
-              ruff; uv; starship; zellij; opencode; goose; vtcode; claude
+              ruff; uv; starship; zellij; node; rg; opencode; goose; vtcode; claude; cursor-agent
             '""",
             BASH_ENV=str(ROOT / "shell/bash/noninteractive-path.sh"),
+            PATH=f"{cursor_dist}:{self.env['PATH']}",
         )
         self.assert_ok(result)
         parent, child, *selected = result.stdout.splitlines()
         self.assertEqual(parent, child)
         entries = child.split(":")
         self.assertEqual(len(entries), len(set(entries)))
-        self.assertEqual(selected, ["profile"] * 4 + ["wrapper"] * 3 + ["managed-agent"])
+        self.assertNotIn(str(cursor_dist), entries)
+        self.assertEqual(selected, ["profile"] * 6 + ["wrapper"] * 3 + ["managed-agent", "cursor-wrapper"])
 
     def test_agent_shell_keeps_repository_node_npm_and_npx_after_direnv(self):
         project = self.home / "project/bin"

@@ -93,7 +93,7 @@ in {
     # PATH additions — prepended before the system PATH in every session.
     sessionPath = [
       "$HOME/bin" # operator wrappers
-      "$HOME/.local/share/mise/shims" # mise-managed agent CLIs
+      "$HOME/${(import ./lib/agent-cli.nix).bin}"
       "$HOME/.local/bin" # local tools and the OpenCode wrapper
       "$HOME/.npm-global/bin" # codex and other npm globals
 

@@ -1,18 +1,11 @@
 #!/usr/bin/env bash
 # shell/bash/noninteractive-path.sh — BASH_ENV hook for NON-interactive bash.
 #
-# Non-interactive shells inherit an arbitrary PATH. Keep operator wrappers first,
-# followed by mise, then local tools. The shared direnv loader runs below.
-if [ -z "${__CC_AGENT_PATH_ORDERED:-}" ]; then
-	export PATH="$HOME/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
-	export __CC_AGENT_PATH_ORDERED=1
+# shellcheck source=shell/bash/agent-cli-path.sh
+if [ -r "$HOME/.dotfiles/shell/bash/agent-cli-path.sh" ]; then
+	. "$HOME/.dotfiles/shell/bash/agent-cli-path.sh"
+	_agent_cli_path
 fi
-
-# Agent shells can start without Home Manager's session PATH.
-case ":$PATH:" in
-*":$HOME/.npm-global/bin:"*) ;;
-*) export PATH="${PATH:+$PATH:}$HOME/.npm-global/bin" ;;
-esac
 
 # Enter Nix once for Claude/Codex/goose/kimi `bash -c` via BASH_ENV.
 # shellcheck disable=SC1091
@@ -20,7 +13,9 @@ esac
 	. "$HOME/.dotfiles/shell/bash/direnv-export.sh"
 
 # A direnv snapshot can replace PATH; restore the agent ordering afterwards.
-export PATH="$HOME/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
+if command -v _agent_cli_path >/dev/null 2>&1; then
+	_agent_cli_path
+fi
 
 # OpenBao CLI address. home.nix sets this via home.sessionVariables, which only
 # reaches LOGIN shells; agent `bash -c` shells miss it, and `bao` then falls back

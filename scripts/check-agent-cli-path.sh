@@ -1,22 +1,24 @@
 #!/usr/bin/env bash
-# Check the current shell's executable resolution and mise's actual selection.
+# Check launcher precedence and whether mise selects an installed executable.
 set -u
 status=0
 mise_bin="$HOME/.local/bin/mise"
 [ -x "$mise_bin" ] || mise_bin="$(command -v mise 2>/dev/null || true)"
-for tool in claude copilot cursor-agent grok droid kimi gemini goose vtcode kilocode; do
+agent_bin="$HOME/.local/share/agent-cli/bin"
+mise_data="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+for tool in "$@"; do
   found="$(command -v "$tool" 2>/dev/null || true)"
-  case "$found" in
-    "$HOME/.local/share/mise/shims/"*|"$HOME/.local/share/mise/installs/"*) ;;
-    *) printf 'WARNING: %s resolves to %s; expected mise\n' "$tool" "${found:-<missing>}" >&2; status=1 ;;
-  esac
-  selected="$(cd "$HOME" && "$mise_bin" which "$tool" 2>/dev/null || true)"
-  case "$selected" in
-    "$HOME/.local/share/mise/installs/"*) ;;
-    *) printf 'WARNING: mise has no active install for %s (shim may fall through)\n' "$tool" >&2; status=1 ;;
-  esac
+  if [ "$found" != "$agent_bin/$tool" ]; then
+    printf 'WARNING: %s resolves to %s; expected %s\n' "$tool" "${found:-<missing>}" "$agent_bin/$tool" >&2
+    status=1
+  fi
+  selected="$(cd "$HOME" && MISE_OFFLINE=1 MISE_AUTO_INSTALL=0 "$mise_bin" which "$tool" 2>/dev/null || true)"
+  if [[ "$selected" != "$mise_data"/installs/* ]] || [ ! -f "$selected" ] || [ ! -x "$selected" ]; then
+    printf 'WARNING: mise has no active install for %s\n' "$tool" >&2
+    status=1
+  fi
   for dir in "$HOME/.local/bin" "$HOME/.npm-global/bin" "$HOME/.nix-profile/bin"; do
-    if [ -e "$dir/$tool" ] || [ -L "$dir/$tool" ]; then
+    if { [ -e "$dir/$tool" ] || [ -L "$dir/$tool" ]; } && [ ! "$dir/$tool" -ef "$agent_bin/$tool" ]; then
       printf '  other copy: %s\n' "$dir/$tool" >&2
     fi
   done

@@ -73,18 +73,93 @@
   # ampWrapper disabled until `amp` section exists in secrets/api-keys.yaml.
   # When ready, re-enable + add the amp_token sops.secrets block below.
 
+  agentCli = import ../lib/agent-cli.nix;
+  # Resolve the selected global install directly. An existing shim can be
+  # stale, and mise may select a legacy PATH executable when offline.
+  resolveAgentCli = tool: ''
+    mise_bin="$HOME/.local/bin/mise"
+    [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
+    agent_data="''${MISE_DATA_DIR:-''${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+    agent_bin="$(cd "$HOME" && MISE_OFFLINE=1 MISE_AUTO_INSTALL=0 \
+      ${pkgs.coreutils}/bin/timeout -k 1 2 "$mise_bin" which ${tool} 2>/dev/null)" || agent_bin=
+    case "$agent_bin" in
+      "$agent_data"/installs/*)
+        # Resolve the version directory before the launch check. A parallel
+        # upgrade may move mise's latest symlink, but keeps older versions.
+        if agent_dir="$("${pkgs.coreutils}/bin/realpath" -e -- "''${agent_bin%/*}")"; then
+          agent_bin="$agent_dir/''${agent_bin##*/}"
+          [ -f "$agent_bin" ] && [ -x "$agent_bin" ] || agent_bin=
+        else
+          agent_bin=
+        fi
+        ;;
+      *) agent_bin= ;;
+    esac
+  '';
+
+  # Service and Cursor entrypoints can run without an interactive shell.
+  # Check the candidate before forwarding user arguments, and keep the old
+  # executable available on every launch if the candidate is unusable.
+  checkAgentLaunch = ''
+    case ":$PATH:" in
+      *":${toolchain.nodejs_26}/bin:"*) ;;
+      *) export PATH="$PATH:${toolchain.nodejs_26}/bin" ;;
+    esac
+    if [ -n "$agent_bin" ] &&
+      ! ${pkgs.coreutils}/bin/timeout -k 1 5 "$agent_bin" --version >/dev/null 2>&1; then
+      agent_bin=
+    fi
+  '';
+
+  useLegacyAgent = candidates: ''
+    if [ -z "$agent_bin" ]; then
+      for candidate in ${lib.concatStringsSep " " candidates}; do
+        if [ -f "$candidate" ] && [ -x "$candidate" ] && [ ! "$candidate" -ef "$0" ]; then
+          agent_bin="$candidate"
+          break
+        fi
+      done
+    fi
+  '';
+
+  execAgentCli = tool: ''
+    if [ -z "$agent_bin" ]; then
+      echo "${tool}: no usable mise install or legacy executable" >&2
+      exit 127
+    fi
+    exec "$agent_bin" "$@"
+  '';
+
+  simpleAgentEntrypoint = tool:
+    pkgs.writeShellScript tool ''
+      ${resolveAgentCli tool}
+      ${useLegacyAgent ([
+          ''"$HOME/.local/bin/${tool}"''
+          ''"$HOME/.npm-global/bin/${tool}"''
+          ''"$HOME/.nix-profile/bin/${tool}"''
+        ]
+        ++ lib.optional (tool == "kimi") ''"$HOME/.kimi-code/bin/kimi"'')}
+      ${execAgentCli tool}
+    '';
+
+  grokEntrypoint = pkgs.writeShellScript "grok" ''
+    ${resolveAgentCli "grok"}
+    ${checkAgentLaunch}
+    ${useLegacyAgent [''"$HOME/.local/bin/grok"'']}
+    ${execAgentCli "grok"}
+  '';
+
   # vtcode — mise binary, always openai → http://llm-gateway.svc/v1 only
   # (no public edge fallback). MCP is pinned in ~/.vtcode/vtcode.toml to
-  # http://mcp-gateway.svc/mcp via activation.nix. ~/.local/bin/vtcode shadows
-  # the raw mise install so this wrapper wins after bashrc PATH re-prepend.
+  # http://mcp-gateway.svc/mcp via activation.nix.
   vtcodeGatewayEnv = binName: model: ''
     set -euo pipefail
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="${binName}"
-    vtcode_bin="$HOME/.local/share/mise/shims/vtcode"
-    if [ ! -x "$vtcode_bin" ]; then
-      echo "${binName}: expected mise vtcode at $vtcode_bin" >&2
+    ${resolveAgentCli "vtcode"}
+    if [ -z "$agent_bin" ]; then
+      echo "${binName}: no active mise install for vtcode" >&2
       exit 127
     fi
     edge_token="$(cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null || true)"
@@ -101,7 +176,7 @@
     gateway_url="http://llm-gateway.svc"
     export OPENAI_API_KEY="$edge_token"
     export OPENAI_BASE_URL="$gateway_url/v1"
-    exec "$vtcode_bin" \
+    exec "$agent_bin" \
       --provider openai --model ${model} --api-key-env OPENAI_API_KEY \
       "$@"
   '';
@@ -119,17 +194,15 @@
         # shellcheck source=/dev/null
         [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
         export OTEL_SERVICE_NAME="goose"
-        # Prefer the installed binary: an executable mise shim can still fail
-        # when the Aqua registry is temporarily unavailable.
-        goose_bin="$(ls -1d "$HOME"/.local/share/mise/installs/github-aaif-goose-goose/*/goose 2>/dev/null | sort -V | tail -n 1 || true)"
-        if [ -z "''${goose_bin:-}" ] || [ ! -x "$goose_bin" ]; then
-          goose_bin="$HOME/.local/share/mise/shims/goose"
+        ${resolveAgentCli "goose"}
+        # Existing installs may still be usable when registry lookup fails.
+        if [ -z "$agent_bin" ]; then
+          agent_bin="$(ls -1d "$HOME"/.local/share/mise/installs/github-aaif-goose-goose/*/goose 2>/dev/null | sort -V | tail -n 1 || true)"
         fi
-        if [ -z "''${goose_bin:-}" ] || [ ! -x "$goose_bin" ]; then
+        if [ ! -x "$agent_bin" ]; then
           echo "goose: binary not found (mise use -g github:aaif-goose/goose)" >&2
           exit 127
         fi
-
         cfg="$HOME/.config/goose/config.yaml"
         if [ -n "''${GOOSE_PROVIDER:-}" ]; then
           provider="$GOOSE_PROVIDER"
@@ -156,7 +229,7 @@
         case "$provider" in
           claude-acp)
             export GOOSE_MODEL="''${GOOSE_MODEL:-current}"
-            exec "$goose_bin" "$@"
+            exec "$agent_bin" "$@"
             ;;
         esac
 
@@ -194,7 +267,7 @@
             export GOOSE_MOIM_MESSAGE_FILE="$moim_file"
           fi
         fi
-        exec "$goose_bin" "$@"
+        exec "$agent_bin" "$@"
   '';
 
   gooseModels = pkgs.writeShellScriptBin "goose-models" ''
@@ -329,15 +402,45 @@
     exec "$code_bin" "$@"
   '';
 
-  # Explicit legacy entrypoints retain telemetry and delegate to mise.
-  cursorAgentEntrypoint = ''
-    #!/usr/bin/env bash
+  # The Cursor installer and IDE can still call either .local/bin alias.
+  cursorAgentEntrypoint = pkgs.writeShellScript "cursor-agent" ''
     set -euo pipefail
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="cursor-agent"
-    exec "$HOME/.local/share/mise/shims/cursor-agent" "$@"
+    ${resolveAgentCli "cursor-agent"}
+    ${checkAgentLaunch}
+    if [ -z "$agent_bin" ]; then
+      agent_bin="$(
+        ls -1dt "$HOME"/.local/share/cursor-agent/versions/*/cursor-agent 2>/dev/null | head -n 1 || true
+      )"
+      if [ ! -x "$agent_bin" ] || [ "$agent_bin" -ef "$0" ]; then
+        agent_bin="${llm-pkgs.cursor-agent}/bin/cursor-agent"
+      fi
+    fi
+    ${execAgentCli "cursor-agent"}
   '';
+
+  droidEntrypoint = pkgs.writeShellScript "droid" ''
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
+    export OTEL_SERVICE_NAME="factory-droid"
+    ${resolveAgentCli "droid"}
+    ${checkAgentLaunch}
+    ${useLegacyAgent [''"$HOME/.npm-global/bin/droid"'']}
+    ${execAgentCli "droid"}
+  '';
+
+  agentEntrypoints =
+    builtins.mapAttrs (name: _: simpleAgentEntrypoint name) agentCli.tools
+    // {
+      cursor-agent = cursorAgentEntrypoint;
+      droid = droidEntrypoint;
+      goose = "${gooseGatewayWrapper}/bin/goose";
+      grok = grokEntrypoint;
+      vtcode = "${vtcodeWrapper}/bin/vtcode";
+    };
 
   # jcode — shadow the self-updater binary with an exact provider allowlist:
   # llm-gateway named profile, Claude Max OAuth, and ChatGPT OAuth.
@@ -657,6 +760,13 @@ in {
     # other than ~/.npm-global/bin/codex.
 
     file = {
+      "${agentCli.bin}" = {
+        source = pkgs.linkFarm "agent-cli-entrypoints" (
+          lib.mapAttrsToList (name: path: {inherit name path;}) agentEntrypoints
+        );
+        recursive = true;
+      };
+
       # Laptop/generic hosts: shadow update/mise install so llm-gateway SOPS
       # wrapper wins. On cc-se-sto-devbox-01, jcode install_release owns
       # ~/.local/bin/jcode (metadata-aware wrapper -> builds/current) and
@@ -807,15 +917,9 @@ in {
         '';
       };
 
-      # Explicit VT Code gateway entrypoint; PATH selects mise directly.
       ".local/bin/vtcode" = {
-        executable = true;
         force = true;
-        text = ''
-          #!/usr/bin/env bash
-          set -euo pipefail
-          exec "${vtcodeWrapper}/bin/vtcode" "$@"
-        '';
+        source = agentEntrypoints.vtcode;
       };
 
       ".local/bin/qoder" = {
@@ -832,7 +936,7 @@ in {
       ".local/bin/cursor-agent" = {
         executable = true;
         force = true;
-        text = cursorAgentEntrypoint;
+        source = cursorAgentEntrypoint;
       };
 
       # Cursor `agent` entrypoint (IDE / remote agent). Upstream installer
@@ -842,28 +946,18 @@ in {
       ".local/bin/agent" = {
         executable = true;
         force = true;
-        text = cursorAgentEntrypoint;
+        source = cursorAgentEntrypoint;
       };
 
-      # Explicit Factory Droid entrypoint — mise-managed; inject OTEL.
+      # Keep the daemon and direct users on the same managed launcher.
       ".local/bin/droid" = {
-        executable = true;
         force = true;
-        text = ''
-          #!/usr/bin/env bash
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
-          export OTEL_SERVICE_NAME="factory-droid"
-          exec "$HOME/.local/share/mise/shims/droid" "$@"
-        '';
+        source = droidEntrypoint;
       };
 
-      # Explicit gateway entrypoint; PATH selects mise directly.
       ".local/bin/goose" = {
-        executable = true;
         force = true;
-        source = "${gooseGatewayWrapper}/bin/goose";
+        source = agentEntrypoints.goose;
       };
 
       ".local/bin/goose-models" = {

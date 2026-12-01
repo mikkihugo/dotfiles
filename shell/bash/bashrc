@@ -50,6 +50,9 @@ jca() { tmux attach -t jcode; }
 # ── Mise (polyglot runtime version manager) ───────────────────────────────────
 # Must be activated per-shell so the shims and hooks are wired up.
 # Detect zsh vs bash so the right integration is loaded.
+# shellcheck source=shell/bash/agent-cli-path.sh
+. "$HOME/.dotfiles/shell/bash/agent-cli-path.sh"
+_agent_cli_path
 mise_bin="$(command -v mise 2>/dev/null || true)"
 if [ -n "$mise_bin" ]; then
 	# mise activate installs shell completion (complete -F …). Non-interactive
@@ -67,8 +70,7 @@ if [ -n "$mise_bin" ]; then
 		eval "$("$mise_bin" env -s bash)"
 	fi
 
-	# Keep operator wrappers first and mise ahead of stale local installs.
-	export PATH="$HOME/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
+	_agent_cli_path
 fi
 unset mise_bin
 

@@ -1,7 +1,9 @@
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import tomllib
@@ -167,6 +169,45 @@ class AgentPathTest(unittest.TestCase):
         result = self.bash(str(script), str(mise), "droid")
         self.assert_ok(result)
         self.assertTrue((install / "2").exists())
+
+    def test_retention_keeps_releases_held_by_running_processes(self):
+        install = self.installs / "npm-droid"
+        for version in ("1", "2", "3", "4", "5"):
+            self.executable(install / version / "bin/droid", "exit 0")
+        (install / "latest").symlink_to("5")
+        mise = self.executable(self.local / "mise", 'printf "%s\\n" "$HOME/.local/share/mise/installs/npm-droid/latest/bin/droid"')
+        mapped = install / "2/mapped-file"
+        mapped.write_text("mapped")
+        sleep = shutil.which("sleep", path=self.env["PATH"])
+        self.assertIsNotNone(sleep)
+        executable = install / "1/sleep"
+        shutil.copy2(sleep, executable)
+        processes = []
+        try:
+            processes.append(subprocess.Popen([str(executable), "60"]))
+            for arguments, cwd in (
+                (["import time; print('ready', flush=True); time.sleep(60)"], install / "3"),
+                (["import mmap, sys, time; f = open(sys.argv[1], 'rb'); "
+                  "mapping = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ); "
+                  "print('ready', flush=True); time.sleep(60)", str(mapped)], self.home),
+            ):
+                process = subprocess.Popen(
+                    [sys.executable, "-c", *arguments], cwd=cwd,
+                    stdout=subprocess.PIPE, text=True,
+                )
+                processes.append(process)
+                self.assertEqual(process.stdout.readline().strip(), "ready")
+            result = self.bash(str(ROOT / "scripts/prune-agent-cli-versions.sh"), str(mise), "droid")
+            self.assert_ok(result)
+            for version, process in zip(("1", "3", "2"), processes):
+                self.assertTrue((install / version).exists(), version)
+                self.assertIn(f"pid {process.pid} holds", result.stderr)
+        finally:
+            for process in processes:
+                process.terminate()
+                process.wait(timeout=5)
+                if process.stdout:
+                    process.stdout.close()
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_refresh_prunes_only_after_success(self):

@@ -64,6 +64,7 @@ in {
     ./modules/dotfiles-auto-update.nix
     ./modules/checkout-sync.nix
     ./modules/droid-remote-control.nix
+    ./modules/9router.nix
     ./modules/sshid-key-sync.nix
     ./modules/agent-direnv.nix
     ./modules/devshell-prewarm.nix

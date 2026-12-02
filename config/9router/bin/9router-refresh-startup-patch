@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// Temporary exact-bundle bootstrap patch. Refuse drift; write atomically after syntax verification.
+const fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process'),crypto=require('node:crypto');
+const file=process.argv[2];if(!file){console.error('usage: settings-guarded-patch.cjs <settings-route.js>');process.exit(2)}
+const old='async function m(){try{let{password:a,oidcClientSecret:b,...c}=await (0,e.mt)();';
+const fixed='async function m(){Promise.all([c.e(866),c.e(6070),c.e(9609),c.e(3943),c.e(1051)]).then(c.bind(c,3256)).then(({startBackgroundTokenRefresh:a})=>a()).catch(a=>console.log("[BackgroundTokenRefresh] scheduler start failed:",a.message));try{let{password:a,oidcClientSecret:b,...c}=await (0,e.mt)();';
+let temp;
+try{const stat=fs.lstatSync(file);if(!stat.isFile())throw Error('target must be a regular non-symlink file');const source=fs.readFileSync(file,'utf8');const oldCount=source.split(old).length-1,newCount=source.split(fixed).length-1;if(oldCount===0&&newCount===1){console.log('already patched');process.exit(0)}if(oldCount!==1||newCount!==0)throw Error(`unexpected anchors old=${oldCount}, patched=${newCount}`);
+ const changed=source.replace(old,fixed);temp=path.join(path.dirname(file),`.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp.cjs`);fs.writeFileSync(temp,changed,{flag:'wx',mode:stat.mode&0o777});const check=spawnSync(process.execPath,['--check',temp],{encoding:'utf8'});if(check.status!==0)throw Error(`syntax check failed: ${check.stderr.trim()}`);if(fs.readFileSync(file,'utf8')!==source)throw Error('target changed while patching');fs.renameSync(temp,file);temp=undefined;console.log('patched scheduler bootstrap');
+}catch(e){console.error(`REFUSE: ${e.message}`);process.exitCode=1}finally{if(temp)try{fs.unlinkSync(temp)}catch{}}

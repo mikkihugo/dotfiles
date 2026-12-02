@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// Patch-on-install for the npm-managed 9router bundle: applies the
+// ollama-cloud catalog alias + refreshed Ollama Cloud static model list
+// until upstream (decolua/9router) ships the fix — see PR #5566.
+//
+// Idempotent: exact-match guarded, safe to run on every service start
+// (wired as ExecStartPre of 9router.service). Fails OPEN: if the bundle
+// text no longer matches (upstream changed), it logs a WARN and exits 0
+// so the service always starts; the WARN is the signal to re-check
+// whether the fix shipped and this patch can be retired.
+//
+// Removal condition: upstream release contains the ollama-cloud alias and
+// a current ollama model list → delete this script and the ExecStartPre
+// line from ~/.config/systemd/user/9router.service.
+
+const fs = require("fs");
+const path = require("path");
+
+const CHUNKS = path.join(process.env.HOME, ".npm-global/lib/node_modules/9router/app/.next-cli-build/server/chunks");
+// Chunk ids change between releases (0.5.119 has no 4480/8499), so find the
+// chunks by content instead of by hard-coded name.
+const chunkFiles = fs.readdirSync(CHUNKS).filter((f) => f.endsWith(".js")).map((f) => path.join(CHUNKS, f));
+const containing = (needle) => chunkFiles.filter((f) => fs.readFileSync(f, "utf8").includes(needle));
+const ALIAS_CHUNK = containing('"cloudflare-ai":"cloudflare-workers-ai"')[0] || path.join(CHUNKS, "7716.js");
+const REGISTRY_CHUNKS = containing('id:"ollama"');
+
+const ALIAS_ANCHOR = '"cloudflare-ai":"cloudflare-workers-ai"}';
+const ALIAS_PATCHED = '"cloudflare-ai":"cloudflare-workers-ai","ollama":"ollama-cloud"}';
+const STALE_MARKER = "kimi-k2.5";
+const PATCHED_MARKER = "glm-5.3-flash";
+
+// Mirrors open-sse/providers/registry/ollama.js from PR #5566 (26 entries).
+const NEW_MODELS =
+  'models:[{id:"glm-5.2",name:"GLM 5.2"},{id:"glm-5.3",name:"GLM 5.3"},{id:"glm-5.3-flash",name:"GLM 5.3 Flash"},' +
+  '{id:"gpt-oss:20b",name:"GPT OSS 20B"},{id:"gpt-oss:120b",name:"GPT OSS 120B"},{id:"beam",name:"Beam"},' +
+  '{id:"kimi-k2.6",name:"Kimi K2.6"},{id:"kimi-k2.7-code",name:"Kimi K2.7 Code"},{id:"kimi-k3",name:"Kimi K3"},' +
+  '{id:"kimi-k3.1-pro",name:"Kimi K3.1 Pro"},{id:"minimax-m3",name:"MiniMax M3"},{id:"minimax-m3.1-flash",name:"MiniMax M3.1 Flash"},' +
+  '{id:"mistral-large-4",name:"Mistral Large 4"},{id:"mimo-v2.6-flash",name:"MiMo V2.6 Flash"},{id:"mimo-v2.6-pro",name:"MiMo V2.6 Pro"},' +
+  '{id:"muse-spark-open",name:"Muse Spark Open"},{id:"nemotron-3-super",name:"Nemotron 3 Super"},{id:"nemotron-3-ultra",name:"Nemotron 3 Ultra"},' +
+  '{id:"deepseek-v4.1-flash",name:"DeepSeek V4.1 Flash"},{id:"deepseek-v4.1-flash:1017",name:"DeepSeek V4.1 Flash 1017"},' +
+  '{id:"deepseek-v4-pro:0813",name:"DeepSeek V4 Pro 0813"},{id:"gemma4:31b",name:"Gemma4 31B"},{id:"clef:27b",name:"Clef 27B"},' +
+  '{id:"clef",name:"Clef",kind:"systemone"},{id:"clef-flash",name:"Clef Flash",kind:"systemone"},' +
+  '{id:"clef:cloud",name:"Clef (Cloud)",kind:"systemone"}]';
+
+function patchAlias() {
+  let s = fs.readFileSync(ALIAS_CHUNK, "utf8");
+  if (s.includes('"ollama":"ollama-cloud"')) return console.log("[ollama-patch] alias: already present");
+  const n = s.split(ALIAS_ANCHOR).length - 1;
+  if (n !== 1) {
+    console.warn(`[ollama-patch] WARN: alias anchor matches ${n}x in ${path.basename(ALIAS_CHUNK)} — bundle changed? leaving untouched`);
+    return;
+  }
+  s = s.replace(ALIAS_ANCHOR, ALIAS_PATCHED);
+  writeAtomic(ALIAS_CHUNK, s);
+  console.log("[ollama-patch] alias: ollama-cloud added to PROVIDER_ALIASES");
+}
+
+function patchRegistry(file) {
+  let s = fs.readFileSync(file, "utf8");
+  const anchor = s.indexOf('id:"ollama"');
+  if (anchor < 0) {
+    console.warn(`[ollama-patch] WARN: ollama registry entry not found in ${path.basename(file)} — bundle changed?`);
+    return;
+  }
+  const start = s.indexOf("models:[", anchor);
+  const end = s.indexOf("]", start);
+  if (start < 0 || end < 0) {
+    console.warn(`[ollama-patch] WARN: models array boundary not found in ${path.basename(file)} — bundle changed?`);
+    return;
+  }
+  const oldArray = s.slice(start, end + 1);
+  if (oldArray.includes(PATCHED_MARKER)) {
+    console.log(`[ollama-patch] ${path.basename(file)}: already patched`);
+    return;
+  }
+  if (!oldArray.includes(STALE_MARKER)) {
+    console.warn(`[ollama-patch] WARN: stale marker ${STALE_MARKER} absent in ${path.basename(file)} — unexpected content, leaving untouched`);
+    return;
+  }
+  s = s.slice(0, start) + NEW_MODELS + s.slice(end + 1);
+  writeAtomic(file, s);
+  console.log(`[ollama-patch] ${path.basename(file)}: static model list refreshed (26 entries)`);
+}
+
+function writeAtomic(file, contents) {
+  const tmp = `${file}.tmp-ollama-patch`;
+  fs.writeFileSync(tmp, contents, "utf8");
+  fs.chmodSync(tmp, fs.statSync(file).mode);
+  fs.renameSync(tmp, file);
+}
+
+try {
+  patchAlias();
+  for (const f of REGISTRY_CHUNKS) patchRegistry(f);
+} catch (e) {
+  console.warn(`[ollama-patch] WARN: ${e.message} — starting unpatched`);
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+// Exact-guarded 9router background refresh log correction.
+// Only edits the named bundle file; reports drift and leaves it untouched.
+const fs=require('node:fs');const path=require('node:path');const crypto=require('node:crypto');
+const file=process.argv[2];
+if(!file||process.argv.length!==3){console.error('usage: node patch-logging.cjs <1051.js>');process.exit(2)}
+const before='await c(b),d.info("BG_TOKEN_REFRESH","Connection refresh finished",';
+const after='await c(b),d.info("BG_TOKEN_REFRESH","Connection refresh attempt finished",';
+let temp;
+try{
+ const stat=fs.lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink())throw Error('target must be a regular file');
+ const source=fs.readFileSync(file,'utf8');const count=s=>source.split(s).length-1;const old=count(before), done=count(after);
+ if(old===0&&done===1){console.log('already patched');process.exit(0)}
+ if(old!==1||done!==0)throw Error(`anchor mismatch: original=${old}, patched=${done}`);
+ temp=path.join(path.dirname(file),`.${path.basename(file)}.refresh-log-${crypto.randomBytes(8).toString('hex')}`);
+ fs.writeFileSync(temp,source.replace(before,after),{flag:'wx',mode:stat.mode & 0o7777});fs.chmodSync(temp,stat.mode & 0o7777);fs.renameSync(temp,file);console.log('patched refresh attempt label');
+}catch(e){if(temp){try{fs.unlinkSync(temp)}catch{}}console.error(`refresh-log patch refused: ${e.message}`);process.exitCode=1}

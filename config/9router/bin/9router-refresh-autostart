@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Request the existing scheduler in the serving 9router process. Never print credentials.
+set -uo pipefail
+port=${NINEROUTER_BOOTSTRAP_PORT:-20128}
+attempts=${NINEROUTER_BOOTSTRAP_ATTEMPTS:-20}
+interval=${NINEROUTER_BOOTSTRAP_INTERVAL:-1}
+[[ $port =~ ^[0-9]{1,5}$ ]] && ((10#$port >= 1 && 10#$port <= 65535)) || { echo 'invalid bootstrap port' >&2; exit 2; }
+[[ $attempts =~ ^[0-9]{1,2}$ ]] && ((10#$attempts >= 1 && 10#$attempts <= 30)) || { echo 'invalid bootstrap attempt count' >&2; exit 2; }
+[[ $interval =~ ^[0-5]([.][0-9]{1,2})?$ ]] || { echo 'invalid bootstrap interval' >&2; exit 2; }
+mid_file="$HOME/.9router/machine-id"; secret_file="$HOME/.9router/auth/cli-secret"
+[[ -r $mid_file && -r $secret_file ]] || { echo 'bootstrap CLI auth files unavailable' >&2; exit 1; }
+trim() { sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$1"; }
+mid=$(trim "$mid_file"); secret=$(trim "$secret_file")
+[[ -n $mid && -n $secret ]] || { echo 'bootstrap CLI auth files empty' >&2; exit 1; }
+token=$(printf '%s' "${mid}9r-cli-auth${secret}" | sha256sum); token=${token:0:16}; unset secret mid
+for ((i=1;i<=10#$attempts;i++)); do
+  code=$(printf 'header = "x-9r-cli-token: %s"\n' "$token" | curl --config - --silent --show-error --max-time 2 --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:${port}/api/settings" 2>/dev/null) || code=000
+  case "$code" in
+    200) unset token; echo 'bootstrap request accepted; scheduler status requires independent verification'; exit 0;;
+    401|403) unset token; echo "bootstrap authentication rejected: HTTP $code" >&2; exit 1;;
+  esac
+  ((i < 10#$attempts)) && sleep "$interval"
+done
+unset token
+echo "bootstrap request failed after $attempts attempts: HTTP $code" >&2
+exit 1

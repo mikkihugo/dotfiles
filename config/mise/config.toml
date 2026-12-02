@@ -62,16 +62,21 @@ awscli = { version = "latest", symlink_bins = "true" }
 # package but its postinstall (downloads the platform binary) is blocked by
 # npm's install-scripts policy, which leaves the binary missing.
 # azure-cli: the mise registry installs it with the pypi backend and
-# dependency_prereleases = "allow", which already passes `--prerelease allow`
-# to uv. A second `--prerelease=allow` via uvx_args makes uv refuse the
+# dependency_prereleases = "allow" (checked with `mise tool azure-cli` on both
+# the nixpkgs bootstrap 2026.10.17 and 2026.12.0), which already passes
+# `--prerelease allow` to uv. A second `--prerelease=allow` via uvx_args makes uv refuse the
 # install ("cannot be used multiple times").
 azure-cli = "latest"
 "npm:wrangler" = "latest"
 "pipx:b2" = "latest"
 # gogcli: renamed upstream from steipete/gogcli to openclaw/gogcli. Installed from
-# the signed prebuilt GitHub release (gogcli_<v>_linux_amd64.tar.gz), not the go
+# the prebuilt GitHub release archives (gogcli_<v>_<os>_<arch>), not the go
 # backend: `go install` compiles on every host, and cc-fr-lau-devbox-01 must not
-# build. Without an install, `latest` forces a remote lookup on every `mise env`.
+# build. Verification is the release checksum only: as of v0.48.2 upstream
+# publishes no GitHub attestations, and its SIGNING-MANIFEST.json covers macOS
+# code signing only. Observed on cc-fr-lau-devbox-01 (mise 2026.10.17/2026.12.0):
+# an uninstalled `latest` tool made non-interactive `mise env` stall 3s on a
+# remote version lookup.
 "github:openclaw/gogcli" = "latest"
 ollama = "latest"
 # jcode: managed by CI deploy + auto-deploy timer (~/.jcode/server/jcode), not mise.

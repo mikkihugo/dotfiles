@@ -26,20 +26,19 @@
 # `cargo +nightly` call-sites documented in
 # /srv/infra hosts/_shared/rust-toolchain.nix.
 {
-  pkgs,
   lib,
+  toolchain,
   hostname ? "",
   ...
 }: let
-  # The Rust toolchain packages come from the dotfiles' own nixpkgs input,
-  # which is pinned to the fleet rev Engine publishes
-  # (Engine flake.nix nixpkgs input / nix/toolchains/versions.json
-  # `nixpkgs_rev`). They used to come from Engine's separate pin flake
-  # (`engine-nixpkgs-pin`), but that flake was removed on 2026-11-11 and its
-  # lock entry pointed at a deleted local worktree, which broke the whole
-  # dotfiles activation build. The rev is unchanged, so the packages are
-  # the same ones the pin flake exposed.
-  rustPackages = pkgs.rustPackages_1_98;
+  # Engine's exact Rust toolchain (flake.nix input nixpkgs-engine-rust, pinned
+  # to singularity-engine nix/toolchains/versions.json). It deliberately does
+  # not come from the dotfiles nixpkgs: when dotfiles moved to nixos-26.11
+  # (#99) while Engine stayed on 26.05, the old `pkgs.rustPackages_1_98`
+  # vanished and this host's activation stopped evaluating; and 26.11's
+  # rustPackages_1_100 is 1.100.1 while Engine builds with 1.100.0, a
+  # mismatch clippy-driver's metadata does not tolerate.
+  rustPackages = toolchain.engineRustPackages;
 in
   lib.mkIf (lib.toLower hostname == "cc-se-sto-devbox-01") {
     home.file = {

@@ -1,0 +1,100 @@
+# 9router LLM gateway: one managed user service on the Lausanne devbox.
+#
+# Purpose: Run the user's 9router gateway (OpenAI-compatible router with
+# combos and provider failover) under Home Manager instead of an ad hoc
+# process, with the Ollama catalog patch applied at every start.
+# Consumer: jcode, opencode, crush, droid, openclaw, Copilot wrappers and the
+# operator on cc-fr-lau-devbox-01, all via http://127.0.0.1:20128/v1.
+# Contract: the unit binds loopback only (run.sh passes --host 127.0.0.1) and
+# never starts the built-in tunnel; an external address, if wanted, is a
+# separate cloudflared service. State lives outside this repo: ~/.9router
+# (SQLite: provider logins, API keys, combos) and ~/.config/9router/env
+# (0600: JWT_SECRET, INITIAL_PASSWORD, API_KEY_SECRET, MACHINE_ID_SALT).
+# Neither is managed or overwritten here; both are covered by the home backup.
+# The gateway itself is the npm package, installed by hand and pinned to the
+# version below (0.5.116 and 0.5.123 miss a webpack chunk, so settings fail):
+#   npm install -g --prefix ~/.npm-global 9router@0.5.119
+# What tests should verify: the unit exists only on the devbox, helper scripts
+# are installed executable, and the unit has no tunnel start step.
+# Runtime checks:
+#   systemctl --user status 9router.service
+#   curl -s http://127.0.0.1:20128/v1/models | head -c 200
+# Retire the Ollama patch when an upstream release carries decolua/9router#5566.
+{
+  config,
+  lib,
+  hostname ? "",
+  ...
+}: let
+  onDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01";
+  helperScripts = [
+    "9router-ollama-cloud-patch"
+    "9router-headroom-autostart"
+    "9router-refresh-autostart"
+    "9router-refresh-log-patch"
+    "9router-refresh-startup-patch"
+  ];
+  helperFiles = builtins.listToAttrs (map (name: {
+      name = ".local/bin/${name}";
+      value = {
+        source = ../../config/9router/bin + "/${name}";
+        executable = true;
+        # The hand-installed copies are identical; let the first switch replace them.
+        force = true;
+      };
+    })
+    helperScripts);
+in {
+  config = lib.mkIf onDevbox {
+    home.file =
+      helperFiles
+      // {
+        ".local/share/9router/run.sh" = {
+          source = ../../config/9router/run.sh;
+          executable = true;
+          force = true;
+        };
+      };
+
+    xdg.configFile."systemd/user/9router.service".force = true;
+
+    systemd.user.services."9router" = {
+      Unit = {
+        Description = "9router LLM gateway (127.0.0.1:20128)";
+        After = ["network-online.target"];
+        Wants = ["network-online.target"];
+        StartLimitIntervalSec = 300;
+        StartLimitBurst = 10;
+        # sd-switch reads this and leaves a changed unit running on hms
+        # instead of restarting the live gateway.
+        X-RestartIfChanged = false;
+      };
+      Service = {
+        Type = "simple";
+        WorkingDirectory = "%h/.local/share/9router";
+        Environment = [
+          "PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"
+          "NODE_ENV=production"
+        ];
+        # run.sh sources ~/.config/9router/env (0600) and starts the gateway on loopback.
+        ExecStartPre = [
+          "%h/.local/bin/9router-ollama-cloud-patch"
+          "-%h/.local/bin/9router-refresh-log-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/chunks/1051.js"
+          "-%h/.local/bin/9router-refresh-startup-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/app/api/settings/route.js"
+        ];
+        ExecStart = "/usr/bin/env bash %h/.local/share/9router/run.sh";
+        # The gateway spawns Headroom only on an explicit API call, so start
+        # it through the gateway's own API after every start.
+        ExecStartPost = [
+          "%h/.local/bin/9router-headroom-autostart"
+          "-%h/.local/bin/9router-refresh-autostart"
+        ];
+        Restart = "always";
+        RestartSec = 5;
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+      };
+      Install.WantedBy = ["default.target"];
+    };
+  };
+}

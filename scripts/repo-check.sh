@@ -102,10 +102,11 @@ source "$root/scripts/org2nix.sh"
 DOTFILES_ACTIVATION_PACKAGE=""
 
 build_activation_package() {
-	local profile="$1"
+	local profile="$1" flake_ref
+	flake_ref="$(bash "$root/scripts/lib/flake-source.sh" "$root")" || return 1
 	DOTFILES_ACTIVATION_PACKAGE="$(
 		org2nix build --no-link --print-out-paths \
-			"path:$root#homeConfigurations.${profile}.activationPackage"
+			"$flake_ref#homeConfigurations.${profile}.activationPackage"
 	)"
 	export DOTFILES_ACTIVATION_PACKAGE
 }
@@ -125,6 +126,7 @@ stage_python_unit_tests() {
 }
 
 stage_bash_unit_tests() {
+	bash "$root/scripts/test-flake-source.sh"
 	bash "$root/scripts/test-nix-gate-script-coverage.sh"
 	bash "$root/scripts/test-infra-guard-drift.sh"
 	bash "$root/scripts/test-sccache-profile-scope.sh"

@@ -64,6 +64,7 @@ in {
     ./modules/dotfiles-auto-update.nix
     ./modules/checkout-sync.nix
     ./modules/droid-remote-control.nix
+    ./modules/9router.nix
     ./modules/sshid-key-sync.nix
     ./modules/agent-direnv.nix
     ./modules/devshell-prewarm.nix
@@ -72,6 +73,7 @@ in {
     ./modules/mise-auto-update.nix
     ./modules/grok-leader.nix
     ./modules/minimax-responses-compat.nix
+    ./modules/ollama-server.nix
     ./modules/tailscale.nix
     ./modules/tabby.nix
     ./modules/wezterm.nix

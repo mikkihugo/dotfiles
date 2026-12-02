@@ -42,18 +42,28 @@
   };
 
   inputs = {
-    # Fleet-canonical nixpkgs rev (Rust toolchain packages, Engine/jcode
-    # alignment). Engine's pin flake (nix/toolchains/nixpkgs-pin) was removed
-    # on 2026-11-11, so the rev it published now lives in Engine's own
-    # flake.nix nixpkgs input and in nix/toolchains/versions.json
-    # (`nixpkgs_rev`). This is that rev, pinned explicitly: no cross-repo
-    # flake input to go stale, no branch float, and the lock is
-    # reproducible. Bump it together with Engine's, then re-lock nixpkgs.
-    nixpkgs.url = "github:NixOS/nixpkgs/6fcc160353f63555b560f25588925133c8f61f2a";
+    # Main nixpkgs for every home configuration: an exact nixos-26.11 rev
+    # (no branch float, reproducible lock). It is no longer the same rev as
+    # Engine's toolchain pin (nix/toolchains/versions.json `nixpkgs_rev`,
+    # still nixos-26.05); the one place that must match Engine exactly, the
+    # cc-se-sto-devbox-01 cargo proxies, uses nixpkgs-engine-rust below.
+    nixpkgs.url = "github:NixOS/nixpkgs/113c61690ba6e41a3ad5d24e97c0e34f87667543"; # nixos-26.11
 
-    # Go from a pinned stable nixos-26.05 package set.
+    # Go from a pinned stable nixos-26.11 package set.
     nixpkgs-go = {
-      url = "github:NixOS/nixpkgs/f68407657ad294471eb4b2e65d193df26edf729f";
+      url = "github:NixOS/nixpkgs/113c61690ba6e41a3ad5d24e97c0e34f87667543"; # nixos-26.11
+      flake = false;
+    };
+
+    # Rust for the cc-se-sto-devbox-01 cargo proxies (cargo-fmt, cargo-clippy,
+    # clippy-driver): Engine's toolchain rev, exactly. Source of truth is
+    # singularity-engine nix/toolchains/versions.json (`nixpkgs_rev` and
+    # `languages.rust.attr`). clippy-driver must match the rustc Engine
+    # builds with down to the patch release, so this does not follow the
+    # dotfiles nixpkgs. Bump this URL and the attr in the toolchain block
+    # below together with Engine.
+    nixpkgs-engine-rust = {
+      url = "github:NixOS/nixpkgs/2ced669bc364aaadc953d5891c0d3edb6f521a00"; # nixos-26.05, Engine rustPackages_1_100
       flake = false;
     };
 
@@ -83,7 +93,8 @@
 
     # Home Manager release branch follows the matching nixpkgs release.
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      # master is release 26.11 (pre-branch); move to release-26.11 once it is cut.
+      url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -127,6 +138,7 @@
   outputs = {
     nixpkgs,
     nixpkgs-go,
+    nixpkgs-engine-rust,
     nixpkgs-unstable,
     nixpkgs-jujutsu,
     nixpkgs-direnv,
@@ -150,6 +162,11 @@
     # honest; re-vendor from infra when that check fails.
     direnvExportShellGuard = ./config/direnv/direnv-export-shell-guard.nix;
 
+    lib = import ./nix/lib/source-lib.nix nixpkgs.lib;
+    # Extend each package set's own lib. Home Manager takes pkgs.lib and adds
+    # lib.hm on top, so lib must not be passed through specialArgs (that
+    # would replace Home Manager's extended lib and drop lib.hm).
+    sourceOverlay = _final: prev: {lib = import ./nix/lib/source-lib.nix prev.lib;};
     specialArgs = {
       inherit sops-nix llm-agents direnv-instant;
     };
@@ -163,6 +180,7 @@
       import nixpkgs {
         inherit system;
         config.allowUnfree = true;
+        overlays = [sourceOverlay];
       };
 
     # The host `ergo` entry point.
@@ -201,6 +219,7 @@
         system = sys;
         config.allowUnfree = true;
         overlays = [
+          sourceOverlay
           # jujutsu 0.47.1 comes from the exact nixpkgs-jujutsu input.
           # 26.05 still ships 0.41.0. Do not take it from nixpkgs-unstable.
           #
@@ -258,7 +277,10 @@
         (import ./home/lib/toolchain.nix pkgs)
         // (
           if hostname == "cc-se-sto-devbox-01"
-          then {inherit (import nixpkgs-go {system = sys;}) go;}
+          then {
+            inherit (import nixpkgs-go {system = sys;}) go;
+            engineRustPackages = (import nixpkgs-engine-rust {system = sys;}).rustPackages_1_100;
+          }
           else {}
         );
       home = home-manager.lib.homeManagerConfiguration {
@@ -276,9 +298,36 @@
           ./home/home.nix
         ];
       };
+      # Exercise the generated configuration in the same tmux package shipped
+      # to this profile. Both Hydra activation jobs depend on this check.
+      tmuxConfigurationCheck =
+        pkgs.runCommand "tmux-configuration-${hostname}" {
+          nativeBuildInputs = [pkgs.tmux];
+          configuration = pkgs.writeText "tmux.conf" home.config.xdg.configFile."tmux/tmux.conf".text;
+        } ''
+          export HOME="$TMPDIR/home" TMUX_TMPDIR="$TMPDIR" TERM=xterm-256color
+          mkdir -p "$HOME"
+          tmux -L configuration-check -f /dev/null new-session -d -s configuration-check '${pkgs.coreutils}/bin/sleep 60'
+          trap 'tmux -L configuration-check kill-server || true' EXIT
+          default_format=$(tmux -L configuration-check show-options -sv extended-keys-format)
+          tmux -L configuration-check source-file "$configuration"
+          test "$(tmux -L configuration-check show-options -gv extended-keys)" = on
+          test "$(tmux -L configuration-check show-options -sv extended-keys-format)" = "$default_format"
+          terminal_features=$(tmux -L configuration-check show-options -sv terminal-features)
+          case "$terminal_features" in
+            *ms-terminal:RGB:hyperlinks:usstyle:clipboard:extkeys*) ;;
+            *) echo "Windows Terminal extended-key features missing" >&2; exit 1 ;;
+          esac
+          terminal_overrides=$(tmux -L configuration-check show-options -sv terminal-overrides)
+          case "$terminal_overrides" in
+            *ms-terminal:*) echo "Windows Terminal must use default key negotiation" >&2; exit 1 ;;
+          esac
+          touch "$out"
+        '';
     in
       home
       // {
+        inherit tmuxConfigurationCheck;
         # Home Manager upstream still emits the deprecated Nix 2.34 alias.
         # Patch only the generated activation entrypoint until upstream #9598
         # replaces `profile install` with `profile add`.
@@ -286,6 +335,7 @@
           buildCommand =
             old.buildCommand
             + ''
+              test -e ${tmuxConfigurationCheck}
               substituteInPlace $out/activate \
                 --replace-fail "profile install" "profile add"
             '';
@@ -309,17 +359,21 @@
 
       # Hydra flake project (fleet build fabric): main-push eval builds the devbox
       # activation closure into the binary cache so repo-check can substitute.
-      hydraJobs = nixpkgs.lib.genAttrs ["x86_64-linux"] (system: {
+      hydraJobs = lib.genAttrs ["x86_64-linux"] (system: {
         inherit (checks.${system}) ci-validate agent-direnv-queue;
         homeConfigurations-cc-se-sto-devbox-01-activationPackage =
           homeConfigurations."cc-se-sto-devbox-01".activationPackage;
         homeConfigurations-cc-fr-lau-devbox-01-activationPackage =
           homeConfigurations."cc-fr-lau-devbox-01".activationPackage;
+        # WSL workstation: its max-jobs = 0 user config builds nothing locally,
+        # so hms there substitutes this closure from the fleet cache.
+        homeConfigurations-mikki-bunker-activationPackage =
+          homeConfigurations."mikki-bunker".activationPackage;
       });
 
       # `nix fmt` runs alejandra on every .nix file in the repo.
       formatter =
-        nixpkgs.lib.genAttrs ["x86_64-linux" "aarch64-linux"]
+        lib.genAttrs ["x86_64-linux" "aarch64-linux"]
         (sys: (pkgsFor sys).alejandra);
 
       # `nix flake check` runs the same lint chain the pre-commit hook
@@ -329,10 +383,11 @@
       # derivation;` is read as a derivation whose `.outPath` is then
       # checked as if it were itself a derivation).
       checks =
-        nixpkgs.lib.genAttrs ["x86_64-linux" "aarch64-linux"]
+        lib.genAttrs ["x86_64-linux" "aarch64-linux"]
         (sys: let
           pkgs = pkgsFor sys;
         in {
+          tmux-configuration = (mkHome sys "").tmuxConfigurationCheck;
           ci-validate =
             pkgs.runCommand "dotfiles-ci-validate" {} ''
               tee "$out" < ${checks.${sys}.agent-direnv-queue}
@@ -371,7 +426,7 @@
             '';
           format =
             pkgs.runCommand "dotfiles-format-check-${sys}" {
-              src = ./.;
+              src = lib.cleanSource ./.;
               buildInputs = [pkgs.alejandra];
             } ''
               cd "$src"
@@ -380,7 +435,7 @@
             '';
           statix-check =
             pkgs.runCommand "dotfiles-statix-check-${sys}" {
-              src = ./.;
+              src = lib.cleanSource ./.;
               buildInputs = [pkgs.statix];
             } ''
               cd "$src"
@@ -389,7 +444,7 @@
             '';
           deadnix-check =
             pkgs.runCommand "dotfiles-deadnix-check-${sys}" {
-              src = ./.;
+              src = lib.cleanSource ./.;
               buildInputs = [pkgs.deadnix];
             } ''
               cd "$src"

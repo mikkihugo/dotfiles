@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Start the Headroom proxy alongside the 9router gateway.
+#
+# Why: the compression role on 127.0.0.1:8787 is served by the systemd unit
+# headroom-hetzner.service, which also carries the Hetzner provider upstream
+# pin (OPENAI_TARGET_API_URL). 9router only spawns Headroom itself on an
+# explicit POST /api/headroom/start, so a gateway restart used to leave the
+# proxy dead (stale ~/.9router/headroom/proxy.pid) and every request paid
+# "skipped: ECONNREFUSED 127.0.0.1:8787".
+#
+# Ownership rule: the systemd unit owns 8787. 9router must never spawn a
+# second instance there. A 9router-spawned proxy inherits the gateway's
+# environment — no OPENAI_TARGET_API_URL, no Hetzner key — so if it ever won
+# the port, provider traffic would be forwarded to the default upstream
+# instead of inference.hetzner.com. Probe the port first and let the unit
+# own it; only fall back to the 9router spawn when no unit is installed.
+#
+# Run as ExecStartPost of 9router.service so the proxy comes back with the
+# gateway. Always exits 0 — a failure here must not fail the unit.
+set -uo pipefail
+
+BASE="http://127.0.0.1:20128"
+HEADROOM="http://127.0.0.1:8787"
+UNIT="headroom-hetzner.service"
+LOG="${HOME}/.9router/headroom/autostart.log"
+PIDFILE="${HOME}/.9router/headroom/proxy.pid"
+mkdir -p "$(dirname "$LOG")"
+
+trim() { sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$1" 2>/dev/null; }
+
+# healthy reports whether something is serving /health on 8787.
+healthy() {
+  curl -fsS -m 3 -o /dev/null "${HEADROOM}/health" 2>/dev/null
+}
+
+# wait_healthy polls /health for up to $1 seconds.
+wait_healthy() {
+  local deadline=$((SECONDS + $1))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    healthy && return 0
+    sleep 1
+  done
+  return 1
+}
+
+{
+  echo "[$(date -Is)] headroom autostart"
+
+  # Already serving — the systemd unit (or anything else) owns the port.
+  if healthy; then
+    echo "  ${HEADROOM} already serving — not spawning a second instance"
+    exit 0
+  fi
+
+  # The unit owns the port by design; start it and wait for it to bind.
+  if systemctl --user cat "$UNIT" >/dev/null 2>&1; then
+    echo "  ${UNIT} installed — starting it and waiting for the port"
+    systemctl --user start "$UNIT" >/dev/null 2>&1 || echo "  systemctl start failed"
+    if wait_healthy 25; then
+      echo "  ${HEADROOM} healthy after unit start"
+    else
+      echo "  ${HEADROOM} still not healthy after 25s — leaving it to the unit's own restart policy"
+    fi
+    exit 0
+  fi
+
+  # No unit installed: fall back to 9router's own spawn. Its PID file is
+  # 9router's contract, so leave its lifecycle alone.
+  echo "  no ${UNIT} installed — falling back to the 9router spawn"
+  mid_file="${HOME}/.9router/machine-id"
+  sec_file="${HOME}/.9router/auth/cli-secret"
+  if [ ! -r "$mid_file" ] || [ ! -r "$sec_file" ]; then
+    echo "  cli auth files missing — skipping"
+    exit 0
+  fi
+  token="$(printf '%s' "$(trim "$mid_file")9r-cli-auth$(trim "$sec_file")" | sha256sum | cut -c1-16)"
+
+  # POST /headroom/start is both the readiness probe and the action:
+  # it returns success once the gateway answers, and alreadyRunning:true
+  # when the proxy is already up (idempotent).
+  resp=""
+  for _ in $(seq 1 30); do
+    resp="$(curl -fsS -m 10 -X POST -H "x-9r-cli-token: ${token}" "${BASE}/api/headroom/start" 2>&1)" && break
+    sleep 1
+  done
+  echo "  start -> ${resp}"
+
+  # A failed spawn can leave a PID file naming a dead process; 9router's own
+  # start route unlinks it on early exit, but a half-written file would make
+  # the next start report alreadyRunning against a dead pid. Remove that one
+  # file if the pid is gone. (Single targeted removal, never a recursive one.)
+  if [ -r "$PIDFILE" ]; then
+    pid="$(trim "$PIDFILE")"
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      rm -f "$PIDFILE" && echo "  removed stale pid file (pid ${pid} not running)"
+    fi
+  fi
+} >>"$LOG" 2>&1
+
+exit 0

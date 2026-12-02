@@ -100,7 +100,18 @@ type host struct {
 	exec func(name string, args ...string) (string, error)
 }
 
+// realizingEnv marks every command the launcher itself starts to realize an
+// operator. A source filter or build step that calls `ergo` would otherwise
+// re-enter the launcher on a cold cache, which runs the same step again, each
+// level waiting under the realization deadline.
+const realizingEnv = "ERGO_LAUNCHER_REALIZING"
+
 func (h *host) run(args []string) int {
+	if h.getenv(realizingEnv) != "" {
+		fmt.Fprintln(h.stderr, "ergo: refusing to run: the launcher is already realizing an operator for this call.")
+		fmt.Fprintf(h.stderr, "  A source filter (%s) or build step called ergo; it must not.\n", sourceFilterScript)
+		return 2
+	}
 	root, ok := findRepositoryRoot(h.wd)
 	if !ok {
 		fmt.Fprintf(h.stderr, "ergo: no enrolled repository at or above %s\n", h.wd)
@@ -244,7 +255,7 @@ func (h *host) build(root string) (string, error) {
 	// hand outside Nix's roots directory is not. Without a cache directory
 	// there is nothing to keep, so nothing is linked.
 	link := []string{"--no-link"}
-	if dir := h.cacheDir(); os.MkdirAll(dir, 0o755) == nil {
+	if dir := h.cacheDir(); writableDir(dir) {
 		link = []string{"--out-link", filepath.Join(dir, gcRootName(root))}
 	}
 	var failures []string
@@ -544,7 +555,7 @@ func execCommand(name string, args ...string) (string, error) {
 	// Realization needs no project shell. Where non-interactive bash loads
 	// direnv through BASH_ENV, the source filter would otherwise enter the
 	// checkout's environment first.
-	cmd.Env = append(os.Environ(), "DIRENV_DISABLE=1")
+	cmd.Env = append(os.Environ(), "DIRENV_DISABLE=1", realizingEnv+"=1")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -578,6 +589,24 @@ func isExecutable(path string) bool {
 		return false
 	}
 	return !info.IsDir() && info.Mode()&0o111 != 0
+}
+
+// writableDir reports whether dir exists (or can be created) and a file can be
+// created in it. MkdirAll alone succeeds on an existing directory the caller
+// cannot write to, and the build would then fail creating its out-link where a
+// build without a link would have worked.
+func writableDir(dir string) bool {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	probe, err := os.CreateTemp(dir, ".probe-*")
+	if err != nil {
+		return false
+	}
+	name := probe.Name()
+	probe.Close()
+	os.Remove(name)
+	return true
 }
 
 // cacheDir is where the resolved operator paths are remembered.

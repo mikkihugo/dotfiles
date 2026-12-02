@@ -535,6 +535,52 @@ func TestABrokenSourceFilterNeverFallsBackToTheWholeCheckout(t *testing.T) {
 	}
 }
 
+func TestTheLauncherRefusesToRunInsideItsOwnRealization(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	root := fakeRepository(t)
+	h, out, calls := newHost(t, root, map[string]string{realizingEnv: "1"})
+
+	for _, args := range [][]string{{"vcs", "status"}, {"--help"}, {}} {
+		if code := h.run(args); code != 2 {
+			t.Fatalf("%v: exit code = %d, want 2 (output: %s)", args, code, out.String())
+		}
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("a command started inside a realization: %v", *calls)
+	}
+	if !strings.Contains(out.String(), "already realizing") {
+		t.Fatalf("the refusal does not say why: %s", out.String())
+	}
+}
+
+func TestRealizationCommandsMarkThemselves(t *testing.T) {
+	out, err := execCommand("sh", "-c", `printf %s "$ERGO_LAUNCHER_REALIZING"`)
+	if err != nil || out != "1" {
+		t.Fatalf("ERGO_LAUNCHER_REALIZING = %q, err %v", out, err)
+	}
+}
+
+func TestAnUnwritableCacheDirectoryLinksNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to any directory")
+	}
+	cache := t.TempDir()
+	dir := filepath.Join(cache, "ergo-launcher")
+	if err := os.MkdirAll(dir, 0o555); err != nil {
+		t.Fatalf("create cache directory: %v", err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	t.Setenv("XDG_CACHE_HOME", cache)
+	root := fakeRepository(t)
+
+	h, _, calls := newHost(t, root, map[string]string{})
+	h.run([]string{"vcs", "status"})
+
+	if len(*calls) == 0 || !strings.Contains((*calls)[0], "--no-link") || strings.Contains((*calls)[0], "--out-link") {
+		t.Fatalf("a build in an unwritable cache directory must not ask for a link: %v", *calls)
+	}
+}
+
 func TestRealizationCommandsDoNotLoadDirenv(t *testing.T) {
 	out, err := execCommand("sh", "-c", `printf %s "$DIRENV_DISABLE"`)
 	if err != nil || out != "1" {

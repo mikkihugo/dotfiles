@@ -28,8 +28,17 @@ exists:
 - A failing script stops the build, and so does a script path that exists but
   is a directory, a dangling link or unreadable. Run
   `bash scripts/lib/flake-source.sh "$PWD"` to see why.
+- The script must not call `ergo`. The launcher marks every command it starts
+  with `ERGO_LAUNCHER_REALIZING=1` and refuses to run (exit 2) when it sees that
+  mark, so a script that calls `ergo` fails at once and does not wait for the
+  realization deadline.
+- When the cache directory exists but cannot be written, the build runs without
+  an out-link and nothing is protected from garbage collection; fix the
+  directory's permissions.
 - Each lane is its own checkout, so each new lane pays this once. The Nix build
-  itself is reused when the source and lock give the same derivation.
+  itself is reused when the source and lock give the same derivation. Switching
+  a checkout back to an earlier lock builds again, because the out-link holds one
+  package per checkout.
 
 ## Cache and garbage collection
 

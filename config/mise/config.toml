@@ -61,7 +61,11 @@ awscli = { version = "latest", symlink_bins = "true" }
 # ~/.npm-global/bin/droid), not mise. The mise npm backend reinstalls the
 # package but its postinstall (downloads the platform binary) is blocked by
 # npm's install-scripts policy, which leaves the binary missing.
-azure-cli = { version = "latest", uvx_args = "--prerelease=allow" }
+# azure-cli: the mise registry installs it with the pypi backend and
+# dependency_prereleases = "allow", which already passes `--prerelease allow`
+# to uv. A second `--prerelease=allow` via uvx_args makes uv refuse the
+# install ("cannot be used multiple times").
+azure-cli = "latest"
 "npm:wrangler" = "latest"
 "pipx:b2" = "latest"
 # gogcli: renamed upstream from steipete/gogcli to openclaw/gogcli. Installed from

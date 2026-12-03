@@ -389,6 +389,19 @@
         in
           {
             tmux-configuration = (mkHome sys "").tmuxConfigurationCheck;
+            home-warnings = let
+              homes = lib.filterAttrs (_: home: home.pkgs.stdenv.hostPlatform.system == sys) homeConfigurations;
+              warnings = lib.concatLists (lib.mapAttrsToList (name: home:
+                map (warning: "${name}: ${warning}") home.config.warnings)
+              homes);
+            in
+              pkgs.runCommand "home-warnings-${sys}" {} ''
+                ${lib.optionalString (warnings != []) ''
+                  printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" warnings)} >&2
+                  exit 1
+                ''}
+                touch "$out"
+              '';
             agent-direnv-queue =
               pkgs.runCommand "dotfiles-agent-direnv-queue" {
                 nativeBuildInputs = with pkgs; [bash coreutils findutils gawk gnugrep gnused nodejs_26 python3 ripgrep util-linux zsh];
@@ -470,6 +483,32 @@
             ergo-launcher = ergoLauncher sys;
           }
           // lib.optionalAttrs (sys == "x86_64-linux") {
+            session-path = let
+              sessionPath = homeConfigurations."cc-fr-lau-devbox-01".config.home.sessionPath;
+              expected = [
+                "$HOME/bin"
+                "$HOME/${(import ./home/lib/agent-cli.nix).bin}"
+                "$HOME/.local/bin"
+                "$HOME/.npm-global/bin"
+                "$HOME/.amp/bin"
+                "$HOME/.nix-profile/bin"
+                "$HOME/.local/share/pnpm/bin"
+                "$HOME/.minimax-code/bin"
+                "$HOME/.local/share/mise/shims"
+              ];
+              tests = {
+                test_session_path_when_lau_contains_expected_entries = lib.all (entry: builtins.elem entry sessionPath) expected;
+                test_session_path_when_lau_excludes_kimi_code_bin = !(builtins.elem "$HOME/.kimi-code/bin" sessionPath);
+              };
+              failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) tests);
+            in
+              pkgs.runCommand "session-path-${sys}" {} ''
+                ${lib.optionalString (failures != []) ''
+                  printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" failures)} >&2
+                  exit 1
+                ''}
+                touch "$out"
+              '';
             agent-cli-path =
               pkgs.runCommand "agent-cli-path-test" {
                 nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.gnused pkgs.gnugrep];

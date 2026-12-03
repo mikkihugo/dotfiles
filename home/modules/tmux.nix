@@ -6,7 +6,18 @@
 # Mouse stays on for wheel history, pane select, and resize. Cursor chat can
 # ingest SGR mouse bytes if the terminal pane is focused while you compose;
 # focus the composer or prefix-m toggle mouse off briefly (see extraConfig).
-{pkgs, ...}: {
+{pkgs, ...}: let
+  # The plugin scripts start with `#!/usr/bin/env bash`. mkTmuxPlugin builds
+  # with strictDeps and no bash in buildInputs, so the standard fixup cannot
+  # patch those shebangs. They then exit 127 wherever /usr/bin/env is missing,
+  # which includes the Nix build sandbox that runs tmuxConfigurationCheck
+  # (flake.nix). With bash as a host input, fixup rewrites them to a store
+  # path. overrideAttrs re-runs mkTmuxPlugin, so `rtp` is kept.
+  hermeticPlugin = plugin:
+    plugin.overrideAttrs (old: {
+      buildInputs = (old.buildInputs or []) ++ [pkgs.bash];
+    });
+in {
   programs.tmux = {
     enable = true;
     escapeTime = 0;
@@ -16,11 +27,11 @@
     terminal = "tmux-256color";
     baseIndex = 1;
 
-    plugins = with pkgs.tmuxPlugins; [
+    plugins = map hermeticPlugin (with pkgs.tmuxPlugins; [
       sensible
       yank
       prefix-highlight
-    ];
+    ]);
 
     extraConfig = ''
       set -g default-shell "${pkgs.zsh}/bin/zsh"

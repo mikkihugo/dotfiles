@@ -9,6 +9,7 @@
 #   ~/.codex/agents/*.toml        Codex agent roles (auto-loaded by Codex)
 #   ~/.codex/config.toml          developer_instructions key only
 #   ~/.claude/CLAUDE.md           Claude Code global instructions
+#   ~/.claude/rules/*.md          Claude Code path-scoped language rules
 #
 # Contract:
 #   - AGENTS.md, CLAUDE.md and the agent roles are store links (read-only):
@@ -51,6 +52,13 @@ in {
       };
       ".claude/CLAUDE.md" = {
         source = ../../config/claude/CLAUDE.md;
+        force = true;
+      };
+      # Path-scoped language rules (python, go, rust, nix); each file links
+      # individually so ~/.claude/rules stays a real directory.
+      ".claude/rules" = {
+        source = ../../config/claude/rules;
+        recursive = true;
         force = true;
       };
     }

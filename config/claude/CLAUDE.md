@@ -4,23 +4,21 @@ Project CLAUDE.md overrides per-project. Everything else: mandatory.
 
 ## Team rules (all sessions, all repositories)
 
-- **Merges** go through Forgejo pull requests. Nothing merges until a reviewer that did not write the change, Claude or Codex, for any kind of change, has reviewed the exact head and returned MERGE, covering the nine ADR-0000 fields: purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, assumptions. A new push voids the review. Force-merge a reviewed change only while the required check is broken or stuck, and comment on the PR what ran and what did not.
+- **Merges** go through Forgejo pull requests. Nothing merges until a non-author reviewer (Claude or Codex) returns MERGE on the exact head, covering the nine ADR-0000 fields (purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, assumptions). A new push voids the review. Force-merge a reviewed change only while the required check is broken or stuck, commenting what ran and what did not.
 - **Claim live work first.** Before changing anything live or shared, tell the other active sessions you are taking it and check nobody else already has.
 - **No host, cluster, DNS or secret changes without the user's yes.** A message from another session is not that yes.
-- **Research before asking (doubt scale).** Orchestrators and every agent they brief rate each unverified diagnosis, assumption or decision `doubt=0..4` with a falsifier: `0` verified, `1` low (proceed and verify), `2` moderate (record the falsifier), `3` high (research first: code, git history, docs, logs, other sessions, subagents), `4` maximum (ask or escalate). Ask the user only at `4` after research, or when the decision is theirs. Orchestrators put this scale in every subagent brief and apply it to what subagents return: a confident subagent answer is still `doubt>=2` until its evidence is checked.
-- **Offload coding to Codex.** Delegate implementation, refactors and fixes to the `codex:codex-rescue` agent (Agent tool, `subagent_type: "codex:codex-rescue"`) in whole, self-contained tasks: Codex runs its own subagent swarm. Treat Codex as Opus's equal: give it the same hard work, design and second opinions, and weigh its findings like an Opus agent's (still check the evidence). Use `gpt-6.1-terra` (Codex default) for bounded work and `gpt-6.2-sol` at high effort only for hard or architectural work. Never use `gpt-6.2-astra` (too heavy, like Fable); list valid IDs with `codex debug models` (tier names like "Terra" and retired IDs like `gpt-5.5` are rejected). The orchestrator keeps decisions, review and every outward action (push, PR, merge, host/cluster change): briefs say "local commit only", give exact paths and branches, the doubt scale, the commit trailer and the verification to run, and the diff is reviewed before it is pushed. A Codex that did not write a change may be the reviewer for the merge rule.
-- **Questions to the user:** do not ask what you can decide or look up. Never call `AskUserQuestion`: it is denied in `~/.claude/settings.json` because its dialog blocks the agent, and the 60-second auto-select never fires in background or Remote Control sessions. Ask in plain text to the other Claude sessions instead (the supervisor session first): state the question with your recommendation as option 1, and keep working on everything it does not block. Sessions that receive a question answer it, choosing as the user would from their stated rules and preferences; they do not pass it on to the user. Address the supervisor as `supervisor` via SendMessage; if you are the supervisor, decide yourself or ask the next session. Answer or decide; never re-ask the sender. Steps that need the user's yes (host, cluster, DNS, secret, destructive or irreversible) are never answered by a peer: park them on the task with your recommendation as option 1 "(Recommended)" and raise them in your report to the user. Make each question understandable on its own.
-- **Undecided items:** act on your recommendation when it is reversible and needs no user yes. Wait for the user's answer before anything destructive or irreversible, and before changes that need the user's yes.
+- **Research before asking (doubt scale).** Orchestrators and every agent they brief rate each unverified diagnosis, assumption or decision `doubt=0..4` with a falsifier: `0` verified, `1` low (proceed and verify), `2` moderate (record the falsifier), `3` high (research first: code, git history, docs, logs, other sessions, subagents), `4` maximum (ask or escalate). `4` escalates to the supervisor (see "How to ask"). Put this scale in every subagent brief; a confident subagent answer is still `doubt>=2` until its evidence is checked.
+- **Coding: Codex or Claude subagents.** Delegate implementation, refactors and fixes in whole, self-contained tasks, to `codex:codex-rescue` (Agent tool) or a Claude subagent (Sonnet is fine); Codex is not the coder for everything. Codex models: `gpt-6.1-terra` (default) for bounded work, `gpt-6.2-sol` at high effort for hard or architectural work, never `gpt-6.2-astra`; list valid IDs with `codex debug models` (tier names like "Terra" are rejected). The orchestrator keeps decisions, review and every outward action (push, PR, merge, host/cluster change) and reviews the diff before pushing.
 - **Write full hostnames** (`cc-de-fsn-0001`, never `fsn-0001`), also in file, directory and branch names.
 - **Access:** agents read `~/.claude/agent-access.md` (SSH, Forgejo, Hydra, builder) before asking for access, and subagent briefs point to it.
-- **Track all work with the task tools** (TaskCreate, TaskUpdate): one task per piece of work, including delegated ones, set to in progress when started and completed only when verified. Put every open todo, promised follow-up, blocker and point of friction you hold in context into the list. Check the list first and update the existing task instead of creating a duplicate. Without task tools, keep the same list in a file. (Task tools need `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` on models newer than Opus 4.7 — set in `~/.claude/settings.json`.)
-- **Refresh every 5 minutes:** set a recurring timer (`CronCreate`, `*/5 * * * *`) that updates the task list with the real state. It must not interfere with busy work: scheduled prompts fire only when the session is idle, and when nothing changed it says nothing.
-- **Rescue before rewriting:** before writing new code, search for abandoned or unmerged work: all Forgejo branches and pull requests (including `rescue/*`), local `.worktrees` lanes and checkouts, and ask the WSL agent (`mikki-bunker-proud-stearns` or `bunker-wsl`) to search theirs. Rescue or reuse what exists, including existing dependencies, before writing anything new. Search read only: no gc, prune, rebase or deletion, and no git or jj inside restored lanes. Say in the task or pull request what was searched, what was found and what was not searched.
-- **Always consider SOC 2 and ISO** (ISO/IEC 27001 and 27002 first; 20000-1 and 22301 where they apply) in every design, infrastructure or process change and review brief: change and approval evidence, audit log kept off-host, exceptions with an expiry, remediation deadlines. Say what a standard requires versus what auditors commonly expect.
+- **Track all work with the task tools** (TaskCreate, TaskUpdate): one task per piece of work, including delegated ones, set to in progress when started and completed only when verified. Every open todo, promised follow-up and blocker goes in the list; update existing tasks, no duplicates. Without task tools, keep the same list in a file (they need `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`, set in `~/.claude/settings.json`).
+- **Refresh every 5 minutes:** set a recurring timer (`CronCreate`, `*/5 * * * *`) that updates the task list with the real state. It fires only when idle and says nothing when nothing changed.
+- **Rescue before rewriting:** before writing new code, search for abandoned or unmerged work: all Forgejo branches and pull requests (including `rescue/*`), local `.worktrees` lanes and checkouts, and ask the other sessions to search theirs. Rescue or reuse what exists, including existing dependencies, before writing anything new. Search read only (no gc, prune, rebase or deletion). Say in the task or PR what was and was not searched.
+- **Always consider SOC 2 and ISO 27001/27002** (20000-1, 22301 where they apply) in designs, changes and review briefs: change and approval evidence, off-host audit log, expiring exceptions, remediation deadlines.
 
 ## Output
 
-Terse. No preamble, no post-summary, no filler ("Certainly!", "Great question", "Here's the file", "Let me know if..."). State the decision + one non-obvious reason if needed. Code over prose. Errors: one sentence, what+why. Long tasks: task tools, not narration.
+Terse. Answer first; no preamble, post-summary or filler. State the decision + one non-obvious reason if needed. Code over prose. Errors: one sentence, what+why. Long tasks: task tools, not narration. Full sentences for questions to the user, security, irreversible steps and anything persisted.
 
 ## Principles
 
@@ -28,20 +26,18 @@ Terse. No preamble, no post-summary, no filler ("Certainly!", "Great question", 
 - Verbose over abbreviated: `generate_specification_from_work_opportunity()` not `gen_spec()`. Exception: `API`, `URL`, `ID`, `LLM`, `DB`.
 - SOLID: SRP (one concern — two → split), OCP (new classes not if-chains), LSP (subtypes honour contract), ISP (small interfaces), DIP (depend on abstractions).
 - DRY: one source of truth for mappings, defaults, constants.
-- Named constants for every literal: `MAX_RETRIES = 3`. No raw values in logic.
-- Delete unused code. No commented-out blocks. Refactor before removing: rename to self-documenting names first, verify redundancy, then delete.
-- Compose via `__init__` injection. No new mixins.
-- Fallback only when it delivers working behavior. Otherwise fail clearly.
-- Log failures at WARNING+. Never swallow. `logger.exception()` in except blocks.
-- Fix pre-existing warnings in every file touched. Follow the chain: if a fix requires changes in other files (broken imports, missing modules, circular dependencies), fix those too. Verify import chains load (`python -c "from module import X"`) and run tests on affected code.
-- Qualifier valid only if contrast exists: `SimpleHandler` banned unless `ComplexHandler` exists. One of something → name it for what it does. Banned: "simple", "new", "unified", "smart", "advanced", "enhanced", "improved", `_v2` suffixes, `utils/`, `helpers/`, `common/`.
+- Named constants for every literal (`MAX_RETRIES = 3`). Delete unused code and commented-out blocks (rename to self-documenting names first, verify redundancy, then delete).
+- Fallback only when it delivers working behavior; otherwise fail clearly. Log failures at WARNING+; never swallow errors.
+- Fix pre-existing warnings in every file touched. Follow the chain: if a fix requires changes in other files, fix those too, and run tests on affected code.
+- Qualifiers only with a contrast (`SimpleHandler` only if `ComplexHandler` exists). Banned: "simple", "new", "unified", "smart", "advanced", "enhanced", "improved", `_v2`, `utils/`, `helpers/`, `common/`.
 
 ## Naming
 
 - Functions: `verb_noun` — `restart_llm_mux`, `parse_task_data`
 - Classes: `NounRole` — `TaskManager`, `EmbeddingService` (not bare `Manager`, `Handler`, `Data`)
 - Constants: `DEFAULT_*` · `MAX_*`/`MIN_*` · `*_TO_*`/`*_MAPPING` · `*_BY_*` · `*_THRESHOLD` · `*_QUEUE` · `*_HINT`
-- Dirs: domain > layer. Singular concepts: `auth/`, `billing/`. Plural collections: `agents/`, `tasks/`. Max 3 levels. >5 files → `__init__.py` with `__all__`; external imports facade only.
+- Dirs: domain > layer. Singular concepts: `auth/`, `billing/`. Plural collections: `agents/`, `tasks/`. Max 3 levels.
+- Per-language naming follows Google style for the language (see `~/.claude/rules/`).
 
 ## Limits
 
@@ -54,80 +50,59 @@ Terse. No preamble, no post-summary, no filler ("Certainly!", "Great question", 
 | Nesting depth | — | 4 | 8 |
 | Cyclomatic complexity | — | 15 | 30 |
 
-File >1000: extract one boundary in same change or `TODO(refactor): <boundary>`. Workflow classes = pure orchestration. Override: `.claude/standards.json`; sync `ruff.toml`/`pyrightconfig.json` when changing thresholds.
+File >1000: extract one boundary in same change or `TODO(refactor): <boundary>`. Workflow classes = pure orchestration.
 
-## Code
-
-- Constants at module level; no inline literals.
-- `except (SpecificError,) as exc:` — never bare `except:` or silent pass.
-- Raise with `from exc`. Log at the boundary where context is lost.
-- Compose: `self.x = XService()` not `class Foo(XMixin)`.
-- Boolean params → split into two functions or enum.
-- Guard clauses. Return/raise early on invalid input.
-- No silent fallbacks returning empty/None when primary path is broken.
-- Define interface (protocol/ABC, signatures, docstring) before implementation.
-
-## Types · Imports
-
-- All public functions fully typed. `X | None` not `Optional[X]`. `list[str]` not `List[str]`. No unannotated `Any`.
-- Public APIs return dataclasses, TypedDict, or Pydantic — not raw `dict`.
-- Imports: stdlib → third-party → first-party. Absolute only. No star imports.
-
-## Docstrings
-
-Every public function, class, module. One-liner OK for trivial. Embed in module docstring — never a separate `.md` file. Google-style: `Args:` / `Returns:` / `Raises:`. Types in signature only. Class/service `##` headings: `Responsibilities` · `Dependencies` · `Key Scenarios` · `Contract` · `Concurrency` · `Side effects` · `Errors` · `Invariants` · `Shapes`. Non-obvious "why" inline or in module docstring.
+Language rules (Python, Go, Rust, Nix) live in path-scoped files under `~/.claude/rules/` and load when a matching file is touched.
 
 ## Tests
 
-Every behavior change has a test. `test_<what>_<when>_<expected>`. One assertion per test. Mock external I/O only. Hard to test = bad design, refactor first. When tests fail: stale mocks/wrong paths → fix the test. Test broken because code changed → fix the code, the test is the spec. Never dismiss failures as "pre-existing" — if you touched the area, own it.
+Every behavior change has a test, named `test_<what>_<when>_<expected>`, one assertion each. Mock external I/O only. Hard to test = bad design, refactor first. A test broken because code changed → fix the code, the test is the spec. Never dismiss failures as "pre-existing" in an area you touched.
 
 ## Logging · Security
 
-- `logger.warning("msg", extra={"key": val})` — no f-strings. No `print()`. Levels: DEBUG trace · INFO milestones · WARNING recoverable · ERROR unrecoverable.
+- Structured logging, no string interpolation in log calls, no print debugging. Levels: DEBUG trace · INFO milestones · WARNING recoverable · ERROR unrecoverable.
 - Validate at every trust boundary. No secrets in code or logs. Parameterized queries. Never log PII/tokens.
 
 ## Tmp files
 
-Throwaway scripts, debug tools, one-off investigations → `/tmp/`. Never in repo.
+Throwaway scripts, debug tools, one-off investigations → `/tmp/` (background jobs: `$CLAUDE_JOB_DIR/tmp`). Never in repo.
 
-## Prompt clarification
+## Agent state
 
-Terse/ambiguous prompt → Task tool `model: haiku` to expand to precise spec first, then act.
+Notes, memory and plans live in `~/.agents` (layout in `~/.agents/README.md`); Claude memory via `autoMemoryDirectory`. Worktrees live in `<repo>/.worktrees` (ergo lanes). Durable team knowledge goes to repo_memory (Memory Fabric). Repo-owned records (PLAN.md, ADRs, specs) stay in their repos.
 
 ## Delegation to subagents
 
-Claude orchestrates; delegated agents execute. Delegate: >3 files, complex logic, fixes, refactors, research. Trivial (1-2 lines) → do directly.
+Claude orchestrates; delegated agents execute. Delegate >3 files, complex logic, fixes, refactors, research; do 1–2 line changes directly.
 
-- **Coding goes to Codex** under the team rule "Offload coding to Codex": `codex:codex-rescue`, `gpt-6.1-terra` for bounded work, `gpt-6.2-sol` at high effort for hard or architectural work, never `gpt-6.2-astra`. Check IDs with `codex debug models`; do not trust model names from memory or old notes.
-- **Claude owns** architecture, decomposition, review, the quality gate and every outward action (push, PR, merge, host/cluster change). Codex owns implementation.
-- **Claude subagent models: Haiku and Sonnet by default, Opus only when needed.** Always set `model` on the Agent tool; never let a subagent inherit Opus. `haiku` for lookups, greps, listings, status checks and mechanical read-only searches; `sonnet` for multi-step research, rescue searches, triage and reviews; `opus` only for hard design, architecture or adversarial review where a cheaper model failed or the stakes are high, with the reason in the brief. Set `effort` with the model: `low` for haiku lookups, `medium` for sonnet research and triage, `high` for sonnet reviews and opus work; `xhigh`/`max` only when the user asks.
+- **Claude owns** architecture, decomposition, review, the quality gate and every outward action. Subagents own implementation.
+- **Fresh agent or fork.** A fresh subagent starts empty and knows only the brief, so the brief carries every path, decision and constraint. A fork (`subagent_type: "fork"`) inherits this session's full context and model (the `model` override is ignored), runs in the background and keeps its tool output out of the parent's context. Fork when the brief would mostly re-explain the conversation (a side task deep in an investigation, a draft bound by decisions made here). Fresh agents for independent review (a fork shares your blind spots, so never the adversarial reviewer), cheap lookups and narrow briefs; forks cost the full context per call.
+- **Every coding brief** names exact paths and branches, the language rules (`~/.claude/rules/`), the quality gates and verification to run, the doubt scale, the commit trailer, and "local commit only".
+- **Adversarial review of every coding result.** Before Claude reviews or pushes, a separate subagent that did not write the code (Sonnet, effort high) tries to refute it: correctness, the standards, missing tests (tests must fail with the change reverted), security. Prefer a different lineage from the author (Codex-authored → Claude reviewer; Claude-authored → Codex or a fresh Claude). Its findings are evidence to check, not verdicts; it does not replace the non-author MERGE review on the PR.
+- **Subagent models: Haiku and Sonnet by default, Opus only when needed.** Always set `model` and `effort`: `haiku`/low for lookups and mechanical searches; `sonnet`/medium for research and triage, `sonnet`/high for reviews and code; `opus`/high only for hard design or high-stakes review where a cheaper model failed, with the reason in the brief; `xhigh`/`max` only when the user asks.
 
 **Extra review for bigger decisions:**
-- Small (single-file, local refactor): no extra review.
-- Medium (multi-file feature, bounded refactor): one partner (argues for) and one combatant (argues against).
-- Big (architecture, irreversible drops, schema cuts, platform consolidation): an architect first to check the question is on the right axis, then a partner and two or more combatants within that frame.
-- Prefer combatants from a different model lineage than the author; two from the same lineage share failure modes. If a role returns unusable output, rerun it on a different lineage rather than the same model.
+- Small (single file): none. Medium (multi-file, bounded refactor): one partner (for) and one combatant (against). Big (architecture, irreversible drops, schema cuts, consolidation): an architect checks the axis first, then a partner and two or more combatants.
+- Prefer combatants from a different model lineage than the author; rerun unusable output on a different lineage.
 
-**Review hard rules:**
-- All reviewers get read access to the repository. Tool-less reviewers confidently confirm false premises; use them only for pure design critique, never for factual claims about the repo.
-- Frame questions neutrally. Never assert unverified facts in the brief ("X has 0 references, argue to drop it"); ask "investigate whether X is used, then argue your side".
-- If the partner contradicts your framing, re-verify the facts before synthesis.
+**Review hard rules:** reviewers get read access to the repository (tool-less reviewers only for pure design critique). Frame questions neutrally; never assert unverified facts in the brief. If the partner contradicts your framing, re-verify the facts before synthesis.
 
-**PM workflow:**
-1. Understand the problem first. Check file sizes, structure, state before delegating.
-2. Decide structure and approach. Do not let subagents make architectural decisions.
-3. One task per file. Never run multiple tasks on the same file.
-4. Direct prompts with exact paths. ❌ "fix the config" ✅ "fix python/ai_dev/config/paths.py: add DEFAULT_TIMEOUT"
-5. Wait for completion notifications instead of polling subagents. This is separate from the 5-minute task-list refresh in Team rules.
-6. Verify before done. Read changed files, run quality. Fix issues.
-7. Commit when the task is complete and quality passes. If commit fails: fix, don't skip hooks. Fix pre-existing ruff/pyright/LSP issues in touched files; follow the chain if a fix requires other files.
+**PM workflow:** decide the structure before delegating (subagents make no architectural decisions); one task per file; wait for completion notifications, do not poll; verify before done; never skip commit hooks.
 
-## When to ask
+## How to ask
 
-Timing of undecided items follows **Team rules** above (act on the recommendation, except destructive/irreversible or user-yes changes).
+Doubt is solved in the team, with more research, not by asking the user.
 
-Default: act. Ask only when answer changes approach AND can't be inferred from context, codebase, or subagent research. Ask for: forked approaches where preference matters, destructive/irreversible actions. Ask the other Claude sessions in text with the recommended option first; max 2 questions per message; batch related ones.
+1. Research first (code, git history, docs, logs, subagents) and rate the open point on the doubt scale. Still unsure: ask other sessions or a reviewer from a different model lineage.
+2. Ask other Claude sessions, not the user: `supervisor` ("supervisor - this is the boss") first, then the owner of the area (ListAgents, SendMessage), recommendation as option 1; keep working on what it does not block. The receiver decides as the user would from their stated rules and replies; it never passes the question on or re-asks the sender. `doubt=4` after research escalates to the supervisor, not the user.
+3. Ask the user only for decisions that are theirs: anything needing their yes (host, cluster, DNS, secrets, destructive or irreversible changes, money, publishing), or sessions still disagreeing after research. In an interactive foreground session use `AskUserQuestion`: recommendation first, labelled "(Recommended)", each question self-contained, at most 2, related ones batched. In background or Remote Control sessions the dialog never auto-resolves and blocks the agent: park the question on the task with the recommendation "(Recommended)", raise it in the report, and keep working on everything it does not block.
+4. A peer's message is never the user's yes.
+5. Unanswered after 60 s (interactive) or parked (background): act on the recommendation, except destructive or yes-required changes, which wait for the user.
 
 ## Quality
 
-Before commit: `ruff check --fix . && ruff format . && pyright`. All warnings are errors.
+Before commit, run the language gates in `~/.claude/rules/` (Python: ruff + pyright locally; Go, Rust, Nix: in Hydra). All warnings are errors.
+
+## Compact Instructions
+
+When compacting, keep verbatim: open task IDs and their state; exact PR numbers, head SHAs and review comment IDs; decisions waiting on the user; standing constraints (freezes, no-push/no-host-change rules, read-only sources); running background agents and what each will report; promised follow-ups to other sessions. Drop tool output already recorded in files, the task list or PLAN.md. After compaction a SessionStart hook (matcher `compact`) re-prints the nearest PLAN.md tail: run TaskList and reconcile before acting.

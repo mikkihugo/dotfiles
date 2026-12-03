@@ -110,6 +110,10 @@ in {
       # pnpm global bin — opencode (pnpm-managed, so `opencode upgrade` can
       # detect its install method and self-upgrade). pnpm itself is nixpkgs (pnpm_12 12.9.0).
       "$HOME/.local/share/pnpm/bin"
+      # MiniMax Code CLI (mcode). Its upstream install.sh owns ~/.minimax-code and
+      # cannot append to the home-manager-managed ~/.bashrc, so PATH is set here.
+      # The dir holds only mcode and mcode-tools, so nothing is shadowed.
+      "$HOME/.minimax-code/bin"
     ];
 
     # Environment variables exported into every session before shell init runs.

@@ -98,6 +98,7 @@ Claude orchestrates; delegated agents execute. Delegate: >3 files, complex logic
 
 - **Coding goes to Codex** under the team rule "Offload coding to Codex": `codex:codex-rescue`, `gpt-6.1-terra` for bounded work, `gpt-6.2-sol` at high effort for hard or architectural work, never `gpt-6.2-astra`. Check IDs with `codex debug models`; do not trust model names from memory or old notes.
 - **Claude owns** architecture, decomposition, review, the quality gate and every outward action (push, PR, merge, host/cluster change). Codex owns implementation.
+- **Claude subagent models: Haiku and Sonnet by default, Opus only when needed.** Always set `model` on the Agent tool; never let a subagent inherit Opus. `haiku` for lookups, greps, listings, status checks and mechanical read-only searches; `sonnet` for multi-step research, rescue searches, triage and reviews; `opus` only for hard design, architecture or adversarial review where a cheaper model failed or the stakes are high, with the reason in the brief. Set `effort` with the model: `low` for haiku lookups, `medium` for sonnet research and triage, `high` for sonnet reviews and opus work; `xhigh`/`max` only when the user asks.
 
 **Extra review for bigger decisions:**
 - Small (single-file, local refactor): no extra review.

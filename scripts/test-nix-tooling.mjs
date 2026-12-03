@@ -794,36 +794,29 @@ test("otel-env.sh resolves OTLP helpers without mutating caller PATH", async () 
 
 test("cursor-agent and agent share one OTEL wrapper with unified binary resolution", async () => {
   const aiTools = await source("home/modules/ai-tools.nix");
-  assert.match(aiTools, /cursorAgentEntrypoint\s*=/);
-  assert.doesNotMatch(aiTools, /mise\/shims\/cursor-agent/);
 
-  const cursorAgentFile = listBody(
-    aiTools,
-    /"\.local\/bin\/cursor-agent"\s*=\s*\{([\s\S]*?)\n\s*\};/,
-    ".local/bin/cursor-agent",
-  );
-  const agentFile = listBody(
-    aiTools,
-    /"\.local\/bin\/agent"\s*=\s*\{([\s\S]*?)\n\s*\};/,
-    ".local/bin/agent",
-  );
-
-  assert.match(cursorAgentFile, /text\s*=\s*cursorAgentEntrypoint;/);
-  assert.match(agentFile, /text\s*=\s*cursorAgentEntrypoint;/);
+  for (const name of ["cursor-agent", "agent"]) {
+    const file = listBody(
+      aiTools,
+      new RegExp(`"\\.local/bin/${name}"\\s*=\\s*\\{([\\s\\S]*?)\\n\\s*\\};`),
+      `.local/bin/${name}`,
+    );
+    assert.match(file, /source\s*=\s*cursorAgentEntrypoint;/);
+  }
 
   const entrypoint = listBody(
     aiTools,
-    /cursorAgentEntrypoint\s*=\s*''([\s\S]*?)'';/,
+    /cursorAgentEntrypoint\s*=\s*pkgs\.writeShellScript "cursor-agent" ''([\s\S]*?)'';/,
     "cursorAgentEntrypoint",
   );
   assert.match(entrypoint, /otel-env\.sh/);
   assert.match(entrypoint, /OTEL_SERVICE_NAME="cursor-agent"/);
   assert.match(
     entrypoint,
-    /versions[\s\S]*llm-pkgs\.cursor-agent[\s\S]*mise\/installs/,
-    "binary policy must prefer versioned install, then Nix store, then mise install",
+    /resolveAgentCli "cursor-agent"[\s\S]*checkAgentLaunch[\s\S]*versions[\s\S]*llm-pkgs\.cursor-agent[\s\S]*execAgentCli "cursor-agent"/,
+    "use a launch-checked mise executable, then the native installer or Nix fallback",
   );
-  assert.match(entrypoint, /\.local\/bin\/(cursor-agent|agent)/);
+  assert.match(aiTools, /cursor-agent = cursorAgentEntrypoint;/);
 });
 
 test("Claude Code remains native-installer-owned outside Home Manager", async () => {

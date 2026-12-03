@@ -50,7 +50,11 @@ jca() { tmux attach -t jcode; }
 # ── Mise (polyglot runtime version manager) ───────────────────────────────────
 # Must be activated per-shell so the shims and hooks are wired up.
 # Detect zsh vs bash so the right integration is loaded.
-mise_bin="$(command -v mise 2>/dev/null || true)"
+# shellcheck source=shell/bash/agent-cli-path.sh
+. "$HOME/.dotfiles/shell/bash/agent-cli-path.sh"
+_agent_cli_path
+mise_bin="$HOME/.local/bin/mise"
+[ -x "$mise_bin" ] || mise_bin="$(command -v mise 2>/dev/null || true)"
 if [ -n "$mise_bin" ]; then
 	# mise activate installs shell completion (complete -F …). Non-interactive
 	# shells (direnv export, CI, agent Shell) source this file without
@@ -58,24 +62,31 @@ if [ -n "$mise_bin" ]; then
 	if [ -n "${ZSH_VERSION:-}" ]; then
 		if [[ $- == *i* ]]; then
 			eval "$("$mise_bin" activate zsh)"
+			add-zsh-hook chpwd _agent_cli_path
+			add-zsh-hook precmd _agent_cli_path
 		else
 			eval "$("$mise_bin" env -s zsh)"
 		fi
 	elif [[ $- == *i* ]]; then
 		eval "$("$mise_bin" activate bash)"
+		# mise prepends active install directories on cd and at the prompt.
+		# Reapply wrapper precedence after each refresh of the environment.
+		chpwd_functions+=(_agent_cli_path)
+		if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+			PROMPT_COMMAND+=(_agent_cli_path)
+		else
+			printf -v PROMPT_COMMAND '%s\n%s' "${PROMPT_COMMAND[0]-}" _agent_cli_path
+		fi
 	else
 		eval "$("$mise_bin" env -s bash)"
 	fi
 
-	# mise activate prepends tool install dirs ahead of home.sessionPath, which
-	# shadows HM wrappers in ~/.local/bin (goose → llm-gateway, kimi, …).
-	export PATH="$HOME/.local/bin:$PATH"
+	_agent_cli_path
 fi
 unset mise_bin
 
 # Non-interactive/agent shells skip ~/.bashrc (HM's `[[ $- == *i* ]] || return`),
-# so they miss the wrapper-precedence restore above and run raw mise binaries
-# instead of the llm-gateway wrappers. Export BASH_ENV so every non-interactive
+# so they use the shared PATH ordering independently. Export BASH_ENV so every non-interactive
 # child bash sources the shared PATH + direnv enter-once loader.
 if [ -f "$HOME/.dotfiles/shell/bash/noninteractive-path.sh" ]; then
 	export BASH_ENV="$HOME/.dotfiles/shell/bash/noninteractive-path.sh"
@@ -387,15 +398,11 @@ _load_sops_secrets() {
 		export GOOGLE_GENERATIVE_AI_API_KEY="$val" # opencode google provider (AI Studio, free Flash tier)
 		export GEMINI_API_KEY="$val"
 	fi
-	val=$(_sops_sf_val OPENCODE_API_KEY)
-	[ -n "$val" ] && export OPENCODE_API_KEY="$val"
-	val=$(_sops_sf_val OPENCODE_GO_API_KEY)
-	[ -n "$val" ] && export OPENCODE_GO_API_KEY="$val"
 	# Enable opencode's built-in websearch tool (Exa-backed) regardless of
 	# provider — per opencode docs, OPENCODE_ENABLE_EXA=1 exposes the
 	# websearch tool to the LLM even when not on the OpenCode/OpenCode Go
-	# provider. Sets independently of OPENCODE_API_KEY above so it works
-	# with whatever provider the session is using (MiniMax, google, etc.).
+	# provider. Works with whatever provider the session is using
+	# (MiniMax, google, etc.).
 	export OPENCODE_ENABLE_EXA=1
 	val=$(_sops_sf_val OLLAMA_API_KEY)
 	if [ -n "$val" ]; then

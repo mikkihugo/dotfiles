@@ -5,6 +5,7 @@
   hostname ? "",
   ...
 }: let
+  grok = "${(import ../lib/agent-cli.nix).bin}/grok";
   healthCheck = pkgs.writeShellScript "minimax-responses-compat-health" ''
     set -eu
     unit=minimax-responses-compat.service
@@ -14,7 +15,7 @@
     if ! ${toolchain.python}/bin/python3 -c 'import json, urllib.request; r=urllib.request.urlopen("http://127.0.0.1:18787/v1/models-v2", timeout=10); d=json.load(r); assert r.status == 200 and any(x.get("id") == "minimax-m3-responses" for x in d.get("data", []))'; then
       ${pkgs.systemd}/bin/systemctl --user restart "$unit"
     fi
-    listing="$(${pkgs.bash}/bin/bash -lc '$HOME/.local/bin/grok leader list 2>&1' || true)"
+    listing="$(${pkgs.bash}/bin/bash -lc '"$HOME/${grok}" leader list 2>&1' || true)"
     case "$listing" in
       *"(Reachable) -- $HOME/.grok/leader.sock"*) ;;
       *) ${pkgs.systemd}/bin/systemctl --user start grok-leader.service || true ;;

@@ -45,8 +45,7 @@ in {
         # Git runs the helper with the repository as its cwd. BASH_ENV would
         # enter that repo's direnv environment before the helper can answer,
         # causing a credential/fetch deadlock on a busy Nix source lock.
-        credential."https://git.centralcloud.net".helper =
-          "!BASH_ENV= DIRENV_DISABLE=1 BAO_ADDR=https://kv.centralcloud.net ${forgejoCredentialHelper}";
+        credential."https://git.centralcloud.net".helper = "!BASH_ENV= DIRENV_DISABLE=1 BAO_ADDR=https://kv.centralcloud.net ${forgejoCredentialHelper}";
         # Cursor's CLI keeps its own credential helper for its own remotes.
         credential."https://origin.cursor.com".helper = "!~/.local/bin/origin credential-helper";
         core.pager = "delta";

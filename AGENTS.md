@@ -143,7 +143,7 @@ the system evaluation queue directly. Shell launchers may prefix a single
 agent entry with `AGENT_DIRENV_SHELL_ENTRY=1`. Ordinary Bash children and CI
 retain strict admission. See
 [ADR-006](docs/adr/006-agent-direnv-evaluation-queue.md) and Hydra
-`x86_64-linux.agent-direnv-queue`.
+`x86_64-linux.checks.agent-direnv-queue`.
 
 ## Secrets
 

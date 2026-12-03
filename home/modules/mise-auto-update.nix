@@ -74,65 +74,69 @@
     ${pkgs.bash}/bin/bash ${../../scripts/prune-agent-cli-versions.sh} "$1" ${lib.escapeShellArgs (builtins.attrNames agentCli.tools)}
   '';
 in {
-  # A fresh activation must converge on the managed mise too: the symlink
-  # target is a mutable path, so it cannot be a declarative home.file link.
-  #
-  # Upgrades the managed mise on every activation (`hms`), then re-links,
-  # instead of adding a dedicated upgrade timer. Scoped to the
-  # packslip-verified `mise` entry, so a release packslip has not accepted yet
-  # is skipped and picked up on a later activation. Bounded and non-fatal
-  # (SIGTERM at 20s, SIGKILL 2s later): an offline or slow upgrade warns and
-  # activation continues on the current managed mise.
-  #
-  # Rollback note: the managed mise lives outside the Nix store
-  # (~/.local/share/mise/installs/mise/latest), so `home-manager` generation
-  # rollback does NOT downgrade it -- the newer mise stays. `latest` resolves
-  # to the highest installed version, so to downgrade: pin the wanted version
-  # for `mise` under [tools] in config/mise/config.toml (it is "latest"),
-  # `mise uninstall mise@<newer>`, then re-run activation.
-  #
-  # Link the selected mise before refreshing the agents so both operations
-  # use the same dispatcher.
-  home.activation.linkManagedMise =
-    lib.hm.dag.entryAfter [
-      "installPackages"
-      "retireMisePython"
-      "linkMutableMiseConfig"
-    ] ''
-      if [ -z "''${DRY_RUN:-}" ]; then
-        mise_bin="$HOME/.local/bin/mise"
-        [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
-        if ! MISE_YES=1 ${pkgs.coreutils}/bin/timeout -k 2 20 "$mise_bin" upgrade --no-prune mise; then
-          echo "linkManagedMise: mise upgrade mise failed or timed out; keeping current managed mise" >&2
+  home = {
+    activation = {
+      # A fresh activation must converge on the managed mise too: the symlink
+      # target is a mutable path, so it cannot be a declarative home.file link.
+      #
+      # Upgrades the managed mise on every activation (`hms`), then re-links,
+      # instead of adding a dedicated upgrade timer. Scoped to the
+      # packslip-verified `mise` entry, so a release packslip has not accepted yet
+      # is skipped and picked up on a later activation. Bounded and non-fatal
+      # (SIGTERM at 20s, SIGKILL 2s later): an offline or slow upgrade warns and
+      # activation continues on the current managed mise.
+      #
+      # Rollback note: the managed mise lives outside the Nix store
+      # (~/.local/share/mise/installs/mise/latest), so `home-manager` generation
+      # rollback does NOT downgrade it -- the newer mise stays. `latest` resolves
+      # to the highest installed version, so to downgrade: pin the wanted version
+      # for `mise` under [tools] in config/mise/config.toml (it is "latest"),
+      # `mise uninstall mise@<newer>`, then re-run activation.
+      #
+      # Link the selected mise before refreshing the agents so both operations
+      # use the same dispatcher.
+      linkManagedMise =
+        lib.hm.dag.entryAfter [
+          "installPackages"
+          "retireMisePython"
+          "linkMutableMiseConfig"
+        ] ''
+          if [ -z "''${DRY_RUN:-}" ]; then
+            mise_bin="$HOME/.local/bin/mise"
+            [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
+            if ! MISE_YES=1 ${pkgs.coreutils}/bin/timeout -k 2 20 "$mise_bin" upgrade --no-prune mise; then
+              echo "linkManagedMise: mise upgrade mise failed or timed out; keeping current managed mise" >&2
+            fi
+            unset mise_bin
+            ${linkManagedMise}
+          fi
+        '';
+
+      # One timeout covers install and upgrade. Keep previous versions if the
+      # refresh fails, and allow activation to proceed to the service reload.
+      refreshAgentClis = lib.hm.dag.entryBetween ["reloadSystemd"] ["linkMutableMiseConfig" "linkManagedMise" "linkGeneration"] ''
+        if [ -z "''${DRY_RUN:-}" ]; then
+          agent_mise="$HOME/.local/bin/mise"
+          [ -x "$agent_mise" ] || agent_mise="${pkgs.mise}/bin/mise"
+          if ! ${pkgs.coreutils}/bin/timeout -k 2 45 ${refreshAgentClis} "$agent_mise"; then
+            echo "WARNING: agent CLI mise refresh failed or timed out; run mise install and mise upgrade --global manually" >&2
+          fi
+          unset agent_mise
         fi
-        unset mise_bin
-        ${linkManagedMise}
-      fi
-    '';
+      '';
 
-  # One timeout covers install and upgrade. Keep previous versions if the
-  # refresh fails, and allow activation to proceed to the service reload.
-  home.activation.refreshAgentClis = lib.hm.dag.entryBetween ["reloadSystemd"] ["linkMutableMiseConfig" "linkManagedMise" "linkGeneration"] ''
-    if [ -z "''${DRY_RUN:-}" ]; then
-      agent_mise="$HOME/.local/bin/mise"
-      [ -x "$agent_mise" ] || agent_mise="${pkgs.mise}/bin/mise"
-      if ! ${pkgs.coreutils}/bin/timeout -k 2 45 ${refreshAgentClis} "$agent_mise"; then
-        echo "WARNING: agent CLI mise refresh failed or timed out; run mise install and mise upgrade --global manually" >&2
-      fi
-      unset agent_mise
-    fi
-  '';
-
-  home.activation.checkAgentCliPath = lib.hm.dag.entryBetween ["reloadSystemd"] ["refreshAgentClis"] ''
-    if [ -z "''${DRY_RUN:-}" ]; then
-      (
-        export AGENT_CLI_BIN_FILE=${../../shell/bash/agent-cli-bin}
-        export PATH="$HOME/.npm-global/bin:$HOME/.nix-profile/bin:$HOME/.local/share/pnpm/bin:$PATH"
-        source ${../../shell/bash/agent-cli-path.sh}
-        _agent_cli_path
-        ${pkgs.coreutils}/bin/timeout -k 1 5 ${pkgs.bash}/bin/bash ${../../scripts/check-agent-cli-path.sh} \
-          ${lib.escapeShellArgs (builtins.attrNames agentCli.tools)}
-      )
-    fi
-  '';
+      checkAgentCliPath = lib.hm.dag.entryBetween ["reloadSystemd"] ["refreshAgentClis"] ''
+        if [ -z "''${DRY_RUN:-}" ]; then
+          (
+            export AGENT_CLI_BIN_FILE=${../../shell/bash/agent-cli-bin}
+            export PATH="$HOME/.npm-global/bin:$HOME/.nix-profile/bin:$HOME/.local/share/pnpm/bin:$PATH"
+            source ${../../shell/bash/agent-cli-path.sh}
+            _agent_cli_path
+            ${pkgs.coreutils}/bin/timeout -k 1 5 ${pkgs.bash}/bin/bash ${../../scripts/check-agent-cli-path.sh} \
+              ${lib.escapeShellArgs (builtins.attrNames agentCli.tools)}
+          )
+        fi
+      '';
+    };
+  };
 }

@@ -63,6 +63,13 @@ admits an excluded fixture, an uncommitted secret or uncommitted content in a
 committed one, or drops its explicit
 exception. Direct `path:.` or a bare checkout path bypasses this boundary.
 
+## Flake checks
+
+`checks.<system>.home-warnings` fails on warnings from existing home
+configurations for that system. `checks.x86_64-linux.session-path` checks
+the cc-fr-lau-devbox-01 session PATH entries and the deliberate Kimi exclusion.
+Both consume evaluated configuration values without building an activation package.
+
 ## Agent memory
 
 Coding clients do not keep their own memory. Durable agent memory lives in the

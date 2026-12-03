@@ -28,23 +28,24 @@
       done
     done
   '';
-in lib.mkIf (lib.toLower hostname == "cc-se-sto-devbox-01") {
-  home.packages = [pkgs.trash-cli];
+in
+  lib.mkIf (lib.toLower hostname == "cc-se-sto-devbox-01") {
+    home.packages = [pkgs.trash-cli];
 
-  systemd.user.services.home-trash-expire = {
-    Unit.Description = "Expire items in home Trash after three days";
-    Service = {
-      Type = "oneshot";
-      ExecStart = expire;
+    systemd.user.services.home-trash-expire = {
+      Unit.Description = "Expire items in home Trash after three days";
+      Service = {
+        Type = "oneshot";
+        ExecStart = expire;
+      };
     };
-  };
 
-  systemd.user.timers.home-trash-expire = {
-    Unit.Description = "Check home Trash for expired items hourly";
-    Timer = {
-      OnBootSec = "5min";
-      OnUnitActiveSec = "1h";
+    systemd.user.timers.home-trash-expire = {
+      Unit.Description = "Check home Trash for expired items hourly";
+      Timer = {
+        OnBootSec = "5min";
+        OnUnitActiveSec = "1h";
+      };
+      Install.WantedBy = ["timers.target"];
     };
-    Install.WantedBy = ["timers.target"];
-  };
-}
+  }

@@ -21,7 +21,6 @@
 #   curl -s http://127.0.0.1:20128/v1/models | head -c 200
 # Retire the Ollama patch when an upstream release carries decolua/9router#5566.
 {
-  config,
   lib,
   hostname ? "",
   ...

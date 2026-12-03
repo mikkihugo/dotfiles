@@ -15,6 +15,7 @@ import test from "node:test";
 
 const contractRoot = resolve(process.env.DOTFILES_CONTRACT_ROOT ?? ".");
 const source = async (path) => readFile(join(contractRoot, path), "utf8");
+const bash = process.env.DOTFILES_TEST_BASH ?? "/usr/bin/env bash";
 const wrapperLogic = join(contractRoot, "home/modules/cargo-pgrx-wrapper.sh");
 
 const createEngineRoot = async (root) => {
@@ -33,7 +34,7 @@ const createFakeNix = async (root) => {
   const path = join(root, "fake-nix");
   await writeFile(
     path,
-    `#!/usr/bin/env bash
+    `#!${bash}
 set -euo pipefail
 {
   printf '%s\\0' "$PWD"
@@ -161,7 +162,7 @@ test("wrapper recursion fails closed before invoking Nix", async (t) => {
   await assert.rejects(access(log));
 });
 
-test("the canonical repository check runs the cargo-pgrx wrapper contract", async () => {
-  const check = await source("scripts/repo-check.sh");
-  assert.match(check, /scripts\/test-cargo-pgrx-wrapper\.mjs/);
+test("the flake declares an independent cargo-pgrx wrapper check", async () => {
+  const checks = await source("nix/script-checks.nix");
+  assert.match(checks, /test-cargo-pgrx-wrapper = nodeTest \{\s+script = \.\.\/scripts\/test-cargo-pgrx-wrapper\.mjs;/);
 });

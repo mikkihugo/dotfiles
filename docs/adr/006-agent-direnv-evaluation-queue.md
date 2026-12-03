@@ -12,7 +12,7 @@ the exception deadline of 2027-03-01. Dotfiles owns how an agent enters it.
 | Consumer | Bash `BASH_ENV`, zsh `envExtra`, and the coding clients that start those shells. |
 | Contract | A queue-enabled host uses one bounded `direnv export bash` and preserves stderr and the fallback markers. An agent launcher may explicitly use `AGENT_DIRENV_SHELL_ENTRY=1` for one shell entry. Legacy fills reuse only exact-key dumps. |
 | Failure boundary | A blocked RC remains blocked on the managed path. A strict noninteractive shell refuses an inherited changed-lock profile. A legacy fallback export is discarded. |
-| Evidence | Dotfiles Hydra `x86_64-linux.checks.agent-direnv-queue`. Infra's same-head queue profile and prompt logs cover the other side of the integration. |
+| Evidence | Dotfiles Hydra `x86_64-linux.checks.agent-direnv-queue` and `x86_64-linux.checks.test-stable-shell-path`. Infra's same-head queue profile and prompt logs cover the other side of the integration. |
 | Falsifier | The managed path opens a legacy cache lock or emits more than one export, the opt-in survives shell startup, or a release child accepts an inherited changed-lock profile. |
 | Non-goals | Modifying coding-client hooks, enabling the fleet queue on another host, or migrating `tools/evalgate`. |
 | Invariants | Preserve the caller's PATH entries and the explicit prebuilt-only policy, keep ordinary `BASH_ENV` and CI strict, and restore `tools/evalgate` byte for byte and mode for mode from `origin/main`. |

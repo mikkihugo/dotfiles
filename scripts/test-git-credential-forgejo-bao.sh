@@ -34,8 +34,8 @@ fail() {
 }
 
 # Stub bao: records argv, prints a canned token (or fails / prints nothing).
-cat >"$tmp/bao" <<'STUB'
-#!/usr/bin/env bash
+printf '#!%s\n' "$BASH" >"$tmp/bao"
+cat >>"$tmp/bao" <<'STUB'
 printf '%s\n' "$*" >>"$STUB_LOG"
 case "${STUB_MODE:-ok}" in
 ok) printf '%s' 'tok-canned-123' ;;
@@ -141,7 +141,7 @@ runtime_copy="$tmp/runtime-token"
 printf 'tok-runtime-789' >"$runtime_copy"
 chmod 0600 "$runtime_copy"
 rc="$(run fail get "$input_forgejo" "$runtime_copy")"
-[[ "$(cat "$tmp/out")" == $'username=mhugo\npassword=tok-runtime-789' ]] || fail '$FORGEJO_TOKEN_FILE must be the first copy candidate'
+[[ "$(cat "$tmp/out")" == $'username=mhugo\npassword=tok-runtime-789' ]] || fail 'FORGEJO_TOKEN_FILE must be the first copy candidate'
 
 # A copy readable by group or other is refused.
 chmod 0640 "$copy"

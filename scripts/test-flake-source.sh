@@ -8,6 +8,7 @@ set -euo pipefail
 root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+store_dir="${NIX_STORE_DIR:-/nix/store}"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 fail() {
@@ -51,7 +52,7 @@ ln -s ../keep "$tree/nested/result-test"
 touch "$tree/keep/file" "$tree/keep/.npmrc" "$tree/keep/id_ed25519.pub"
 ref="$(one_ref "$tree")"
 out="${ref#path:}"
-[[ "$ref" == path:/nix/store/* ]] || fail "export did not use the filter: $ref"
+[[ "$ref" == "path:$store_dir/"* ]] || fail "export did not use the filter: $ref"
 [[ -f "$out/keep/file" && -f "$out/nested/target/file" ]] || fail 'ordinary source or tracked exception lost'
 [[ -f "$out/keep/.npmrc" && -f "$out/keep/id_ed25519.pub" ]] || fail 'secret-rule exception or public key lost'
 for name in "${excluded[@]}" result; do
@@ -115,7 +116,7 @@ rm -- "$nl_name"
 # answer: the helper prefers the profile's git. Named explicitly, it fails loudly.
 shim="$tmp/shim"
 mkdir -p "$shim" "$tmp/home/.nix-profile/bin"
-printf '#!/bin/sh\nexit 126\n' >"$shim/git"
+printf '#!%s\nexit 126\n' "$BASH" >"$shim/git"
 cp -- "$shim/git" "$shim/jj"
 chmod +x "$shim/git" "$shim/jj"
 ln -s "$(command -v git)" "$tmp/home/.nix-profile/bin/git"
@@ -169,7 +170,7 @@ mkdir "$checkout/.jj"
 touch "$checkout/.env.local" "$checkout/age-keys.txt" "$checkout/local.yaml" "$checkout/new.nix"
 ref="$(one_ref "$checkout")"
 out="${ref#path:}"
-[[ "$ref" == path:/nix/store/* ]] || fail "colocated jj used its Git index: $ref"
+[[ "$ref" == "path:$store_dir/"* ]] || fail "colocated jj used its Git index: $ref"
 [[ -f "$out/.env.example" && -f "$out/secrets/api.age" && -f "$out/new.nix" ]] || fail 'committed or new source lost'
 [[ ! -e "$out/.env.local" && ! -e "$out/age-keys.txt" && ! -e "$out/.jj" ]] || fail 'ignored secret or .jj entered the store'
 [[ ! -e "$out/local.yaml" ]] || fail 'ignored file matching no secret pattern entered the store'
@@ -200,49 +201,48 @@ refuses pkg/deps "$checkout"
 
 # A real colocated jj checkout whose working copy is a merge: only files in
 # both parents count as committed.
-if command -v jj >/dev/null; then
-  jr="$tmp/jj repo"
-  jjc() { jj -R "$jr" --config user.name=fixture --config user.email=fixture@example.invalid "$@" >/dev/null 2>&1; }
-  jj_id() { jj -R "$jr" --ignore-working-copy log --no-graph -r @- -T change_id; }
-  jj git init --colocate "$jr" >/dev/null 2>&1 || fail 'cannot create the jj fixture'
-  printf '{ outputs = _: {}; }\n' >"$jr/flake.nix"
-  touch "$jr/both.key"
-  jjc commit -m base
-  jj_base="$(jj_id)"
-  touch "$jr/a.key"
-  jjc commit -m a
-  jj_a="$(jj_id)"
-  jjc new "$jj_base"
-  touch "$jr/b.nix"
-  jjc commit -m b
-  jj_b="$(jj_id)"
-  jjc new "$jj_a" "$jj_b"
-  refuses a.key "$jr"
-  jjc new "$jj_a"
-  ref="$(one_ref "$jr")"
-  [[ "$ref" == path:/nix/store/* && -f "${ref#path:}/a.key" && -f "${ref#path:}/both.key" ]] ||
-    fail 'jj single-parent checkout lost committed secrets'
-  # Not snapshotted (the helper never snapshots), so the edit is uncommitted.
-  modified_refuses "$jr" a.key
-  [[ "$(one_ref "$jr")" == path:/nix/store/* ]] || fail 'jj checkout did not recover from a modified secret'
-  # A merge whose working copy matches one parent only refuses.
-  jjc new "$jj_base"
-  printf 'DUMMY=c\n' >"$jr/both.key"
-  jjc commit -m c
-  jj_c="$(jj_id)"
-  jjc new "$jj_b" "$jj_c"
-  refuses both.key "$jr"
-  # jj without Git colocation verifies through its Git store.
-  jo="$tmp/jj only"
-  jj git init --no-colocate "$jo" >/dev/null 2>&1 || fail 'cannot create the jj-only fixture'
-  printf '{ outputs = _: {}; }\n' >"$jo/flake.nix"
-  touch "$jo/c.key"
-  jj -R "$jo" --config user.name=fixture --config user.email=fixture@example.invalid commit -m base >/dev/null 2>&1
-  [[ ! -e "$jo/.git" ]] || fail 'jj-only fixture is colocated'
-  ref="$(one_ref "$jo")"
-  [[ "$ref" == path:/nix/store/* && -f "${ref#path:}/c.key" ]] || fail 'jj-only checkout lost a committed secret'
-  printf 'DUMMY=uncommitted\n' >"$jo/c.key"
-  refuses c.key "$jo"
-fi
+command -v jj >/dev/null || fail "jj is required for the colocated and jj-only fixtures"
+jr="$tmp/jj repo"
+jjc() { jj -R "$jr" --config user.name=fixture --config user.email=fixture@example.invalid "$@" >/dev/null 2>&1; }
+jj_id() { jj -R "$jr" --ignore-working-copy log --no-graph -r @- -T change_id; }
+jj git init --colocate "$jr" >/dev/null 2>&1 || fail 'cannot create the jj fixture'
+printf '{ outputs = _: {}; }\n' >"$jr/flake.nix"
+touch "$jr/both.key"
+jjc commit -m base
+jj_base="$(jj_id)"
+touch "$jr/a.key"
+jjc commit -m a
+jj_a="$(jj_id)"
+jjc new "$jj_base"
+touch "$jr/b.nix"
+jjc commit -m b
+jj_b="$(jj_id)"
+jjc new "$jj_a" "$jj_b"
+refuses a.key "$jr"
+jjc new "$jj_a"
+ref="$(one_ref "$jr")"
+[[ "$ref" == "path:$store_dir/"* && -f "${ref#path:}/a.key" && -f "${ref#path:}/both.key" ]] ||
+  fail 'jj single-parent checkout lost committed secrets'
+# Not snapshotted (the helper never snapshots), so the edit is uncommitted.
+modified_refuses "$jr" a.key
+[[ "$(one_ref "$jr")" == "path:$store_dir/"* ]] || fail 'jj checkout did not recover from a modified secret'
+# A merge whose working copy matches one parent only refuses.
+jjc new "$jj_base"
+printf 'DUMMY=c\n' >"$jr/both.key"
+jjc commit -m c
+jj_c="$(jj_id)"
+jjc new "$jj_b" "$jj_c"
+refuses both.key "$jr"
+# jj without Git colocation verifies through its Git store.
+jo="$tmp/jj only"
+jj git init --no-colocate "$jo" >/dev/null 2>&1 || fail 'cannot create the jj-only fixture'
+printf '{ outputs = _: {}; }\n' >"$jo/flake.nix"
+touch "$jo/c.key"
+jj -R "$jo" --config user.name=fixture --config user.email=fixture@example.invalid commit -m base >/dev/null 2>&1
+[[ ! -e "$jo/.git" ]] || fail 'jj-only fixture is colocated'
+ref="$(one_ref "$jo")"
+[[ "$ref" == "path:$store_dir/"* && -f "${ref#path:}/c.key" ]] || fail 'jj-only checkout lost a committed secret'
+printf 'DUMMY=uncommitted\n' >"$jo/c.key"
+refuses c.key "$jo"
 if bash "$helper" "$tmp/missing" >"$tmp/ref" 2>/dev/null || [[ -s "$tmp/ref" ]]; then fail 'invalid root was admitted'; fi
 printf 'flake-source contract: ok\n'

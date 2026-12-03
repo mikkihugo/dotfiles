@@ -26,7 +26,7 @@ import test from "node:test";
 const MARKER = "TRACEGUARD-CANARY-VALUE";
 
 const which = (name) => {
-  const r = spawnSync("command", ["-v", name], { encoding: "utf8", shell: true });
+  const r = spawnSync("bash", ["-c", 'command -v "$1"', "bash", name], { encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
@@ -79,7 +79,7 @@ test("the shell startup secret loaders are untraceable", async () => {
   );
 });
 
-test("the untraceable prologue actually suppresses a traced leak", async (t) => {
+test("the untraceable prologue actually suppresses a traced leak", async () => {
   const base = await mkdtemp(join(tmpdir(), "sops-trace-guard-"));
 
   const body = [
@@ -108,10 +108,7 @@ test("the untraceable prologue actually suppresses a traced leak", async (t) => 
     ["bash", BASH],
     ["zsh", ZSH],
   ]) {
-    if (!shell) {
-      t.diagnostic(`${shellName} not on PATH; skipping its leg`);
-      continue;
-    }
+    assert.ok(shell, `${shellName} must resolve for this test`);
     for (const guarded of [false, true]) {
       const path = join(base, `${shellName}-${guarded ? "guarded" : "plain"}.sh`);
       await writeFile(path, script(guarded));

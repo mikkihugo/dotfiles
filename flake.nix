@@ -357,8 +357,7 @@
         "mhugo" = mkHome "x86_64-linux" "";
       };
 
-      # Hydra flake project (fleet build fabric): main-push eval builds the devbox
-      # activation closure into the binary cache so repo-check can substitute.
+      # Hydra checks are independent jobs. Activation closures populate the fleet cache.
       hydraJobs = lib.genAttrs ["x86_64-linux"] (system: {
         checks = checks.${system};
         homeConfigurations-cc-se-sto-devbox-01-activationPackage =
@@ -402,16 +401,6 @@
                 ''}
                 touch "$out"
               '';
-            agent-direnv-queue =
-              pkgs.runCommand "dotfiles-agent-direnv-queue" {
-                nativeBuildInputs = with pkgs; [bash coreutils findutils gawk gnugrep gnused nodejs_26 python3 ripgrep util-linux zsh];
-              } ''
-                cd ${./.}
-                unset BASH_ENV ENV NIX_EVAL_QUEUE_STATE_DIR AGENT_DIRENV_SHELL_ENTRY
-                pattern='^((ordinary non-interactive shells|a moved flake|a legacy nix-direnv fallback|managed BASH_ENV|fill runs direnv allow|prebuilt-only shell consumers).*)$'
-                set -o pipefail
-                node --test --test-name-pattern "$pattern" scripts/test-stable-shell-path.mjs | tee "$out"
-              '';
             lau-home-profile = let
               home = homeConfigurations."cc-fr-lau-devbox-01".config;
               hostnamectl = pkgs.writeShellScriptBin "hostnamectl" ''
@@ -425,15 +414,6 @@
                   test "$(bash ${./scripts/current-home-profile})" = cc-fr-lau-devbox-01
                   touch "$out"
                 '';
-            codex-instructions =
-              pkgs.runCommand "codex-instructions-test" {
-                nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.tomlkit]))];
-              } ''
-                cp -r ${./.} source
-                chmod -R u+w source
-                python source/tests/test_codex_instructions.py
-                touch "$out"
-              '';
             format =
               pkgs.runCommand "dotfiles-format-check-${sys}" {
                 src = lib.cleanSource ./.;
@@ -481,6 +461,10 @@
             # The host `ergo` launcher, with its test suite: `nix flake check`
             # builds it, and that build runs `go test ./...`.
             ergo-launcher = ergoLauncher sys;
+          }
+          // import ./nix/script-checks.nix {
+            inherit pkgs homeConfigurations;
+            system = sys;
           }
           // lib.optionalAttrs (sys == "x86_64-linux") {
             session-path = let
@@ -556,14 +540,17 @@
         packages = with maintenance-pkgs; [
           go_1_27 # Engine contract (versions.json languages.go.attr)
           cargo # build and validate local Rust tools
-          nodejs_26 # run Node contract tests from the canonical repo check
+          nodejs_26 # run the deployed-wrapper check
           python314 # Engine contract (versions.json languages.python.attr)
-          nix-fast-build # parallel activation evaluation/build for `repo check`
+          nix-fast-build # parallel Nix evaluation and build tooling
           gnumake # native builds in the maintenance shell
           pkg-config # native dependency discovery for rust crates when needed
           sops # encrypt/decrypt secrets/api-keys.yaml
           age # age key generation and encryption backend
           ssh-to-age # derive age public key from SSH ed25519 key
+          alejandra # check Nix formatting
+          statix # lint Nix code
+          deadnix # detect unused Nix bindings
           shellcheck # lint shell scripts
           shfmt # format shell scripts
         ];

@@ -30,6 +30,18 @@ before making non-trivial changes.
 - Bump tool versions by editing `flake.nix` and committing the updated
   `flake.lock` (`nix flake update`).
 
+## Checks
+
+- Use `scripts/repo-check.sh --lint FILE...` for a changed-file lint pass.
+  The no-argument command runs two live checks using the local infra checkout
+  and installed shell wrapper, then returns their status.
+- Check the matching revision in Hydra for `x86_64-linux.checks.test-*`
+  and the Home Manager activation jobs. Keep builds off the devbox.
+- Register a new `scripts/test-*` in `nix/script-checks.nix` with its exact
+  input files and tools. Keep checks that require live host state in
+  `scripts/repo-check.sh` and document the dependency. See
+  [Repository checks](README.md#repository-checks).
+
 ## Structure
 
 - `config/` mirrors `$HOME` destinations, linked via `profiles/<name>/links.json`.
@@ -57,11 +69,10 @@ when ignored, and otherwise refused by name; a staged or jj intent-to-add
 entry is not a commit, and an uncommitted edit or mode change to a committed
 secret-like file refuses. The helper prints exactly one
 reference or nothing, and uses the profile's git and jj before PATH (agent
-VCS shims). `hms`, the `home-manager` wrapper, `.envrc`, bootstrap and
-repo-check all go through it. Falsifier: `scripts/test-flake-source.sh`
-admits an excluded fixture, an uncommitted secret or uncommitted content in a
-committed one, or drops its explicit
-exception. Direct `path:.` or a bare checkout path bypasses this boundary.
+VCS shims). `hms`, the `home-manager` wrapper, `.envrc` and bootstrap all go
+through it. Falsifier: `scripts/test-flake-source.sh` admits an excluded
+fixture, an uncommitted secret or uncommitted content in a committed one,
+or drops its explicit exception. Direct `path:.` or a bare checkout path bypasses this boundary.
 
 ## Flake checks
 

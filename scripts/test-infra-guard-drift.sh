@@ -28,8 +28,8 @@ canonical_nix="$canonical_root/hosts/_shared/direnv-export-shell-guard.nix"
 canonical_sh="$canonical_root/scripts/lib/direnv-export-shell-guard.sh"
 
 if [[ ! -f "$canonical_nix" || ! -f "$canonical_sh" ]]; then
-	printf 'skip: canonical guard not present under %s (host without the infra checkout)\n' "$canonical_root"
-	exit 0
+	printf 'infra-guard-drift: canonical guard missing under %s (set INFRA_ROOT to the infra checkout)\n' "$canonical_root" >&2
+	exit 1
 fi
 
 normalize() {

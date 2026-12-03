@@ -487,7 +487,7 @@ test("the Home Manager wrapper preserves an explicitly requested flake", async (
   );
 });
 
-test("the maintenance shell supplies every executable used by the canonical check", async () => {
+test("the maintenance shell supplies the local check toolchain", async () => {
   const flake = await source("flake.nix");
   const entries = listBody(
     flake,
@@ -495,7 +495,7 @@ test("the maintenance shell supplies every executable used by the canonical chec
     "maintenance devShell packages",
   );
 
-  for (const name of ["nodejs_26", "python314", "nix-fast-build"]) {
+  for (const name of ["nodejs_26", "alejandra", "statix", "deadnix", "shellcheck", "shfmt"]) {
     assert.match(entries, packageEntry(name), `maintenance shell is missing ${name}`);
   }
 
@@ -719,11 +719,9 @@ test("dotfiles activation resolves the owner function under zsh as well as bash"
   const cache = join(fixture, "nix/cache");
   await mkdir(cache, { recursive: true });
   const provider = join(cache, "org-nix-config.sh");
-  const hasZsh = spawnSync("zsh", ["--version"], { encoding: "utf8" }).status === 0;
-  const shells = hasZsh ? ["bash", "zsh"] : ["bash"];
   for (const callback of ["repository_operator", "repository_manager"]) {
     await writeFile(provider, `${callback}_org_nix_config_activate() { export NIX_CONFIG=fixture; }\n`);
-    for (const shell of shells) {
+    for (const shell of ["bash", "zsh"]) {
       const result = spawnSync(shell, ["-c", `source "$1" || exit $?; [[ "$NIX_CONFIG" == fixture* ]]`, shell, join(contractRoot, ".nix/direnv.sh")], {
         env: { ...process.env, BASH_ENV: "", HOME: fixture, REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT: fixture }, encoding: "utf8",
       });
@@ -758,29 +756,13 @@ test("dotfiles flake does not import ace-coder or the GPU worker", async () => {
   assert.doesNotMatch(shell, /promote-ace-coder/);
 });
 
-test("repo check delegates to the single repository check implementation", async () => {
-  // After the just-removal migration, `justfile` no longer exists; the
-  // canonical agent entry point is the native operator (`ergo`). The bootstrap
-  // contracts below still apply: scripts/repo-check.sh must run the full gate
-  // and the bootstrap references it from both `ergo check` and the
-  // scripts/repo-maintenance.sh sync-mise-upgrade helper.
+test("repo check delegates repository tests and activation to Hydra", async () => {
   const check = await source("scripts/repo-check.sh");
-  for (const expected of [
-    "scripts/test-ergo-vcs.sh",
-    "scripts/test-codex-standalone.py",
-    "scripts/test-tabby-terminal.mjs",
-    "scripts/test-detect-secrets-work-packet-filter.mjs",
-    "scripts/test-jcode-lane-settle-retirement.mjs",
-    "scripts/test-nix-tooling.mjs",
-  ]) {
-    assert.match(check, new RegExp(expected.replaceAll(".", "\\.")), `repo check omits ${expected}`);
-  }
-  assert.match(check, /profile="\$\("\$root\/scripts\/current-home-profile"\)"/);
-  assert.doesNotMatch(check, /homeConfigurations\.cc-se-sto-devbox-01/);
-  assert.match(check, /check_stage activation-package-build build_activation_package/);
-  assert.match(check, /org2nix build --no-link --print-out-paths/);
-  assert.match(check, /source \"\$root\/scripts\/org2nix.sh\"/);
-  assert.doesNotMatch(check, /nix-fast-build\s+--flake/);
+  const flake = await source("flake.nix");
+  assert.match(check, /https:\/\/hydra\.centralcloud\.net/);
+  assert.match(flake, /checks = checks\.\$\{system\};/);
+  assert.match(flake, /import \.\/nix\/script-checks\.nix/);
+  assert.doesNotMatch(check, /activationPackage|activation-package-build|\bnix (?:eval|build|flake)|\borg2nix\b|\bnix-fast-build\b/);
 });
 
 test("otel-env.sh resolves OTLP helpers without mutating caller PATH", async () => {
@@ -834,7 +816,7 @@ test("Claude Code remains native-installer-owned outside Home Manager", async ()
 // ~/.local/bin/jcode and both listed a derivation named "jcode", producing a
 // conflicting home.file definition and then a buildEnv "conflicting subpath".
 // These scanners are deliberately textual so the next such pair fails in
-// `repo check` in milliseconds instead of during `land`.
+// the Hydra check before an activation build can ship it.
 //
 // Known blind spots — a flagged duplicate needs triage, not an automatic bug
 // verdict, and a clean run is not proof that no collision exists:

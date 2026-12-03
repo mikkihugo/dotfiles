@@ -117,9 +117,9 @@ class MergeTest(unittest.TestCase):
 
     def activation_function(self, name):
         source = (ROOT / 'home/modules/agent-instructions.nix').read_text()
-        start = source.index(f'    {name}() {{')
-        end = source.index('\n    }', start) + len('\n    }')
-        return source[start:end]
+        function = re.search(rf'^( +){name}\(\) \{{\n.*?^\1}}$', source, re.MULTILINE | re.DOTALL)
+        self.assertIsNotNone(function, name)
+        return function.group()
 
     def shell(self, script):
         return subprocess.run(['bash', '-e', '-c', script], env=os.environ.copy(),

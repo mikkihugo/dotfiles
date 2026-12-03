@@ -38,7 +38,7 @@ test("live config does not call retired *.infra.centralcloud.com endpoints", () 
     ],
     { cwd: repoRoot, encoding: "utf8" },
   );
-  assert.notEqual(result.status, 2, result.stderr);
+  assert.ok(result.status === 0 || result.status === 1, result.error ?? result.stderr);
   const hits = liveHits(result.stdout ?? "");
   assert.deepEqual(hits, [], hits.join("\n"));
 });

@@ -2,6 +2,9 @@
 
 ## 2026-08-08 — repo-check nix gate whitelists activation-referenced scripts by exact name
 
+The local activation gate described here was retired when validation moved to
+[Hydra repository checks](README.md#repository-checks).
+
 - Observed: `scripts/repo-check.sh` decides whether to build the activation package from `nix_gate_path_re`, which lists non-nix inputs individually (`^scripts/codex-preferences$`). A new script referenced from a module via `${../../scripts/…}` changes the activation package but does not match the pattern, so `just check` skips the build gate for the very change that introduced it.
 - Consumer impact: any future activation hook that calls a new script silently escapes the build gate until someone remembers to extend the regex; the failure mode is a green `just check` on a change that cannot evaluate.
 - Evidence: adding `scripts/merge-authorized-keys` required extending `nix_gate_path_re` in the same commit; without it the diff matched only `^home/` for the module edit, and a scripts-only follow-up commit would have skipped the build entirely.

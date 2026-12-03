@@ -161,3 +161,22 @@ explicitly). Agent doctrine: Purpose skill `nix-dev-tooling`.
 Also on PATH (see `nix-dev-tooling` runbook): `nom` (`nb`/`nd`/`ns` aliases), `nvd` (via `hms`), `nix-tree`, `nix-locate`.
 
 Run manually: `lefthook run pre-commit`
+
+## Repository checks
+
+Use `scripts/repo-check.sh --lint FILE...` for a changed-file pass with
+Alejandra, statix, deadnix, ShellCheck and shfmt. With no arguments,
+`scripts/repo-check.sh` runs the two checks that need live host state. The
+infra guard comparison reads the canonical files from `INFRA_ROOT` (defaults
+to `/srv/infra`). The deployed shell check reads the current user's installed
+`~/.local/share/stable-shell/bash` and checks its interpreter. Missing host
+inputs fail the corresponding check. `--help` prints usage.
+
+For the matching revision, find the script tests under
+`x86_64-linux.checks.test-*` in [Hydra](https://hydra.centralcloud.net). Each
+test owns one derivation and a declared source fileset in
+`nix/script-checks.nix`. The two retired-surface scans need the files they
+search across the repository. The format, statix and deadnix Hydra jobs lint
+the whole tree. Activation packages and the Go launcher's tests also run in
+Hydra. To inspect one test's derivation without building it, run
+`nix eval --raw .#checks.x86_64-linux.test-flake-source.drvPath`.

@@ -6,6 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import test from "node:test";
+import { wrapperDefects } from "./lib/stable-shell-wrapper.mjs";
+
+const sh = process.env.DOTFILES_TEST_SH ?? "/bin/sh";
 
 test("stable shell preserves the caller PATH ahead of Home Manager defaults", async () => {
   const source = await readFile("home/modules/stable-shell.nix", "utf8");
@@ -97,13 +100,14 @@ test("ordinary non-interactive shells enter direnv once with a bounded wait", as
   const bin = join(base, "bin");
   const log = join(base, "direnv.log");
   await Promise.all([mkdir(repoA), mkdir(repoB), mkdir(bin)]);
+  await installSnapshotStripper(base);
   await Promise.all([
     writeFile(join(repoA, ".envrc"), "export REPO=A\n"),
     writeFile(join(repoB, ".envrc"), "export REPO=B\n"),
   ]);
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\nif [ "$1" = export ]; then printf 'export DIRENV_TEST_LOADED=1\\n'; fi\n`,
+    `#!${sh}\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\nif [ "$1" = export ]; then printf 'export DIRENV_TEST_LOADED=1\\n'; fi\n`,
     { mode: 0o755 },
   );
 
@@ -111,6 +115,7 @@ test("ordinary non-interactive shells enter direnv once with a bounded wait", as
   await mkdir(xdgRuntime);
   const env = {
     ...process.env,
+    HOME: base,
     PATH: `${bin}:/run/current-system/sw/bin:${process.env.PATH}`,
     DIRENV_TEST_LOG: log,
     DIRENV_DIR: `-${repoA}`,
@@ -181,40 +186,14 @@ test("Home Manager uses direnv-instant for interactive shells", async () => {
   assert.doesNotMatch(bootstrap, /grep -Eq "direnv\(-instant\)\? hook"/);
 });
 
-test("the NixOS devbox is the sole interactive direnv hook authority", {
-  skip: process.env.RUN_NIX_EVAL_TESTS !== "1",
-}, async () => {
-  const homeModule = await readFile("home/modules/shell.nix", "utf8");
-
-  assert.match(
-    homeModule,
-    /nixosOwnsInteractiveDirenv = builtins\.elem \(lib\.toLower hostname\) \["cc-se-sto-devbox-01" "cc-fr-lau-devbox-01"\]/,
-  );
-  assert.match(homeModule, /enableBashIntegration = !nixosOwnsInteractiveDirenv/);
-  assert.match(homeModule, /enableZshIntegration = !nixosOwnsInteractiveDirenv/);
-
-  for (const [profile, expected] of [
-    ["cc-se-sto-devbox-01", false],
-    ["cc-fr-lau-devbox-01", false],
-    // direnv-instant disables programs.direnv bash/zsh hooks on every profile
-    // so it can own the interactive path. The generic mhugo fallback is not
-    // a second hook authority.
-    ["mhugo", false],
-  ]) {
-    for (const integration of ["enableBashIntegration", "enableZshIntegration"]) {
-      const evaluated = spawnSync(
-        "nix",
-        [
-          "eval",
-          "--json",
-          `.#homeConfigurations.${profile}.config.programs.direnv.${integration}`,
-        ],
-        { encoding: "utf8" },
-      );
-      assert.equal(evaluated.status, 0, evaluated.stderr);
-      assert.equal(JSON.parse(evaluated.stdout), expected, `${profile} ${integration}`);
-    }
-  }
+test("the NixOS devbox is the sole interactive direnv hook authority", () => {
+  const integrations = JSON.parse(process.env.DOTFILES_DIRENV_INTEGRATIONS);
+  const disabled = { enableBashIntegration: false, enableZshIntegration: false };
+  assert.deepEqual(integrations, {
+    "cc-se-sto-devbox-01": disabled,
+    "cc-fr-lau-devbox-01": disabled,
+    mhugo: disabled,
+  });
 });
 
 test("Home Manager exports BASH_ENV for login and systemd user sessions", async () => {
@@ -239,7 +218,7 @@ test("BASH_ENV path hook enters direnv once for Claude/Codex bash -c", async () 
   await symlink(process.cwd(), join(home, ".dotfiles"));
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\nif [ "$1" = export ]; then printf 'export IN_NIX_SHELL=impure\\nexport DIRENV_DIR=-${repo}\\n'; fi\n`,
+    `#!${sh}\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\nif [ "$1" = export ]; then printf 'export IN_NIX_SHELL=impure\\nexport DIRENV_DIR=-${repo}\\n'; fi\n`,
     { mode: 0o755 },
   );
 
@@ -289,6 +268,11 @@ test("BASH_ENV path hook enters direnv once for Claude/Codex bash -c", async () 
   assert.equal(await readFile(log, "utf8"), "export bash\n");
 });
 
+async function installSnapshotStripper(base) {
+  await mkdir(join(base, ".dotfiles/shell/bash"), { recursive: true });
+  await symlink(join(process.cwd(), "shell/bash/direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/direnv-strip-snapshot.py"));
+}
+
 test("dump cache hit evals without direnv allow or export", async () => {
   const base = await mkdtemp(join(tmpdir(), "direnv-dump-cache-"));
   const repo = join(base, "repo");
@@ -296,15 +280,17 @@ test("dump cache hit evals without direnv allow or export", async () => {
   const runtime = join(base, "runtime");
   const log = join(base, "direnv.log");
   await Promise.all([mkdir(repo), mkdir(bin), mkdir(runtime)]);
+  await installSnapshotStripper(base);
   await writeFile(join(repo, ".envrc"), "export DIRENV_TEST_REPO=1\n");
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\nif [ "$1" = export ]; then printf 'export DIRENV_TEST_LOADED=1\\nexport IN_NIX_SHELL=impure\\n'; fi\n`,
+    `#!${sh}\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\nif [ "$1" = export ]; then printf 'export DIRENV_TEST_LOADED=1\\nexport IN_NIX_SHELL=impure\\n'; fi\n`,
     { mode: 0o755 },
   );
 
   const env = {
     ...process.env,
+    HOME: base,
     PATH: `${bin}:${process.env.PATH}`,
     DIRENV_TEST_LOG: log,
     XDG_RUNTIME_DIR: runtime,
@@ -352,12 +338,11 @@ const staleFixture = async (prefix) => {
   await Promise.all([mkdir(repo), mkdir(bin), mkdir(runtime)]);
   await writeFile(join(repo, ".envrc"), "use flake\n");
   await writeFile(join(repo, "flake.lock"), "gen1");
-  await mkdir(join(base, ".dotfiles/shell/bash"), { recursive: true });
-  await symlink(join(process.cwd(), "shell/bash/direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/direnv-strip-snapshot.py"));
+  await installSnapshotStripper(base);
   // Each export reports both the generation it saw and its admission mode.
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"
+    `#!${sh}\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"
 if [ "$1" = export ]; then
   printf 'export DIRENV_TEST_GEN=%s;export DIRENV_TEST_ENTRY=%s;%s\\n' "$(cat flake.lock)" "\${NIX_DIRENV_SHELL_ENTRY:-strict}" "\${DIRENV_TEST_EXTRA:-}"
   if [ "\${NIX_DIRENV_SHELL_ENTRY:-strict}" = agent ]; then
@@ -448,12 +433,13 @@ test("fill runs direnv allow only when the envrc proves blocked", async () => {
   const runtime = join(base, "runtime");
   const log = join(base, "direnv.log");
   await Promise.all([mkdir(repo), mkdir(bin), mkdir(runtime)]);
+  await installSnapshotStripper(base);
   await writeFile(join(repo, ".envrc"), "export DIRENV_TEST_REPO=1\n");
   // Stand-in direnv modeling the real gate: export fails while blocked (no
   // stamp) and succeeds after `direnv allow`.
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh
+    `#!${sh}
 printf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"
 if [ "$1" = allow ]; then : > "$DIRENV_TEST_STAMP"; fi
 if [ "$1" = export ]; then
@@ -466,6 +452,7 @@ fi
 
   const env = {
     ...process.env,
+    HOME: base,
     PATH: `${bin}:${process.env.PATH}`,
     DIRENV_TEST_LOG: log,
     DIRENV_TEST_STAMP: join(base, "stamp"),
@@ -525,7 +512,7 @@ test("enter-once sentinel is scoped to the repository root", async () => {
   ]);
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\n`,
+    `#!${sh}\nprintf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"\n`,
     { mode: 0o755 },
   );
 
@@ -567,7 +554,7 @@ test("directories without an envrc skip direnv entirely", async () => {
   await mkdir(bin);
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nprintf '%s\n' "$*" >> "$DIRENV_TEST_LOG"\n`,
+    `#!${sh}\nprintf '%s\n' "$*" >> "$DIRENV_TEST_LOG"\n`,
     { mode: 0o755 },
   );
   const env = {
@@ -595,10 +582,11 @@ test("dump fill strips one-line DIRENV_DIFF and DIRENV_WATCHES", async () => {
   const runtime = join(base, "runtime");
   const log = join(base, "direnv.log");
   await Promise.all([mkdir(repo), mkdir(bin), mkdir(runtime)]);
+  await installSnapshotStripper(base);
   await writeFile(join(repo, ".envrc"), "export KEEP_ME=1\n");
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh
+    `#!${sh}
 printf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"
 if [ "$1" = export ]; then
   printf "export KEEP_ME=1;unset SCCACHE_CACHE_SIZE;export DIRENV_DIFF=$'eJzpoison';export DIRENV_WATCHES=$'eJzwatch';export IN_NIX_SHELL=impure;export DIRENV_DIR=-%s;" "$PWD"
@@ -609,6 +597,7 @@ fi
 
   const env = {
     ...process.env,
+    HOME: base,
     PATH: `${bin}:${process.env.PATH}`,
     DIRENV_TEST_LOG: log,
     XDG_RUNTIME_DIR: runtime,
@@ -664,10 +653,11 @@ test("dump whose recorded root no longer has envrc is not reused", async () => {
   const runtime = join(base, "runtime");
   const log = join(base, "direnv.log");
   await Promise.all([mkdir(repo), mkdir(bin), mkdir(runtime)]);
+  await installSnapshotStripper(base);
   await writeFile(join(repo, ".envrc"), "export KEEP_ME=1\n");
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh
+    `#!${sh}
 printf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"
 if [ "$1" = export ]; then
   printf "export KEEP_ME=1;export IN_NIX_SHELL=impure;export DIRENV_DIR=-%s;" "$PWD"
@@ -678,6 +668,7 @@ fi
 
   const env = {
     ...process.env,
+    HOME: base,
     PATH: `${bin}:${process.env.PATH}`,
     DIRENV_TEST_LOG: log,
     XDG_RUNTIME_DIR: runtime,
@@ -733,7 +724,7 @@ test("a cached dump that carries only direnv bookkeeping is not reused", async (
   const { repo, run, dumps } = await staleFixture("direnv-bookkeeping-dump-");
 
   const first = await run();
-  assert.equal(first.stdout, "gen1", "the first fill publishes the environment");
+  assert.equal(first.stdout, "gen1 strict gone exact", "the first fill publishes the environment");
   const names = await dumps();
   assert.equal(names.length, 1, "the first fill publishes exactly one dump");
 
@@ -745,7 +736,7 @@ test("a cached dump that carries only direnv bookkeeping is not reused", async (
   );
 
   const second = await run();
-  assert.equal(second.stdout, "gen1", "a bookkeeping-only dump must not be reused");
+  assert.equal(second.stdout, "gen1 strict gone exact", "a bookkeeping-only dump must not be reused");
   assert.match(
     await readFile(dumpPath, "utf8"),
     /DIRENV_TEST_GEN=gen1/,
@@ -764,8 +755,7 @@ test("dump miss drops leftover flock locks without a matching dump", async () =>
   await mkdir(cacheDir);
   await writeFile(join(repo, ".envrc"), "export KEEP_ME=1\n");
   await writeFile(join(cacheDir, "orphan.lock"), "");
-  await mkdir(join(base, ".dotfiles/shell/bash"), { recursive: true });
-  await symlink(join(process.cwd(), "shell/bash/direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/direnv-strip-snapshot.py"));
+  await installSnapshotStripper(base);
   const twoHoursAgo = new Date(Date.now() - 2 * 3600 * 1000);
   await utimes(join(cacheDir, "orphan.lock"), twoHoursAgo, twoHoursAgo);
   // A fresh lock with no dump may belong to a fill that has opened but not yet
@@ -773,7 +763,7 @@ test("dump miss drops leftover flock locks without a matching dump", async () =>
   await writeFile(join(cacheDir, "in-flight.lock"), "");
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh
+    `#!${sh}
 printf '%s\\n' "$*" >> "$DIRENV_TEST_LOG"
 if [ "$1" = export ]; then
   printf "export KEEP_ME=1;export IN_NIX_SHELL=impure;export DIRENV_DIR=-%s;" "$PWD"
@@ -821,18 +811,19 @@ test("a dump that froze a truncated PATH cannot strip the caller's tool dirs", a
   const caller = join(base, "caller-only");
   const runtime = join(base, "runtime");
   await Promise.all([mkdir(repo), mkdir(bin), mkdir(caller), mkdir(runtime)]);
+  await installSnapshotStripper(base);
   await writeFile(join(repo, ".envrc"), "# test\n");
 
   // Stand-in direnv: its export replaces PATH wholesale and drops `caller`.
   await writeFile(
     join(bin, "direnv"),
-    `#!/bin/sh\nif [ "$1" = export ]; then printf "export PATH='%s'\\n" "${bin}:/usr/bin"; fi\n`,
+    `#!${sh}\nif [ "$1" = export ]; then printf "export TEST_TRUNCATED_PATH_APPLIED=1;export PATH='%s'\\n" "${bin}:/usr/bin"; fi\n`,
     { mode: 0o755 },
   );
 
   const env = {
     ...process.env,
-    HOME: process.env.HOME,
+    HOME: base,
     PATH: `${caller}:${bin}:${process.env.PATH}`,
     XDG_RUNTIME_DIR: runtime,
   };
@@ -845,12 +836,14 @@ test("a dump that froze a truncated PATH cannot strip the caller's tool dirs", a
 
   const run = spawnSync(
     "bash",
-    ["-c", '. "$1"; printf "%s" "$PATH"', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")],
+    ["-c", '. "$1"; printf "%s\n%s" "${TEST_TRUNCATED_PATH_APPLIED:-0}" "$PATH"', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")],
     { cwd: repo, encoding: "utf8", env },
   );
   assert.equal(run.status, 0);
+  const [applied, path] = run.stdout.split("\n");
+  assert.equal(applied, "1", "the truncated dump must be applied");
   assert.ok(
-    run.stdout.split(":").includes(caller),
+    path.split(":").includes(caller),
     `caller PATH entry was dropped by the applied environment: ${run.stdout}`,
   );
 });
@@ -869,7 +862,7 @@ test("an interactive direnv-instant apply cannot strip the caller's tool dirs", 
   const hook = spawnSync("direnv-instant", ["hook", "bash"], { encoding: "utf8" });
   assert.equal(hook.status, 0, "direnv-instant must resolve for this test");
   await writeFile(join(bin, "direnv-instant"),
-    '#!/bin/sh\nif [ "$1" = hook ]; then cat "$0.hook"; fi\nexit 0\n', { mode: 0o755 });
+    `#!${sh}\nif [ "$1" = hook ]; then cat "$0.hook"; fi\nexit 0\n`, { mode: 0o755 });
   await writeFile(join(bin, "direnv-instant.hook"), hook.stdout);
 
   const startup = (apply) => [
@@ -951,36 +944,6 @@ fj
 // over home/modules/stable-shell.nix alone therefore cannot catch a recurrence:
 // the invariant has to be asserted over the artifact, whoever wrote it.
 
-import { accessSync, constants, existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-
-// Returns the reasons `text` is not a safely executable wrapper. Pure over the
-// text plus an executable-file predicate, so it is exercised by the fixtures
-// below whether or not a deployed wrapper exists on this host.
-export function wrapperDefects(text, isExecutable) {
-  const defects = [];
-  const [shebang = ""] = text.split("\n", 1);
-  if (!shebang.startsWith("#!")) {
-    defects.push("no shebang");
-  } else {
-    const interp = shebang.slice(2).trim().split(/\s+/)[0] ?? "";
-    if (!interp.startsWith("/")) defects.push(`relative interpreter: ${interp}`);
-    else if (!isExecutable(interp)) defects.push(`interpreter not executable: ${interp}`);
-  }
-  // The final exec hands off to the real bash; a relative target re-enters the
-  // wrapper through PATH instead of leaving it.
-  const execLine = text
-    .split("\n")
-    .filter((l) => /^\s*exec\s/.test(l))
-    .pop();
-  if (!execLine) defects.push("no exec line");
-  else {
-    const target = (execLine.match(/^\s*exec\s+"?([^"\s]+)"?/) ?? [])[1] ?? "";
-    if (!target.startsWith("/")) defects.push(`relative exec target: ${target}`);
-  }
-  return defects;
-}
-
 const BROKEN_2026_09_20 = '#!bash\nexec bash "$@"\n';
 const HEALTHY_SAMPLE = '#!/nix/store/x-bash/bin/bash\nexec "/nix/store/x-bash/bin/bash" "$@"\n';
 
@@ -1002,23 +965,6 @@ test("wrapper validator rejects a shebang pointing at a missing interpreter", ()
   assert.deepEqual(wrapperDefects(HEALTHY_SAMPLE, () => false), [
     "interpreter not executable: /nix/store/x-bash/bin/bash",
   ]);
-});
-
-test("the deployed agent-shell wrapper is executable on this host", () => {
-  const stable = join(homedir(), ".local/share/stable-shell/bash");
-  if (!existsSync(stable)) {
-    // Absent in CI and in sandboxes; the fixtures above still exercise the rule.
-    return;
-  }
-  const defects = wrapperDefects(readFileSync(stable, "utf8"), (p) => {
-    try {
-      accessSync(p, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  assert.deepEqual(defects, [], `${stable} is not safely executable`);
 });
 
 test("stable-shell.nix generators never emit a relative interpreter", async () => {

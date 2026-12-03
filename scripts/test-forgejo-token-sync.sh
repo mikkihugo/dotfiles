@@ -29,8 +29,8 @@ fail() {
 	exit 1
 }
 
-cat >"$tmp/bao" <<'STUB'
-#!/usr/bin/env bash
+printf '#!%s\n' "$BASH" >"$tmp/bao"
+cat >>"$tmp/bao" <<'STUB'
 case "${STUB_MODE:-ok}" in
 ok) printf '%s' "${STUB_TOKEN:-NEWTOKEN-0123456789abcdef0123456789abcdef}" ;;
 empty) ;;

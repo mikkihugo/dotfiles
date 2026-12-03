@@ -2,7 +2,7 @@
 # Purpose: pin the repository's single VCS surface. The Bash facade
 #   (`scripts/repo-vcs.sh` and its contract battery) is retired: the native
 #   operator (`ergo`) is the only VCS surface this repository exposes.
-# Consumer: scripts/repo-check.sh (the dotfiles publish gate).
+# Consumer: checks.<system>.test-ergo-vcs (the dotfiles publish gate).
 # Failure boundary: a retired facade or a second VCS spelling creeps back into
 #   a consumer file, two surfaces drift, and an agent picks the wrong one.
 # Falsifier: re-add `scripts/repo-vcs.sh`, or point a consumer file at

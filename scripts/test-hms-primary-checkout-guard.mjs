@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
+const bash = process.env.DOTFILES_TEST_BASH ?? "/usr/bin/env bash";
+
 async function extractHmsBody() {
   const source = await readFile("home/modules/shell.nix", "utf8");
   const match = source.match(/\n\s*hms = ''([\s\S]*?)'';/);
@@ -27,12 +29,12 @@ async function runHms({ branch, dirty, admissionFails = false }) {
 
   await writeFile(
     join(bin, "git"),
-    `#!/usr/bin/env bash\nif [ "$1" = "-C" ]; then\n  shift 2\n  case "$1" in\n    rev-parse) echo "$TEST_BRANCH" ;;\n    status) [ -n "$TEST_DIRTY" ] && printf '%s\\n' $TEST_DIRTY || true ;;\n  esac\nfi\n`,
+    `#!${bash}\nif [ "$1" = "-C" ]; then\n  shift 2\n  case "$1" in\n    rev-parse) echo "$TEST_BRANCH" ;;\n    status) [ -n "$TEST_DIRTY" ] && printf '%s\\n' $TEST_DIRTY || true ;;\n  esac\nfi\n`,
   );
-  await writeFile(join(bin, "nh"), `#!/usr/bin/env bash\necho "nh called: $*" >> "$NH_LOG"\n`);
+  await writeFile(join(bin, "nh"), `#!${bash}\necho "nh called: $*" >> "$NH_LOG"\n`);
   await writeFile(
     join(home, ".dotfiles", "scripts", "current-home-profile"),
-    `#!/usr/bin/env bash\necho fakeprofile\n`,
+    `#!${bash}\necho fakeprofile\n`,
   );
   await Promise.all([
     chmod(join(bin, "git"), 0o755),

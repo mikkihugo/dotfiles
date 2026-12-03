@@ -8,9 +8,11 @@
   pkgs,
   lib,
   toolchain,
+  purposeTool,
   ...
 }: let
   inherit (toolchain) pythonWithYaml;
+  pythonWithMcp = pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit]);
   USER_TOOL_PATH = "${config.home.homeDirectory}/.local/bin:${config.home.homeDirectory}/.npm-global/bin";
 in {
   home.activation = {
@@ -304,13 +306,19 @@ in {
     # templates remain repository-owned and must never be rendered with secrets
     # by Home Manager.
     normalizeGlobalMcpConfigs = lib.hm.dag.entryAfter ["installPackages"] ''
-      ${pythonWithYaml}/bin/python3 - <<'PY'
+      ${pythonWithMcp}/bin/python3 - <<'PY'
       import json
+      import os
+      import tempfile
+      import tomllib
+      import tomlkit
       from pathlib import Path
       import yaml
 
       home = Path.home()
       gateway_url = "http://mcp-gateway.svc/mcp"
+      purpose_command = "${purposeTool}/bin/purpose"
+      purpose_stdio = {"command": purpose_command, "args": []}
       # Stale MCP server keys from earlier wiring — these used to be the
       # canonical name in every client config and are still found in live
       # files from before the migration. After writing the current key,
@@ -337,6 +345,46 @@ in {
               "disabled": False,
           }
       }
+
+      for registry in (generic, typed_http):
+          registry["purpose_tool"] = purpose_stdio
+      copilot["purpose_tool"] = {**purpose_stdio, "type": "stdio", "tools": ["*"]}
+      factory["purpose_tool"] = {**purpose_stdio, "type": "stdio", "disabled": False}
+      opencode["purpose_tool"] = {"type": "local", "command": [purpose_command]}
+
+      # Codex owns this mutable file. Change only this server and validate the
+      # complete parsed result before an atomic replacement.
+      codex_path = home / ".codex" / "config.toml"
+      if codex_path.is_symlink() or codex_path.parent.is_symlink():
+          print(f"WARNING: {codex_path} is symlinked; left unchanged", flush=True)
+      else:
+          try:
+              original = codex_path.read_bytes() if codex_path.exists() else b""
+              before = tomllib.loads(original.decode("utf-8"))
+              document = tomlkit.parse(original.decode("utf-8"))
+              if "mcp_servers" not in document:
+                  document["mcp_servers"] = tomlkit.table()
+              document["mcp_servers"]["purpose_tool"] = {"command": purpose_command}
+              rendered = tomlkit.dumps(document)
+              after = tomllib.loads(rendered)
+              expected = dict(before)
+              expected["mcp_servers"] = dict(before.get("mcp_servers", {}))
+              expected["mcp_servers"]["purpose_tool"] = {"command": purpose_command}
+              if after != expected:
+                  raise ValueError("unrelated Codex configuration changed")
+              codex_path.parent.mkdir(parents=True, exist_ok=True)
+              fd, tmp = tempfile.mkstemp(dir=codex_path.parent, prefix=".config.toml.")
+              try:
+                  with os.fdopen(fd, "w", encoding="utf-8") as output:
+                      output.write(rendered)
+                  if (codex_path.read_bytes() if codex_path.exists() else b"") != original:
+                      raise ValueError("Codex configuration changed during merge")
+                  os.replace(tmp, codex_path)
+              finally:
+                  if os.path.exists(tmp):
+                      os.unlink(tmp)
+          except (OSError, ValueError, TypeError) as exc:
+              print(f"WARNING: {codex_path} left unchanged: {exc}", flush=True)
 
       specs = [
           (home / ".mcp.json", "mcpServers", generic),
@@ -475,6 +523,10 @@ in {
               extensions = {}
               goose_config["extensions"] = extensions
           extensions["ccgw"] = goose_mcp_entry
+          extensions["purpose_tool"] = {
+              "name": "purpose_tool", "type": "stdio", "cmd": purpose_command,
+              "args": [], "enabled": True,
+          }
           for stale in STALE_MCP_KEYS:
               extensions.pop(stale, None)
           extensions["summon"] = {
@@ -523,6 +575,7 @@ in {
 
       nanobot_path = home / ".nanobot" / "config.json"
       nanobot_mcp = {
+          "purpose_tool": purpose_stdio,
           "ccgw": {
               "type": "streamableHttp",
               "url": gateway_url,

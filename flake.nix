@@ -123,15 +123,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # singularity-engine: consumed ONLY for the repository-operator ELF
-    # (`packages.ergo`), re-exported below as `packages.<system>.ergo`. One
-    # derivation, built once in Engine; the host `ergo` launcher resolves
-    # this attribute when a checkout ships no launcher. Do NOT use this input
-    # for anything else —
-    # evaluation cost and lock churn stay bounded to the operator.
+    # Keep Engine's own nixpkgs lock so its Hydra-built packages retain the
+    # same store paths here. Used for ergo and the Purpose Tool bootstrap.
     singularity-engine = {
       url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine";
-      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
@@ -290,6 +285,8 @@
           // {
             targetSystem = sys;
             ergo = singularity-engine.packages.${sys}.ergo;
+            purposeTool = singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default;
+            purposeSkills = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
             ergoLauncher = ergoLauncher sys;
             inherit hostname toolchain;
           };

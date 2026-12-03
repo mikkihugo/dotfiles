@@ -32,6 +32,7 @@
 {
   lib,
   pkgs,
+  purposeSkills,
   ...
 }: let
   pythonWithTomlkit = pkgs.python3.withPackages (pythonPackages: [pythonPackages.tomlkit]);
@@ -61,6 +62,14 @@ in {
           source = ../../config/claude/rules;
           recursive = true;
           force = true;
+        };
+        ".agents/skills/using-skills" = {
+          source = purposeSkills + "/using-skills";
+          recursive = true;
+        };
+        ".agents/skills/purpose-first" = {
+          source = purposeSkills + "/purpose-first";
+          recursive = true;
         };
       }
       // codexAgentRoleLinks;

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// TODO(refactor): split the direnv queue and dump-cache contracts from the stable-shell wrapper and PATH contracts
 
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
@@ -186,7 +187,19 @@ test("Home Manager uses direnv-instant for interactive shells", async () => {
   assert.doesNotMatch(bootstrap, /grep -Eq "direnv\(-instant\)\? hook"/);
 });
 
-test("the NixOS devbox is the sole interactive direnv hook authority", () => {
+test("the NixOS devbox is the sole interactive direnv hook authority", async () => {
+  const homeModule = await readFile("home/modules/shell.nix", "utf8");
+
+  assert.match(
+    homeModule,
+    /nixosOwnsInteractiveDirenv = builtins\.elem \(lib\.toLower hostname\) \["cc-se-sto-devbox-01" "cc-fr-lau-devbox-01"\]/,
+  );
+  assert.match(homeModule, /enableBashIntegration = !nixosOwnsInteractiveDirenv/);
+  assert.match(homeModule, /enableZshIntegration = !nixosOwnsInteractiveDirenv/);
+
+  // direnv-instant disables programs.direnv bash/zsh hooks on every profile so
+  // it can own the interactive path. The generic mhugo fallback is not a second
+  // hook authority.
   const integrations = JSON.parse(process.env.DOTFILES_DIRENV_INTEGRATIONS);
   const disabled = { enableBashIntegration: false, enableZshIntegration: false };
   assert.deepEqual(integrations, {

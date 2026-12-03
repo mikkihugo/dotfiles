@@ -1,3 +1,4 @@
+// TODO(refactor): split the Home Manager module contracts, the maintenance devShell contracts and the duplicate-definition scanners into separate test files
 import assert from "node:assert/strict";
 import { readdir, readFile, mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
@@ -487,7 +488,7 @@ test("the Home Manager wrapper preserves an explicitly requested flake", async (
   );
 });
 
-test("the maintenance shell supplies the local check toolchain", async () => {
+test("the maintenance shell supplies the Engine and local check toolchain", async () => {
   const flake = await source("flake.nix");
   const entries = listBody(
     flake,
@@ -495,7 +496,8 @@ test("the maintenance shell supplies the local check toolchain", async () => {
     "maintenance devShell packages",
   );
 
-  for (const name of ["nodejs_26", "alejandra", "statix", "deadnix", "shellcheck", "shfmt"]) {
+  // python314 is an Engine contract (versions.json languages.python.attr).
+  for (const name of ["nodejs_26", "python314", "nix-fast-build", "alejandra", "statix", "deadnix", "shellcheck", "shfmt"]) {
     assert.match(entries, packageEntry(name), `maintenance shell is missing ${name}`);
   }
 

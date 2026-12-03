@@ -218,7 +218,11 @@
     };
     test-nix-gate-script-coverage = bashTest {
       script = ../scripts/test-nix-gate-script-coverage.sh;
-      files = [../scripts/repo-check.sh];
+      # The reference scan resolves every relative path in home/, flake.nix and
+      # config/direnv against the repository, so the targets must be present.
+      files = [
+        (scannedTree (path: type: !(type == "directory" && builtins.elem (baseNameOf path) [".git" ".jj" "archive" "work"])))
+      ];
       env = {
         DOTFILES_TEST_SCRIPTS = lib.concatStringsSep "\n" (lib.filter (name: builtins.match "test-.+[.](sh|py|mjs)" name != null) (lib.attrNames (builtins.readDir ../scripts)));
         DOTFILES_TEST_CHECKS = lib.concatStringsSep "\n" (lib.attrNames scriptChecks);

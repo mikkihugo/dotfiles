@@ -8,9 +8,10 @@
   hostname ? "",
   ...
 }: let
+  grok = "${(import ../lib/agent-cli.nix).bin}/grok";
   leaderSupervisor = pkgs.writeShellScript "grok-leader-supervisor" ''
     reachable() {
-      "$HOME/.local/bin/grok" leader list 2>&1 | ${pkgs.gnugrep}/bin/grep -Fq Reachable
+      "$HOME/${grok}" leader list 2>&1 | ${pkgs.gnugrep}/bin/grep -Fq Reachable
     }
     if reachable; then
       while reachable; do
@@ -18,7 +19,7 @@
       done
       exit 1
     fi
-    exec "$HOME/.local/bin/grok" agent leader --no-exit-on-disconnect \
+    exec "$HOME/${grok}" agent leader --no-exit-on-disconnect \
       --relay-on-demand --grok-ws-url wss://code.grok.com/ws/code-agent \
       --grok-ws-origin https://grok.com
   '';
@@ -28,7 +29,7 @@ in
       Unit = {
         Description = "Grok shared leader supervisor";
         After = ["default.target"];
-        ConditionPathExists = "%h/.local/bin/grok";
+        ConditionFileIsExecutable = "%h/${grok}";
         StartLimitIntervalSec = 300;
         StartLimitBurst = 5;
         # Do not restart the shared leader (and every grok session riding on
@@ -38,6 +39,7 @@ in
       };
       Service = {
         Type = "simple";
+        ExecCondition = "%h/${grok} --version";
         ExecStart = "${leaderSupervisor}";
         Restart = "on-failure";
         RestartSec = 10;

@@ -73,18 +73,176 @@
   # ampWrapper disabled until `amp` section exists in secrets/api-keys.yaml.
   # When ready, re-enable + add the amp_token sops.secrets block below.
 
+  agentCli = import ../lib/agent-cli.nix;
+  miseConfig = builtins.fromTOML (builtins.readFile ../../config/mise/config.toml);
+  # Resolve the selected global install directly. An existing shim can be
+  # stale, and mise may select a legacy PATH executable when offline.
+  resolveAgentCli = tool: ''
+    mise_bin="$HOME/.local/bin/mise"
+    [ -x "$mise_bin" ] || mise_bin="${pkgs.mise}/bin/mise"
+    agent_data="''${MISE_DATA_DIR:-''${XDG_DATA_HOME:-$HOME/.local/share}/mise}"
+    agent_bin="$(cd "$HOME" && MISE_OFFLINE=1 MISE_AUTO_INSTALL=0 \
+      ${pkgs.coreutils}/bin/timeout -k 1 2 "$mise_bin" which ${tool} 2>/dev/null)" || agent_bin=
+    case "$agent_bin" in
+      "$agent_data"/installs/*)
+        # Resolve the version directory before the launch check. A parallel
+        # upgrade may move mise's latest symlink, but keeps older versions.
+        if agent_dir="$("${pkgs.coreutils}/bin/realpath" -e -- "''${agent_bin%/*}")"; then
+          agent_bin="$agent_dir/''${agent_bin##*/}"
+          [ -f "$agent_bin" ] && [ -x "$agent_bin" ] || agent_bin=
+        else
+          agent_bin=
+        fi
+        ;;
+      *) agent_bin= ;;
+    esac
+  '';
+
+  # Service and Cursor entrypoints can run without an interactive shell.
+  checkAgentLaunch = ''
+    case ":$PATH:" in
+      *":${toolchain.nodejs_26}/bin:"*) ;;
+      *) export PATH="$PATH:${toolchain.nodejs_26}/bin" ;;
+    esac
+    agent_launches() {
+      [ -f "$1" ] && [ -x "$1" ] && [ ! "$1" -ef "$0" ] &&
+        ${pkgs.coreutils}/bin/timeout -k 1 5 "$1" --version >/dev/null 2>&1
+    }
+    agent_checked_bin="$agent_bin"
+    if ! agent_launches "$agent_bin"; then
+      agent_bin=
+    fi
+  '';
+
+  # Upgrade retains concrete version directories. Ignore moving aliases and
+  # try the newest launchable install of the same backend before legacy paths.
+  useRetainedAgent = installName: candidates: ''
+    if [ -z "$agent_bin" ]; then
+      while IFS= read -r -d "" version_dir; do
+        [ -d "$version_dir" ] && [ ! -L "$version_dir" ] || continue
+        for candidate in ${lib.concatStringsSep " " candidates}; do
+          [ ! "$candidate" -ef "$agent_checked_bin" ] || continue
+          if agent_launches "$candidate"; then
+            agent_bin="$candidate"
+            break 2
+          fi
+        done
+      done < <(
+        printf '%s\0' "$agent_data/installs/${installName}/"* |
+          LC_ALL=C ${pkgs.coreutils}/bin/sort -zVr
+      )
+    fi
+  '';
+
+  useAgentCandidates = check: candidates: ''
+    if [ -z "$agent_bin" ]; then
+      for candidate in ${lib.concatStringsSep " " candidates}; do
+        if ${check}; then
+          agent_bin="$candidate"
+          break
+        fi
+      done
+    fi
+  '';
+
+  useLegacyAgent = useAgentCandidates ''[ -f "$candidate" ] && [ -x "$candidate" ] && [ ! "$candidate" -ef "$0" ]'';
+  useLaunchableAgent = useAgentCandidates ''agent_launches "$candidate"'';
+
+  execAgentCli = tool: ''
+    if [ -z "$agent_bin" ]; then
+      echo "${tool}: no usable mise install or legacy executable" >&2
+      exit 127
+    fi
+    exec "$agent_bin" "$@"
+  '';
+
+  simpleAgentEntrypoint = tool:
+    pkgs.writeShellScript tool ''
+      ${resolveAgentCli tool}
+      ${useLegacyAgent [
+        ''"$HOME/.local/bin/${tool}"''
+        ''"$HOME/.npm-global/bin/${tool}"''
+        ''"$HOME/.nix-profile/bin/${tool}"''
+      ]}
+      ${execAgentCli tool}
+    '';
+
+  kimiNode = pkgs.writeShellScriptBin "node" ''
+    export PATH="$KIMI_CALLER_PATH"
+    unset KIMI_CALLER_PATH
+    exec ${toolchain.nodejs_26}/bin/node "$@"
+  '';
+
+  kimiEntrypoint = pkgs.writeShellScript "kimi" ''
+    ${resolveAgentCli "kimi"}
+    # Preserve the native wrapper environment for bare and managed Kimi.
+    set +x
+    source ${../../config/kimi-code/init-otel.sh}
+    if [ -z "''${LLM_MUX_API_KEY:-}" ] &&
+      LLM_MUX_API_KEY="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null)"; then
+      export LLM_MUX_API_KEY
+    fi
+    if [ -z "''${LLM_MUX_BASE_URL:-}" ] &&
+      LLM_MUX_BASE_URL="$(${pkgs.coreutils}/bin/cat "${sopsSecrets.llm_gateway_base_url.path}" 2>/dev/null)"; then
+      export LLM_MUX_BASE_URL
+    fi
+    if [ -z "''${KIMI_MODEL_MAX_COMPLETION_TOKENS:-}" ]; then
+      export KIMI_MODEL_MAX_COMPLETION_TOKENS=${lib.escapeShellArg miseConfig.env.KIMI_MODEL_MAX_COMPLETION_TOKENS}
+    fi
+    # The npm shim needs packaged Node even when the caller uses an older Node.
+    # Supply dirname and readlink for invocations from bare shells as well.
+    export KIMI_CALLER_PATH="$PATH"
+    export PATH="${kimiNode}/bin:$PATH:${pkgs.coreutils}/bin"
+    ${checkAgentLaunch}
+    ${useLaunchableAgent [
+      ''"$HOME/.local/bin/kimi"''
+      ''"$HOME/.npm-global/bin/kimi"''
+      ''"$HOME/.nix-profile/bin/kimi"''
+      ''"$HOME/.kimi-code/bin/kimi"''
+    ]}
+    case "$agent_bin" in
+      "$agent_data"/installs/npm-moonshot-ai-kimi-code/*) ;;
+      *) export PATH="$KIMI_CALLER_PATH"; unset KIMI_CALLER_PATH ;;
+    esac
+    ${execAgentCli "kimi"}
+  '';
+
+  copilotEntrypoint = pkgs.writeShellScript "copilot" ''
+    ${resolveAgentCli "copilot"}
+    ${checkAgentLaunch}
+    # The old npm tool is inactive in mise once the Aqua config is linked.
+    # Its installed bin remains usable even when the version lookup is offline.
+    ${useLaunchableAgent [
+      ''"$agent_data/installs/npm-github-copilot/latest/node_modules/.bin/copilot"''
+      ''"$agent_data/installs/npm-github-copilot/latest/bin/copilot"''
+    ]}
+    ${useLegacyAgent [
+      ''"$HOME/.local/bin/copilot"''
+      ''"$HOME/.npm-global/bin/copilot"''
+      ''"$HOME/.nix-profile/bin/copilot"''
+    ]}
+    ${execAgentCli "copilot"}
+  '';
+
+  grokEntrypoint = pkgs.writeShellScript "grok" ''
+    ${resolveAgentCli "grok"}
+    ${checkAgentLaunch}
+    ${useRetainedAgent "grok" [''"$version_dir/grok"'' ''"$version_dir/bin/grok"'']}
+    ${useLegacyAgent [''"$HOME/.local/bin/grok"'']}
+    ${execAgentCli "grok"}
+  '';
+
   # vtcode — mise binary, always openai → http://llm-gateway.svc/v1 only
   # (no public edge fallback). MCP is pinned in ~/.vtcode/vtcode.toml to
-  # http://mcp-gateway.svc/mcp via activation.nix. ~/.local/bin/vtcode shadows
-  # the raw mise install so this wrapper wins after bashrc PATH re-prepend.
+  # http://mcp-gateway.svc/mcp via activation.nix.
   vtcodeGatewayEnv = binName: model: ''
     set -euo pipefail
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="${binName}"
-    vtcode_bin="$HOME/.local/share/mise/shims/vtcode"
-    if [ ! -x "$vtcode_bin" ]; then
-      echo "${binName}: expected mise vtcode at $vtcode_bin" >&2
+    ${resolveAgentCli "vtcode"}
+    if [ -z "$agent_bin" ]; then
+      echo "${binName}: no active mise install for vtcode" >&2
       exit 127
     fi
     edge_token="$(cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null || true)"
@@ -101,7 +259,7 @@
     gateway_url="http://llm-gateway.svc"
     export OPENAI_API_KEY="$edge_token"
     export OPENAI_BASE_URL="$gateway_url/v1"
-    exec "$vtcode_bin" \
+    exec "$agent_bin" \
       --provider openai --model ${model} --api-key-env OPENAI_API_KEY \
       "$@"
   '';
@@ -119,17 +277,15 @@
         # shellcheck source=/dev/null
         [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
         export OTEL_SERVICE_NAME="goose"
-        # Prefer the installed binary: an executable mise shim can still fail
-        # when the Aqua registry is temporarily unavailable.
-        goose_bin="$(ls -1d "$HOME"/.local/share/mise/installs/github-aaif-goose-goose/*/goose 2>/dev/null | sort -V | tail -n 1 || true)"
-        if [ -z "''${goose_bin:-}" ] || [ ! -x "$goose_bin" ]; then
-          goose_bin="$HOME/.local/share/mise/shims/goose"
+        ${resolveAgentCli "goose"}
+        # Existing installs may still be usable when registry lookup fails.
+        if [ -z "$agent_bin" ]; then
+          agent_bin="$(ls -1d "$HOME"/.local/share/mise/installs/github-aaif-goose-goose/*/goose 2>/dev/null | sort -V | tail -n 1 || true)"
         fi
-        if [ -z "''${goose_bin:-}" ] || [ ! -x "$goose_bin" ]; then
+        if [ ! -x "$agent_bin" ]; then
           echo "goose: binary not found (mise use -g github:aaif-goose/goose)" >&2
           exit 127
         fi
-
         cfg="$HOME/.config/goose/config.yaml"
         if [ -n "''${GOOSE_PROVIDER:-}" ]; then
           provider="$GOOSE_PROVIDER"
@@ -156,7 +312,7 @@
         case "$provider" in
           claude-acp)
             export GOOSE_MODEL="''${GOOSE_MODEL:-current}"
-            exec "$goose_bin" "$@"
+            exec "$agent_bin" "$@"
             ;;
         esac
 
@@ -194,7 +350,7 @@
             export GOOSE_MOIM_MESSAGE_FILE="$moim_file"
           fi
         fi
-        exec "$goose_bin" "$@"
+        exec "$agent_bin" "$@"
   '';
 
   gooseModels = pkgs.writeShellScriptBin "goose-models" ''
@@ -329,44 +485,100 @@
     exec "$code_bin" "$@"
   '';
 
-  # Cursor Agent — shared OTEL wrapper for ~/.local/bin/cursor-agent and agent.
-  # Resolution: newest Cursor installer binary, then Nix store pin, then mise
-  # install tree (never the mise shim or these wrappers — avoids recursion).
-  cursorAgentEntrypoint = ''
-    #!/usr/bin/env bash
+  # The Cursor installer and IDE can still call either .local/bin alias.
+  cursorAgentEntrypoint = pkgs.writeShellScript "cursor-agent" ''
     set -euo pipefail
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="cursor-agent"
-
-    cursor_agent_bin=""
-    versions="$HOME/.local/share/cursor-agent/versions"
-    if [ -d "$versions" ]; then
-      cursor_agent_bin="$(ls -1dt "$versions"/*/cursor-agent 2>/dev/null | head -n 1 || true)"
-    fi
-    if [ -z "$cursor_agent_bin" ] || [ ! -x "$cursor_agent_bin" ]; then
-      nix_bin="${llm-pkgs.cursor-agent}/bin/cursor-agent"
-      if [ -x "$nix_bin" ]; then
-        cursor_agent_bin="$nix_bin"
+    ${resolveAgentCli "cursor-agent"}
+    ${checkAgentLaunch}
+    if [ -z "$agent_bin" ]; then
+      agent_bin="$(
+        ls -1dt "$HOME"/.local/share/cursor-agent/versions/*/cursor-agent 2>/dev/null | head -n 1 || true
+      )"
+      if [ ! -x "$agent_bin" ] || [ "$agent_bin" -ef "$0" ]; then
+        agent_bin="${llm-pkgs.cursor-agent}/bin/cursor-agent"
       fi
     fi
-    if [ -z "$cursor_agent_bin" ] || [ ! -x "$cursor_agent_bin" ]; then
-      cursor_agent_bin="$(ls -1d \
-        "$HOME"/.local/share/mise/installs/*/bin/cursor-agent \
-        "$HOME"/.local/share/mise/installs/*/*/bin/cursor-agent \
-        2>/dev/null | sort -V | tail -n 1 || true)"
+    ${execAgentCli "cursor-agent"}
+  '';
+
+  droidEntrypoint = pkgs.writeShellScript "droid" ''
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
+    export OTEL_SERVICE_NAME="factory-droid"
+    ${resolveAgentCli "droid"}
+    ${checkAgentLaunch}
+    ${useRetainedAgent "npm-droid" [''"$version_dir/node_modules/.bin/droid"'' ''"$version_dir/bin/droid"'']}
+    ${useLegacyAgent [''"$HOME/.npm-global/bin/droid"'']}
+    ${execAgentCli "droid"}
+  '';
+
+  # Keep the pnpm-managed OpenCode behind the same telemetry and Exa wrapper
+  # at both its managed PATH entrypoint and its existing absolute path.
+  opencodeWrapper = pkgs.writeShellScript "opencode" ''
+    set -euo pipefail
+    # shellcheck source=/dev/null
+    [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
+    export OTEL_SERVICE_NAME="''${OTEL_SERVICE_NAME:-opencode}"
+    export OPENCODE_ENABLE_EXA=1
+    exa_key_file="${config.sops.secrets.exa_api_key.path}"
+    if [ ! -r "$exa_key_file" ]; then
+      echo "opencode: missing SOPS Exa API key: $exa_key_file" >&2
+      exit 1
     fi
-    case "$cursor_agent_bin" in
-      "$HOME/.local/bin/cursor-agent"|"$HOME/.local/bin/agent"|"$HOME/.local/share/mise/shims/"*)
-        cursor_agent_bin=""
-        ;;
-    esac
-    if [ -z "$cursor_agent_bin" ] || [ ! -x "$cursor_agent_bin" ]; then
-      echo "cursor-agent: binary not found" >&2
+    exa_key="$(cat "$exa_key_file")"
+    if [ -z "$exa_key" ]; then
+      echo "opencode: SOPS Exa API key is empty: $exa_key_file" >&2
+      exit 1
+    fi
+    export EXA_API_KEY="$exa_key"
+    if [ "''${1:-}" = "serve" ]; then
+      exec "$HOME/.config/opencode/serve-with-otel.sh" "$@"
+    fi
+    # The pnpm-managed binary is resolved at runtime, not read out of
+    # ~/.local/share/pnpm/bin/opencode: that path is Home-Manager-owned
+    # and holds the OTLP delegate (opencode-otel-ingest.nix), so it
+    # carries no cmd-shim-target marker and the lookup always missed.
+    pnpm_opencode=""
+    pnpm_root="$(pnpm root -g 2>/dev/null || true)"
+    if [ -n "$pnpm_root" ]; then
+      for cand in "$pnpm_root"/*/node_modules/@opencode/cli/bin/opencode.exe; do
+        if [ -x "$cand" ]; then
+          pnpm_opencode="$cand"
+          break
+        fi
+      done
+    fi
+    if [ -z "$pnpm_opencode" ]; then
+      for cand in "$HOME/.local/share/pnpm/global/v"*/[0-9a-f]*/node_modules/@opencode/cli/bin/opencode.exe; do
+        if [ -x "$cand" ]; then
+          pnpm_opencode="$cand"
+          break
+        fi
+      done
+    fi
+    if [ ! -x "$pnpm_opencode" ]; then
+      echo "opencode: pnpm-managed binary not found (run: pnpm add -g @opencode/cli@latest)" >&2
       exit 127
     fi
-    exec "$cursor_agent_bin" "$@"
+    exec "$pnpm_opencode" "$@"
   '';
+
+  agentEntrypoints =
+    builtins.mapAttrs (name: _: simpleAgentEntrypoint name) agentCli.tools
+    // {
+      copilot = copilotEntrypoint;
+      cursor-agent = cursorAgentEntrypoint;
+      droid = droidEntrypoint;
+      goose = "${gooseGatewayWrapper}/bin/goose";
+      grok = grokEntrypoint;
+      kimi = kimiEntrypoint;
+      opencode = opencodeWrapper;
+      vtcode = "${vtcodeWrapper}/bin/vtcode";
+    };
 
   # jcode — shadow the self-updater binary with an exact provider allowlist:
   # llm-gateway named profile, Claude Max OAuth, and ChatGPT OAuth.
@@ -452,8 +664,6 @@
       OPENAI_API_KEY \
       OPENAI_API_BASE \
       OPENAI_BASE_URL \
-      OPENCODE_API_KEY \
-      OPENCODE_GO_API_KEY \
       OPENROUTER_API_KEY \
       PERPLEXITY_API_KEY \
       SCALEWAY_API_KEY \
@@ -645,30 +855,19 @@ in {
       mode = "0600";
       sopsFile = ../../secrets/api-keys.yaml;
     };
+    llm_gateway_base_url = {
+      key = "llm_gateway/base_url";
+      mode = "0600";
+      sopsFile = ../../secrets/api-keys.yaml;
+    };
   };
 
   # Single `home` attrset — repeated `home.*` keys trip statix.
   home = {
     packages =
       [
-        # API-key-injecting wrappers (shadow the raw Nix binaries for these tools).
-        # kimi is standalone since 2026-11-20: upstream native binary
-        # (~/.kimi-code/bin/kimi) behind the hand-written ~/.local/bin/kimi shim
-        # — intentionally not managed here.
-        # vtcode: llm-gateway.svc only (see wrappers + ~/.local/bin/vtcode).
-        vtcodeWrapper
-        # Raw llm-agents packages — no key injection needed.      # NOTE: numtide's prebuilt cache is x86_64-only. On aarch64 (laptop)
-        # these packages compile from source — disable per-host as needed.
-        # Claude Code is owned by its native installer outside Home Manager.
-        # Cursor Agent is resolved by the wrapper below without a raw profile bin.
-        # codex is npm-managed only (see the note after this list).
-        # opencode is pnpm-managed only (see the note above): `pnpm add -g
-        # @opencode/cli`. It is deliberately NOT installed by Nix, mise, or
-        # npm, so `opencode upgrade` can detect its install method and
-        # self-upgrade.
-        # llm-pkgs.goose-cli # disabled — Rust rebuild on aarch64
-        # droid is managed globally by npm (wrapped below for OTEL).
-        gooseGatewayWrapper # binary: goose -> resolves provider; openai uses llm-gateway
+        # Agent CLIs resolve through mise; explicit gateway helpers remain available.
+        # OpenCode remains pnpm-managed behind its telemetry wrapper.
         gooseModels # binary: goose-models -> list llm-gateway /v1/models
         gooseClaude # binary: goose-claude -> claude-acp
         gooseGateway # binary: goose-gateway -> openai via llm-gateway
@@ -702,6 +901,13 @@ in {
     # other than ~/.npm-global/bin/codex.
 
     file = {
+      "${agentCli.bin}" = {
+        source = pkgs.linkFarm "agent-cli-entrypoints" (
+          lib.mapAttrsToList (name: path: {inherit name path;}) agentEntrypoints
+        );
+        recursive = true;
+      };
+
       # Laptop/generic hosts: shadow update/mise install so llm-gateway SOPS
       # wrapper wins. On cc-se-sto-devbox-01, jcode install_release owns
       # ~/.local/bin/jcode (metadata-aware wrapper -> builds/current) and
@@ -790,79 +996,15 @@ in {
       # recognisable install tree, so `opencode upgrade` now self-upgrades
       # ("Using method: pnpm").
       #
-      # `~/.local/bin/opencode` remains the HM-managed wrapper: it shadows the
-      # raw pnpm binary at `~/.local/share/pnpm/bin/opencode` so we keep the
-      # OTEL + Exa env injection (native OTLP when
-      # OTEL_EXPORTER_OTLP_ENDPOINT is set; AI SDK spans via
-      # `experimental.openTelemetry` in `~/.config/opencode/opencode.json`).
-      #
-      # The old in-tree Nix derivation (home/modules/opencode-2) and its
-      # `opencode-2x` package were removed for this reason.
+      # Keep the existing absolute entrypoint for pnpm and other callers.
       ".local/bin/opencode" = {
-        executable = true;
         force = true;
-        text = ''
-          #!/usr/bin/env bash
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
-          export OTEL_SERVICE_NAME="''${OTEL_SERVICE_NAME:-opencode}"
-          export OPENCODE_ENABLE_EXA=1
-          exa_key_file="${config.sops.secrets.exa_api_key.path}"
-          if [ ! -r "$exa_key_file" ]; then
-            echo "opencode: missing SOPS Exa API key: $exa_key_file" >&2
-            exit 1
-          fi
-          exa_key="$(cat "$exa_key_file")"
-          if [ -z "$exa_key" ]; then
-            echo "opencode: SOPS Exa API key is empty: $exa_key_file" >&2
-            exit 1
-          fi
-          export EXA_API_KEY="$exa_key"
-          if [ "''${1:-}" = "serve" ]; then
-            exec "$HOME/.config/opencode/serve-with-otel.sh" "$@"
-          fi
-          # The pnpm-managed binary is resolved at runtime, not read out of
-          # ~/.local/share/pnpm/bin/opencode: that path is Home-Manager-owned
-          # and holds the OTLP delegate (opencode-otel-ingest.nix), so it
-          # carries no cmd-shim-target marker and the lookup always missed.
-          pnpm_opencode=""
-          pnpm_root="$(pnpm root -g 2>/dev/null || true)"
-          if [ -n "$pnpm_root" ]; then
-            for cand in "$pnpm_root"/*/node_modules/@opencode/cli/bin/opencode.exe; do
-              if [ -x "$cand" ]; then
-                pnpm_opencode="$cand"
-                break
-              fi
-            done
-          fi
-          if [ -z "$pnpm_opencode" ]; then
-            for cand in "$HOME/.local/share/pnpm/global/v"*/[0-9a-f]*/node_modules/@opencode/cli/bin/opencode.exe; do
-              if [ -x "$cand" ]; then
-                pnpm_opencode="$cand"
-                break
-              fi
-            done
-          fi
-          if [ ! -x "$pnpm_opencode" ]; then
-            echo "opencode: pnpm-managed binary not found (run: pnpm add -g @opencode/cli@latest)" >&2
-            exit 127
-          fi
-          exec "$pnpm_opencode" "$@"
-        '';
+        source = opencodeWrapper;
       };
 
-      # VT Code — shadow mise install so llm-gateway.svc wrapper wins.
-      # Delegates to the HM package (same name in nix-profile) which injects
-      # OPENAI_BASE_URL=http://llm-gateway.svc/v1 + OTEL.
       ".local/bin/vtcode" = {
-        executable = true;
         force = true;
-        text = ''
-          #!/usr/bin/env bash
-          set -euo pipefail
-          exec "$HOME/.nix-profile/bin/vtcode" "$@"
-        '';
+        source = agentEntrypoints.vtcode;
       };
 
       ".local/bin/qoder" = {
@@ -879,7 +1021,7 @@ in {
       ".local/bin/cursor-agent" = {
         executable = true;
         force = true;
-        text = cursorAgentEntrypoint;
+        source = cursorAgentEntrypoint;
       };
 
       # Cursor `agent` entrypoint (IDE / remote agent). Upstream installer
@@ -889,29 +1031,18 @@ in {
       ".local/bin/agent" = {
         executable = true;
         force = true;
-        text = cursorAgentEntrypoint;
+        source = cursorAgentEntrypoint;
       };
 
-      # Factory Droid — npm-managed; inject OTEL.
+      # Keep the daemon and direct users on the same managed launcher.
       ".local/bin/droid" = {
-        executable = true;
         force = true;
-        text = ''
-          #!/usr/bin/env bash
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
-          export OTEL_SERVICE_NAME="factory-droid"
-          exec "$HOME/.npm-global/bin/droid" "$@"
-        '';
+        source = droidEntrypoint;
       };
 
-      # Shadow mise `goose` so the llm-gateway + SOPS/bao inject wrapper wins
-      # (~/.local/bin before mise shims).
       ".local/bin/goose" = {
-        executable = true;
         force = true;
-        source = "${gooseGatewayWrapper}/bin/goose";
+        source = agentEntrypoints.goose;
       };
 
       ".local/bin/goose-models" = {

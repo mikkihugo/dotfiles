@@ -17,9 +17,8 @@
 #   systemctl --user start droid-remote-control.service
 # After provider-key rotation, refresh both services with:
 #   systemctl --user restart droid-provider-config.service droid-remote-control.service
-# The CLI is npm-managed and auto-update is off, so update it by hand and
-# restart the unit (https://docs.factory.com/remote-control.md):
-#   npm install -g droid@latest && systemctl --user restart droid-remote-control.service
+# The launcher probes the selected and retained mise installs before npm-global Droid.
+# To pick up a newer CLI after a mise upgrade, restart the unit explicitly.
 {
   config,
   lib,

@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+// Patch-on-install for the npm-managed 9router bundle (0.5.119): three
+// MiniMax fixes the gateway needs until upstream ships them.
+//
+//  1. Capabilities. MiniMax-M4 is unknown to 0.5.119, so every route fell back
+//     to the generic "*minimax*" rule (200k context, no images). The API-key
+//     route (provider "minimax") gets the documented 1M context; the MiniMax
+//     Code routes ("minimax-code" and "minimax-code-global" share one table)
+//     get the 400k context and 128k output their own model catalogue reports.
+//     Both get vision.
+//  2. Thinking effort. The "minimax" thinking format only sent
+//     thinking:{type:"adaptive"} and dropped the caller's effort, so M4 and
+//     M3.1-Flash always ran at MiniMax's default (max). For those two the
+//     effort is now forwarded: reasoning_effort on the OpenAI transport,
+//     output_config.effort on the Anthropic-compatible one, where the
+//     provider quirk that deletes output_config no longer applies to them.
+//     "auto" becomes "high" (MiniMax rejects it); "none" becomes "low"
+//     (neither model can disable thinking, so the documented minimum is sent).
+//  3. tool_addition blocks. Claude Code declares tools as content blocks of
+//     type "tool_addition"; MiniMax's Anthropic-compatible endpoint rejects
+//     them with 400 "unsupported content type 'tool_addition'". On the
+//     API-key route the blocks are removed once the request is normalised,
+//     and any tool they define that the request does not already list is
+//     added to "tools".
+//
+// Not changed: 9router strips reasoning_content from responses to
+// OpenAI-format clients by design; that applies to every model.
+//
+// Idempotent: exact-match guarded, safe to run on every service start
+// (wired as ExecStartPre of 9router.service). Fails OPEN: if the bundle text
+// no longer matches, it logs a WARN and exits 0 so the service always starts;
+// the WARN is the signal to re-check whether upstream shipped the fix.
+//
+// Usage: 9router-minimax-patch [SERVER_DIR]
+//   SERVER_DIR is the bundle's .next-cli-build/server directory; it defaults
+//   to the npm install of the gateway. Pass the directory of a copy to patch
+//   that copy instead.
+//
+// Removal condition: an upstream release lists MiniMax-M4 with its own
+// capabilities, forwards the thinking effort of M4 and M3.1-Flash, and
+// handles tool_addition blocks -> delete this script and its ExecStartPre
+// line from home/modules/9router.nix.
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { spawnSync } = require("child_process");
+
+const PINNED_VERSION = "0.5.119";
+const TAG = "[minimax-patch]";
+const serverDir = process.argv[2] || path.join(os.homedir(), ".npm-global/lib/node_modules/9router/app/.next-cli-build/server");
+const chunksDir = path.join(serverDir, "chunks");
+const EFFORT_MODELS = "/minimax-m(?:4|3\\.1)/i";
+
+// Thinking translation, in the chunk that holds the effort switch. The inner
+// function gains a tenth parameter T carrying the upstream transport format.
+const THINKING_EDITS = [
+  [
+    "thinking effort",
+    'case"minimax":b.thinking={type:k&&l?"disabled":"adaptive"};break;',
+    'case"minimax":{if(' + EFFORT_MODELS + '.test(h)){b.thinking={type:"adaptive"};let a=k?"low":o(m);if(a){let c="auto"===a?"high":"minimal"===a?"low":a;"openai"===T?b.reasoning_effort=c:b.output_config={effort:c}}}else b.thinking={type:k&&l?"disabled":"adaptive"};break}',
+  ],
+  [
+    "thinking signature",
+    '!function(a,b,c,d,e,f,h="",i=!1){var j;',
+    '!function(a,b,c,d,e,f,h="",i=!1,T){var j;',
+  ],
+  [
+    "thinking call",
+    '}(z,c,x,y,A,B,r,String(i||"").startsWith("openai-compatible-"))',
+    '}(z,c,x,y,A,B,r,String(i||"").startsWith("openai-compatible-"),a)',
+  ],
+];
+
+// Provider capability tables: one entry for the API-key route, one for the
+// MiniMax Code routes, placed before the first "minimax-code" model.
+const CAPS_EDITS = [
+  [
+    "capabilities",
+    '"minimax-code":{"MiniMax-M3.1-Flash-Preview":',
+    '"minimax":{"MiniMax-M4":{vision:!0,reasoning:!0,thinkingFormat:"minimax",thinkingCanDisable:!1,contextWindow:1e6,maxOutput:131072}},"minimax-code":{"MiniMax-M4":{vision:!0,reasoning:!0,thinkingFormat:"claude-adaptive",thinkingCanDisable:!1,contextWindow:400000,maxOutput:128000},"MiniMax-M3.1-Flash-Preview":',
+  ],
+];
+
+// The provider quirk that deletes output_config runs after the thinking
+// translation on the Anthropic-compatible transport; exempt the two models
+// whose effort MiniMax documents.
+const QUIRK_EDITS = [
+  [
+    "output_config quirk",
+    "i.xq[b]?.quirks?.dropOutputConfig&&delete a.output_config,",
+    "i.xq[b]?.quirks?.dropOutputConfig&&!" + EFFORT_MODELS + '.test(String(a.model||""))&&delete a.output_config,',
+  ],
+];
+
+// tool_addition blocks, at the end of the request normaliser where r is the
+// provider id.
+const TOOL_ADDITION_EDITS = [
+  [
+    "tool_addition",
+    "return w}function as(a,b,c,d){",
+    'return"minimax"===r?function(a){let b=a.tools=Array.isArray(a.tools)?[...a.tools]:[],f=function(c){if(!Array.isArray(c))return c;let d=c.filter(a=>"tool_addition"!==a?.type);if(d.length!==c.length)for(let e of c)if("tool_addition"===e?.type){let d=e.tool?.definition;d?.name&&!b.some(a=>a?.name===d.name)&&b.push({name:d.name,description:d.description||"",input_schema:d.input_schema||{type:"object",properties:{}}})}return d.length?d:""};a.system=f(a.system);Array.isArray(a.messages)&&(a.messages=a.messages.map(m=>({...m,content:f(m.content)})).filter(m=>""!==m.content));return a}(w):w}function as(a,b,c,d){',
+  ],
+];
+
+const EDIT_GROUPS = [
+  ["thinking", THINKING_EDITS],
+  ["capabilities", CAPS_EDITS],
+  ["output_config quirk", QUIRK_EDITS],
+  ["tool_addition", TOOL_ADDITION_EDITS],
+];
+
+function patchChunk(file, edits) {
+  const name = path.basename(file);
+  let source = fs.readFileSync(file, "utf8");
+  const applied = [];
+  for (const [label, anchor, replacement] of edits) {
+    if (source.includes(replacement)) {
+      console.log(`${TAG} ${name}: ${label}: already patched`);
+      continue;
+    }
+    const matches = source.split(anchor).length - 1;
+    if (matches !== 1) {
+      console.warn(`${TAG} WARN: ${label} anchor matches ${matches}x in ${name} — bundle changed? leaving it untouched`);
+      return;
+    }
+    source = source.replace(anchor, replacement);
+    applied.push(label);
+  }
+  if (applied.length === 0) return;
+  const temp = `${file}.minimax-patch.tmp.js`;
+  fs.writeFileSync(temp, source, "utf8");
+  fs.chmodSync(temp, fs.statSync(file).mode);
+  const check = spawnSync(process.execPath, ["--check", temp], { encoding: "utf8" });
+  if (check.status !== 0) {
+    fs.rmSync(temp, { force: true });
+    const reason = String(check.stderr || "").trim().split("\n")[0];
+    console.warn(`${TAG} WARN: patched ${name} does not parse (${reason}) — leaving it untouched`);
+    return;
+  }
+  fs.renameSync(temp, file);
+  console.log(`${TAG} ${name}: ${applied.join(", ")} applied`);
+}
+
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.join(serverDir, "..", "..", "..", "package.json"), "utf8"));
+  if (pkg.version !== PINNED_VERSION) {
+    console.warn(`${TAG} WARN: bundle is ${pkg.version}, this patch was written for ${PINNED_VERSION} — skipping; check whether upstream ships these fixes`);
+    process.exit(0);
+  }
+  const chunks = fs.readdirSync(chunksDir).filter((name) => name.endsWith(".js")).map((name) => path.join(chunksDir, name));
+  const holding = (needle) => chunks.filter((file) => fs.readFileSync(file, "utf8").includes(needle));
+  for (const [label, edits] of EDIT_GROUPS) {
+    const targets = [...new Set([...holding(edits[0][1]), ...holding(edits[0][2])])];
+    if (targets.length === 0) console.warn(`${TAG} WARN: no chunk holds the ${label} anchor — bundle changed?`);
+    for (const file of targets) patchChunk(file, edits);
+  }
+} catch (error) {
+  console.warn(`${TAG} WARN: ${error.message} — starting unpatched`);
+}

@@ -2,7 +2,8 @@
 #
 # Purpose: Run the user's 9router gateway (OpenAI-compatible router with
 # combos and provider failover) under Home Manager instead of an ad hoc
-# process, with the Ollama catalog patch applied at every start.
+# process, with the Ollama catalog and MiniMax patches applied at every
+# start.
 # Consumer: jcode, opencode, crush, droid, openclaw, Copilot wrappers and the
 # operator on cc-fr-lau-devbox-01, all via http://127.0.0.1:20128/v1.
 # Contract: the unit binds loopback only (run.sh passes --host 127.0.0.1) and
@@ -20,6 +21,8 @@
 #   systemctl --user status 9router.service
 #   curl -s http://127.0.0.1:20128/v1/models | head -c 200
 # Retire the Ollama patch when an upstream release carries decolua/9router#5566.
+# Retire the MiniMax patch when an upstream release lists MiniMax-M4 with
+# its own capabilities, forwards the thinking effort of M4 and M3.1-Flash, and
 {
   lib,
   hostname ? "",
@@ -29,6 +32,7 @@
   helperScripts = [
     "9router-ollama-cloud-patch"
     "9router-headroom-autostart"
+    "9router-minimax-patch"
     "9router-refresh-autostart"
     "9router-refresh-log-patch"
     "9router-refresh-startup-patch"
@@ -83,6 +87,7 @@ in {
         # run.sh sources ~/.config/9router/env (0600) and starts the gateway on loopback.
         ExecStartPre = [
           "-%h/.local/bin/9router-ollama-cloud-patch"
+          "-%h/.local/bin/9router-minimax-patch"
           "-%h/.local/bin/9router-refresh-log-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/chunks/1051.js"
           "-%h/.local/bin/9router-refresh-startup-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/app/api/settings/route.js"
         ];

@@ -6,6 +6,13 @@
 # Returns 0 to delegate to real direnv; prints to stderr and returns 3 on violation
 # (google.rpc.Code.INVALID_ARGUMENT).
 direnv_export_shell_guard() {
+	if [[ "${1-}" == exec ]]; then
+		unset NIX_DIRENV_SHELL_ENTRY
+		if [[ "${NIX_DIRENV_LOCK_FALLBACK:-}" == 1 ]]; then
+			printf '%s\n' 'direnv: run automation from a clean shell; the inherited profile has a different flake.lock' >&2
+			return 75
+		fi
+	fi
 	[[ "${1-}" == export ]] || return 0
 	[[ -n "${2-}" ]] || {
 		direnv_export_shell_guard_msg >&2

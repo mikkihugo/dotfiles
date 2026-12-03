@@ -25,6 +25,20 @@ if [[ -n "$_nix_direnv_rc" ]]; then
 fi
 unset -v _nix_direnv_rc _candidate
 
+# The fleet package supplies the shared supervisor and verified cache reader.
+# Standalone installations without the package retain the flock gate below.
+_direnv_queue_ready=
+if _nix_eval_queue=$(command -v nix-eval-queue); then
+	_nix_eval_queue=$(readlink -f -- "$_nix_eval_queue")
+	_nix_eval_queue_direnv="${_nix_eval_queue%/bin/nix-eval-queue}/share/nix-eval-queue/direnv.sh"
+	if [[ -r $_nix_eval_queue_direnv ]] && source "$_nix_eval_queue_direnv" && _nix_eval_queue_install; then
+		_direnv_queue_ready=1
+	fi
+fi
+if [[ -z $_direnv_queue_ready ]] && declare -F nix_direnv_disallow_fallback >/dev/null; then
+	nix_direnv_disallow_fallback
+fi
+
 # Dev-shell evaluation admission: at most one `nix print-dev-env` per flake
 # root and DIRENV_NIX_EVAL_SLOTS (default 4) host-wide. On 2026-10-24 ~180
 # concurrent evaluations (83 for /srv/infra alone) piled up behind an
@@ -32,16 +46,14 @@ unset -v _nix_direnv_rc _candidate
 # every new shell started another — a self-feeding herd. A shell still queued
 # after DIRENV_NIX_EVAL_NOTICE seconds (default 10) says so once and asks for
 # patience. One that cannot get a slot within DIRENV_NIX_EVAL_WAIT seconds
-# (default 300, matching direnv warn_timeout) fails the eval, and nix-direnv
-# falls back to the previous cached environment. flock locks
+# (default 300, matching direnv warn_timeout) fails the eval. flock locks
 # are held by an fd, so a killed eval never wedges a slot.
-if declare -F _nix >/dev/null && command -v flock >/dev/null 2>&1; then
+if [[ -z $_direnv_queue_ready ]] && declare -F _nix >/dev/null && command -v flock >/dev/null 2>&1; then
 	eval "_direnv_unguarded_nix() $(declare -f _nix | tail -n +2)"
 	# Every nix call gets a hard deadline. On 2026-10-25 nix-direnv's
 	# `nix eval --impure --expr <nixpkgs>` (its gcroot step, which skips the
 	# eval slots) hung 29 min after a nix-daemon restart and held the shell, and
-	# direnv's warn_timeout only warns. A timed-out call fails, and nix-direnv
-	# falls back to the cached environment. Mirrors nix-direnv's `_nix`
+	# direnv's warn_timeout only warns. A timed-out call fails. Mirrors nix-direnv's `_nix`
 	# (`${_nix_direnv_nix}` unquoted, same flags); if that helper changes shape,
 	# this falls back to the unbounded call.
 	_direnv_bounded_nix() {
@@ -71,7 +83,7 @@ if declare -F _nix >/dev/null && command -v flock >/dev/null 2>&1; then
 		exec {root_fd}>"$lock_dir/root-$root_key.lock"
 		if ! flock -n "$root_fd"; then
 			exec {root_fd}>&-
-			log_status "nix eval for $PWD already running; using the cached environment"
+			log_status "nix eval for $PWD already running"
 			return 1
 		fi
 		local deadline=$((SECONDS + wait_s)) notice=$((SECONDS + notice_s))
@@ -87,12 +99,12 @@ if declare -F _nix >/dev/null && command -v flock >/dev/null 2>&1; then
 				exec {slot_fd}>&-
 			done
 			if [[ -z $told ]] && ((SECONDS >= notice)); then
-				log_status "queued: all $slots nix eval slots are busy. Please be patient; waiting up to ${wait_s}s, then using the cached environment"
+				log_status "queued: all $slots nix eval slots are busy. Please be patient; waiting up to ${wait_s}s, before failing"
 				told=1
 			fi
 			if ((SECONDS >= deadline)); then
 				exec {root_fd}>&-
-				log_status "all $slots nix eval slots busy for ${wait_s}s; using the cached environment"
+				log_status "all $slots nix eval slots busy for ${wait_s}s"
 				return 1
 			fi
 			sleep 1

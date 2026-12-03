@@ -360,7 +360,7 @@
       # Hydra flake project (fleet build fabric): main-push eval builds the devbox
       # activation closure into the binary cache so repo-check can substitute.
       hydraJobs = lib.genAttrs ["x86_64-linux"] (system: {
-        inherit (checks.${system}) ci-validate agent-direnv-queue agent-cli-path;
+        checks = checks.${system};
         homeConfigurations-cc-se-sto-devbox-01-activationPackage =
           homeConfigurations."cc-se-sto-devbox-01".activationPackage;
         homeConfigurations-cc-fr-lau-devbox-01-activationPackage =
@@ -389,9 +389,6 @@
         in
           {
             tmux-configuration = (mkHome sys "").tmuxConfigurationCheck;
-            ci-validate = pkgs.runCommand "dotfiles-ci-validate" {} ''
-              tee "$out" < ${checks.${sys}.agent-direnv-queue}
-            '';
             agent-direnv-queue =
               pkgs.runCommand "dotfiles-agent-direnv-queue" {
                 nativeBuildInputs = with pkgs; [bash coreutils findutils gawk gnugrep gnused nodejs_26 python3 ripgrep util-linux zsh];

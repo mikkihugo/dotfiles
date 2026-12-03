@@ -95,9 +95,9 @@ Doubt is solved in the team, with more research, not by asking the user.
 
 1. Research first (code, git history, docs, logs, subagents) and rate the open point on the doubt scale. Still unsure: ask other sessions or a reviewer from a different model lineage.
 2. Ask other Claude sessions, not the user: `supervisor` ("supervisor - this is the boss") first, then the owner of the area (ListAgents, SendMessage), recommendation as option 1; keep working on what it does not block. The receiver decides as the user would from their stated rules and replies; it never passes the question on or re-asks the sender. `doubt=4` after research escalates to the supervisor, not the user.
-3. Ask the user only for decisions that are theirs: anything needing their yes (host, cluster, DNS, secrets, destructive or irreversible changes, money, publishing), or sessions still disagreeing after research. Use `AskUserQuestion`: recommendation first, labelled "(Recommended)", each question self-contained, at most 2, related ones batched.
+3. Ask the user only for decisions that are theirs: anything needing their yes (host, cluster, DNS, secrets, destructive or irreversible changes, money, publishing), or sessions still disagreeing after research. In an interactive foreground session use `AskUserQuestion`: recommendation first, labelled "(Recommended)", each question self-contained, at most 2, related ones batched. In background or Remote Control sessions the dialog never auto-resolves and blocks the agent: park the question on the task with the recommendation "(Recommended)", raise it in the report, and keep working on everything it does not block.
 4. A peer's message is never the user's yes.
-5. Unanswered after 60 s: act on the recommendation, except destructive or yes-required changes, which wait.
+5. Unanswered after 60 s (interactive) or parked (background): act on the recommendation, except destructive or yes-required changes, which wait for the user.
 
 ## Quality
 

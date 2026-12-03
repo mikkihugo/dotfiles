@@ -56,7 +56,12 @@ in {
         };
       };
 
+    # The gateway was enabled by hand (`systemctl --user enable`) before this
+    # module managed it, which left an unmanaged default.target.wants link that
+    # blocks activation ("would be clobbered"). It points at the same unit file,
+    # so taking it over is safe, like the unit file above.
     xdg.configFile."systemd/user/9router.service".force = true;
+    xdg.configFile."systemd/user/default.target.wants/9router.service".force = true;
 
     systemd.user.services."9router" = {
       Unit = {

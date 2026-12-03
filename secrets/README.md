@@ -10,6 +10,7 @@ All files require an authorized age key to decrypt.
 | `api-keys.yaml` | LLM API keys (gateway, claude, google, deepseek, kimi, openrouter, xai, groq, minimax, longcat) |
 | `hetzner-ssh.yaml` | Hetzner server SSH keypair |
 | `mail.hugo.dk.yaml` | mail.hugo.dk server credentials |
+| `openbao-breakglass-ca.yaml` | Bootstrap CA for the OpenBao listener on cc-fr-lau-0001: the CA key as an age file that only the cc-fr-lau-devbox-01 age key opens, and the CA certificate |
 
 ## Setup
 

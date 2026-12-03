@@ -78,7 +78,7 @@ in {
         ];
         # run.sh sources ~/.config/9router/env (0600) and starts the gateway on loopback.
         ExecStartPre = [
-          "%h/.local/bin/9router-ollama-cloud-patch"
+          "-%h/.local/bin/9router-ollama-cloud-patch"
           "-%h/.local/bin/9router-refresh-log-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/chunks/1051.js"
           "-%h/.local/bin/9router-refresh-startup-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/app/api/settings/route.js"
         ];

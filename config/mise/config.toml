@@ -70,12 +70,8 @@ azure-cli = "latest"
 # remote version lookup.
 "github:openclaw/gogcli" = "latest"
 ollama = "latest"
-claude = "latest"
 cursor-agent = "latest"
-grok = "latest"
 "npm:droid" = "latest"
-"npm:@moonshot-ai/kimi-code" = "latest"
-"npm:@google/gemini-cli" = "latest"
 # jcode: managed by CI deploy + auto-deploy timer (~/.jcode/server/jcode), not mise.
 
 [env]

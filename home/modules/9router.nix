@@ -88,7 +88,7 @@ in {
         ExecStartPre = [
           "-%h/.local/bin/9router-ollama-cloud-patch"
           "-%h/.local/bin/9router-minimax-patch"
-          "-%h/.local/bin/9router-refresh-log-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/chunks/1051.js"
+          "-%h/.local/bin/9router-refresh-log-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/chunks/3256.js"
           "-%h/.local/bin/9router-refresh-startup-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/app/api/settings/route.js"
         ];
         ExecStart = "/usr/bin/env bash %h/.local/share/9router/run.sh";

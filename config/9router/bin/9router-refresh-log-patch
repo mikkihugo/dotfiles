@@ -1,17 +1,70 @@
 #!/usr/bin/env node
 // Exact-guarded 9router background refresh log correction.
-// Only edits the named bundle file; reports drift and leaves it untouched.
-const fs=require('node:fs');const path=require('node:path');const crypto=require('node:crypto');
-const file=process.argv[2];
-if(!file||process.argv.length!==3){console.error('usage: node patch-logging.cjs <1051.js>');process.exit(2)}
-const before='await c(b),d.info("BG_TOKEN_REFRESH","Connection refresh finished",';
-const after='await c(b),d.info("BG_TOKEN_REFRESH","Connection refresh attempt finished",';
+// Accepts either a single bundle file or the Next.js server/chunks directory.
+// Locates the unique chunk carrying the BG_TOKEN_REFRESH anchor and refuses
+// on 0 or >1 matches so upgrades never silently no-op or patch the wrong file.
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const target = process.argv[2];
+if (!target || process.argv.length !== 3) {
+  console.error('usage: 9router-refresh-log-patch <chunk.js | server/chunks>');
+  process.exit(2);
+}
+
+const before = '"BG_TOKEN_REFRESH","Connection refresh finished",';
+const after = '"BG_TOKEN_REFRESH","Connection refresh attempt finished",';
+const count = (src, needle) => src.split(needle).length - 1;
+
+function resolveTargetFile(p) {
+  const stat = fs.lstatSync(p);
+  if (stat.isSymbolicLink()) throw Error('target must not be a symlink');
+  if (stat.isFile()) return p;
+  if (!stat.isDirectory()) throw Error('target must be a regular file or chunks directory');
+
+  const matches = [];
+  for (const name of fs.readdirSync(p)) {
+    if (!name.endsWith('.js')) continue;
+    const full = path.join(p, name);
+    const st = fs.lstatSync(full);
+    if (!st.isFile() || st.isSymbolicLink()) continue;
+    const src = fs.readFileSync(full, 'utf8');
+    if (count(src, before) + count(src, after) > 0) matches.push(full);
+  }
+  if (matches.length !== 1) {
+    throw Error(`expected 1 matching chunk in ${p}, found ${matches.length}`);
+  }
+  return matches[0];
+}
+
 let temp;
-try{
- const stat=fs.lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink())throw Error('target must be a regular file');
- const source=fs.readFileSync(file,'utf8');const count=s=>source.split(s).length-1;const old=count(before), done=count(after);
- if(old===0&&done===1){console.log('already patched');process.exit(0)}
- if(old!==1||done!==0)throw Error(`anchor mismatch: original=${old}, patched=${done}`);
- temp=path.join(path.dirname(file),`.${path.basename(file)}.refresh-log-${crypto.randomBytes(8).toString('hex')}`);
- fs.writeFileSync(temp,source.replace(before,after),{flag:'wx',mode:stat.mode & 0o7777});fs.chmodSync(temp,stat.mode & 0o7777);fs.renameSync(temp,file);console.log('patched refresh attempt label');
-}catch(e){if(temp){try{fs.unlinkSync(temp)}catch{}}console.error(`refresh-log patch refused: ${e.message}`);process.exitCode=1}
+try {
+  const file = resolveTargetFile(target);
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw Error('target must be a regular file');
+  const source = fs.readFileSync(file, 'utf8');
+  const oldCount = count(source, before);
+  const doneCount = count(source, after);
+  if (oldCount === 0 && doneCount === 1) {
+    console.log(`already patched (${path.basename(file)})`);
+    process.exit(0);
+  }
+  if (oldCount !== 1 || doneCount !== 0) {
+    throw Error(`anchor mismatch in ${path.basename(file)}: original=${oldCount}, patched=${doneCount}`);
+  }
+  temp = path.join(
+    path.dirname(file),
+    `.${path.basename(file)}.refresh-log-${crypto.randomBytes(8).toString('hex')}`
+  );
+  fs.writeFileSync(temp, source.replace(before, after), { flag: 'wx', mode: stat.mode & 0o7777 });
+  fs.chmodSync(temp, stat.mode & 0o7777);
+  fs.renameSync(temp, file);
+  console.log(`patched refresh attempt label (${path.basename(file)})`);
+} catch (e) {
+  if (temp) {
+    try { fs.unlinkSync(temp); } catch {}
+  }
+  console.error(`refresh-log patch refused: ${e.message}`);
+  process.exitCode = 1;
+}

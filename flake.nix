@@ -47,11 +47,11 @@
     # Engine's toolchain pin (nix/toolchains/versions.json `nixpkgs_rev`,
     # still nixos-26.05); the one place that must match Engine exactly, the
     # cc-se-sto-devbox-01 cargo proxies, uses nixpkgs-engine-rust below.
-    nixpkgs.url = "github:NixOS/nixpkgs/113c61690ba6e41a3ad5d24e97c0e34f87667543"; # nixos-26.11
+    nixpkgs.url = "github:NixOS/nixpkgs/ddb397fda8b255035d717e1d2b9170f57a8edfc7"; # nixos-26.11
 
     # Go from a pinned stable nixos-26.11 package set.
     nixpkgs-go = {
-      url = "github:NixOS/nixpkgs/113c61690ba6e41a3ad5d24e97c0e34f87667543"; # nixos-26.11
+      url = "github:NixOS/nixpkgs/ddb397fda8b255035d717e1d2b9170f57a8edfc7"; # nixos-26.11
       flake = false;
     };
 
@@ -199,9 +199,9 @@
         pname = "ergo-launcher";
         version = "0.1.0";
         src = ./tools/ergo-launcher;
-        # The repository pins Go 1.26 (home/lib/toolchain.nix); a second
+        # The repository pins Go 1.27 (home/lib/toolchain.nix); a second
         # Go version in the closure would drift from that pin.
-        go = (pkgsFor sys).go_1_26;
+        go = (pkgsFor sys).go_1_27;
         vendorHash = null;
         # The launcher test is the runnable check: it runs inside this
         # build and through `nix flake check`.
@@ -278,7 +278,7 @@
         // (
           if hostname == "cc-se-sto-devbox-01"
           then {
-            inherit (import nixpkgs-go {system = sys;}) go;
+            go = (import nixpkgs-go {system = sys;}).go_1_27;
             engineRustPackages = (import nixpkgs-engine-rust {system = sys;}).rustPackages_1_100;
           }
           else {}

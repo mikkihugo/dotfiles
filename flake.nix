@@ -207,6 +207,10 @@
         };
       };
 
+    # Add a host only once it can substitute the Engine Hydra job
+    # fabrics-tools-services-purpose-tool-default.
+    purposeToolHosts = [];
+
     # Single home.nix works on all arches. targetSystem is passed as
     # specialArgs so imports can branch without referencing pkgs.
     mkHome = sys: hostname: let
@@ -285,7 +289,10 @@
           // {
             targetSystem = sys;
             ergo = singularity-engine.packages.${sys}.ergo;
-            purposeTool = singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default;
+            purposeTool =
+              if builtins.elem hostname purposeToolHosts
+              then singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default
+              else null;
             purposeSkills = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
             ergoLauncher = ergoLauncher sys;
             inherit hostname toolchain;

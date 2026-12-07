@@ -73,6 +73,8 @@
     '';
   };
   onDevbox = lib.toLower hostname == "cc-se-sto-devbox-01";
+  onLauDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01";
+  lauDroid = "%h/.local/share/mise/installs/npm-droid/1.28.0/node_modules/.bin/droid";
 in {
   systemd.user.services.droid-provider-config = lib.mkIf onDevbox {
     Unit = {
@@ -90,40 +92,61 @@ in {
     Install.WantedBy = ["default.target"];
   };
 
-  systemd.user.services.droid-remote-control = lib.mkIf onDevbox {
-    Unit = {
-      Description = "Factory Droid Remote Control daemon";
-      After = [
-        "default.target"
-        "droid-provider-config.service"
-      ];
-      Requires = ["droid-provider-config.service"];
-      # Registration is machine-local and account-facing, so dotfiles never
-      # create or remove it. The service starts only after registration exists.
-      ConditionPathExists = [
-        "%h/.local/bin/droid"
-        "%h/.factory/computer.json"
-      ];
-      # The start limit is the guard that makes Restart=always safe: a daemon
-      # that cannot start stops after 5 attempts in 5 minutes instead of
-      # looping forever.
-      StartLimitIntervalSec = 300;
-      StartLimitBurst = 5;
-      # sd-switch, invoked by Home Manager on switch, reads this and leaves a
-      # changed unit running instead of restarting it.
-      X-RestartIfChanged = false;
-    };
-    Service = {
-      Type = "simple";
-      ExecStart = "%h/.local/bin/droid daemon --remote-control";
-      EnvironmentFile = "%h/.config/factory/droid.env";
-      # Factory never wakes a Remote Control computer whose daemon is offline,
-      # so the unit comes back after any exit, not only after a failure
-      # (https://docs.factory.com/remote-control.md).
-      Restart = "always";
-      RestartSec = "5s";
-      KillMode = "control-group";
-    };
-    Install.WantedBy = ["default.target"];
-  };
+  systemd.user.services.droid-remote-control = lib.mkMerge [
+    (lib.mkIf onDevbox {
+      Unit = {
+        Description = "Factory Droid Remote Control daemon";
+        After = [
+          "default.target"
+          "droid-provider-config.service"
+        ];
+        Requires = ["droid-provider-config.service"];
+        # Registration is machine-local and account-facing, so dotfiles never
+        # create or remove it. The service starts only after registration exists.
+        ConditionPathExists = [
+          "%h/.local/bin/droid"
+          "%h/.factory/computer.json"
+        ];
+        # The start limit is the guard that makes Restart=always safe: a daemon
+        # that cannot start stops after 5 attempts in 5 minutes instead of
+        # looping forever.
+        StartLimitIntervalSec = 300;
+        StartLimitBurst = 5;
+        # sd-switch, invoked by Home Manager on switch, reads this and leaves a
+        # changed unit running instead of restarting it.
+        X-RestartIfChanged = false;
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "%h/.local/bin/droid daemon --remote-control";
+        EnvironmentFile = "%h/.config/factory/droid.env";
+        # Factory never wakes a Remote Control computer whose daemon is offline,
+        # so the unit comes back after any exit, not only after a failure
+        # (https://docs.factory.com/remote-control.md).
+        Restart = "always";
+        RestartSec = "5s";
+        KillMode = "control-group";
+      };
+      Install.WantedBy = ["default.target"];
+    })
+    (lib.mkIf onLauDevbox {
+      Unit = {
+        Description = "Factory Droid Remote Control daemon";
+        ConditionFileIsExecutable = lauDroid;
+        ConditionPathExists = "%h/.factory/computer.json";
+        StartLimitIntervalSec = 300;
+        StartLimitBurst = 5;
+        X-RestartIfChanged = false;
+      };
+      Service = {
+        Type = "simple";
+        # Use the tested version instead of the interactive wrapper's fallback.
+        ExecStart = "${lauDroid} daemon --remote-control";
+        Restart = "always";
+        RestartSec = "5s";
+        KillMode = "control-group";
+      };
+      Install.WantedBy = ["default.target"];
+    })
+  ];
 }

@@ -532,6 +532,22 @@
         "type": "github"
       }
     },
+    "nixpkgs_3": {
+      "locked": {
+        "lastModified": 1795745122,
+        "narHash": "sha256-Gja9/QSid9d+cZFxkfouWo1V75Sm04sSFXQ9ZpwERXs=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2ced669bc364aaadc953d5891c0d3edb6f521a00",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2ced669bc364aaadc953d5891c0d3edb6f521a00",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "direnv-instant": "direnv-instant",
@@ -560,19 +576,17 @@
         "kimi-code-src": "kimi-code-src",
         "lefthook": "lefthook",
         "nix2container": "nix2container",
-        "nixpkgs": [
-          "nixpkgs"
-        ],
+        "nixpkgs": "nixpkgs_3",
         "nixpkgs-jujutsu": "nixpkgs-jujutsu_2",
         "systems": "systems_4",
         "treefmt-nix": "treefmt-nix_4"
       },
       "locked": {
-        "lastModified": 1795668240,
-        "narHash": "sha256-Zk0Nan7RkyUlFx/MP0lX1WHbmfay3KSBxE3YcTJxHi0=",
+        "lastModified": 1796503225,
+        "narHash": "sha256-WyWq0OZuK79IU61hS0FIOz70McNixv3+grxzUK44XwY=",
         "ref": "refs/heads/main",
-        "rev": "443b4af8a29acfce775be4946192d22d9861eafd",
-        "revCount": 18527,
+        "rev": "9a93f08e2eaaee14a5510fd026f0bdbfea5c89bf",
+        "revCount": 18800,
         "type": "git",
         "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine"
       },

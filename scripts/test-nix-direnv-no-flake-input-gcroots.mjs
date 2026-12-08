@@ -27,7 +27,7 @@ test("nix-direnv overlay does not GC-root flake archive inputs", async () => {
 });
 
 test("agent direnv cache rejects exports with deleted Nix store paths", async () => {
-  const exporter = await read("shell/bash/direnv-export.sh");
+  const exporter = await read("shell/bash/agent-direnv-export.sh");
 
   assert.match(
     exporter,

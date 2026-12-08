@@ -50,7 +50,7 @@ test("the shell startup secret loaders are untraceable", async () => {
   for (const [file, opener] of [
     ["shell/bash/bashrc", "_load_sops_secrets() {"],
     ["shell/bash/otel-env.sh", "_cc_otel_env_load() {"],
-    ["shell/bash/direnv-export.sh", "_direnv_do_enter() {"],
+    ["shell/bash/agent-direnv-export.sh", "_direnv_do_enter() {"],
   ]) {
     const src = await readFile(file, "utf8");
     const at = src.indexOf(`\n${opener}\n`);

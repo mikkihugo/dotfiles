@@ -8,27 +8,10 @@
   lib,
   pkgs,
   hostname ? "",
-  direnv-instant,
   ...
 }: let
   dotfilesRoot = "$HOME/.dotfiles";
   nixosOwnsInteractiveDirenv = builtins.elem (lib.toLower hostname) ["cc-se-sto-devbox-01" "cc-fr-lau-devbox-01"];
-
-  # NixOS `programs.direnv-instant` puts `eval "$(direnv-instant hook bash)"` in
-  # /etc/bashrc, which bash sources BEFORE ~/.bashrc. The hook arms a SIGUSR1
-  # trap and starts the daemon straight away, so the repository environment is
-  # computed from a PATH that has no home.sessionPath entries yet — ~/.bashrc
-  # only re-sources hm-session-vars.sh afterwards. `direnv export` emits an
-  # absolute PATH snapshot, so when the daemon's signal lands mid-startup the
-  # handler replaces the freshly repaired PATH with the truncated one and
-  # ~/.npm-global/bin is gone. Source the guard twice: once from bashrcExtra,
-  # the earliest point this module owns, and once after direnv-instant's own
-  # initExtra chunk, which redefines both hook functions. Only mkAfter orders
-  # that second one — the upstream module uses a plain (order 1000) initExtra.
-  direnvInstantGuard = ''
-    [ -f "${dotfilesRoot}/shell/bash/direnv-instant-guard.sh" ] \
-      && . "${dotfilesRoot}/shell/bash/direnv-instant-guard.sh"
-  '';
 
   # Injected into both bash initExtra and zsh initContent.
   # Activates mise/SOPS/direnv at shell startup; reads Letta API key from file.
@@ -416,10 +399,7 @@ in {
   programs = {
     bash = {
       enable = true;
-      initExtra = lib.mkMerge [
-        shellInit
-        (lib.mkAfter direnvInstantGuard)
-      ];
+      initExtra = shellInit;
 
       # home-manager's own .bashrc template puts a bare
       # `[[ $- == *i* ]] || return` right after bashrcExtra, so
@@ -447,8 +427,6 @@ in {
           [ -f "$DOTFILES_ROOT/shell/bash/bashrc" ] && . "$DOTFILES_ROOT/shell/bash/bashrc"
           return 0
         fi
-
-        ${direnvInstantGuard}
       '';
     };
 
@@ -486,52 +464,16 @@ in {
       # Cursor Agent runs `zsh -c` (non-interactive). That sources .zshenv
       # (envExtra) and skips .zshrc/initContent, so the interactive direnv
       # hook never fires. Enter Nix once here: direnv allow + export.
-      # direnv-export.sh skips interactive shells (hook owns those) and
+      # agent-direnv-export.sh skips interactive shells (hook owns those) and
       # skips when IN_NIX_SHELL is already set (impure is valid).
       envExtra = ''
-        [ -f "$HOME/.dotfiles/shell/bash/direnv-export.sh" ] \
-          && . "$HOME/.dotfiles/shell/bash/direnv-export.sh"
+        [ -f "$HOME/.dotfiles/shell/bash/agent-direnv-export.sh" ] \
+          && . "$HOME/.dotfiles/shell/bash/agent-direnv-export.sh"
       '';
     };
 
     fish = {
       enable = true;
-    };
-
-    direnv-instant = {
-      enable = true;
-      # Upstream 1.3.0 falls back to synchronous direnv outside tmux and other
-      # supported multiplexers. This host also uses plain terminals, where that
-      # fallback recreates the prompt stall this integration exists to remove.
-      #
-      # Three further patches, each a small upstreamable diff against the
-      # pinned 1.3.0 input (rev dc2f615c):
-      #   apply-before-command  -- the async apply leaves a window in which the
-      #                             first command after a directory change runs
-      #                             against the OLD environment. The barrier
-      #                             applies the cached environment file before
-      #                             that command runs.
-      #   caller-path-restore   -- the daemon's `direnv export` child inherited
-      #                             the daemon's PATH, so repository-local stubs
-      #                             (agent-vcs-refuse and friends) leaked into
-      #                             the environment of unrelated repositories.
-      #   status-subcommand     -- `direnv-instant status` reports
-      #                             pending/applied/stale and the cached
-      #                             environment file's mtime, so the async
-      #                             apply is observable without a pane.
-      package = direnv-instant.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (old: {
-        patches =
-          (old.patches or [])
-          ++ [
-            ../../patches/direnv-instant-async-without-multiplexer.patch
-            ../../patches/direnv-instant-1.3.0-apply-before-command.patch
-            ../../patches/direnv-instant-1.3.0-caller-path-restore.patch
-            ../../patches/direnv-instant-1.3.0-status-subcommand.patch
-          ];
-      });
-      enableBashIntegration = true;
-      enableZshIntegration = true;
-      enableFishIntegration = true;
     };
 
     # direnv: auto-load nix devShell when cd-ing into a project.
@@ -547,10 +489,8 @@ in {
       # write a second nix-direnv and a toml that DIRENV_CONFIG ignores.
       enable = !nixosOwnsInteractiveDirenv;
       package = pkgs.direnv;
-      # The devbox installs direnv-instant from its NixOS host module. A second
-      # Home Manager hook would synchronously evaluate the same .envrc after
-      # the instant hook, defeating non-blocking activation. Other Home Manager
-      # targets retain their existing integrations.
+      # NixOS programs.direnv owns the interactive hook on devboxes
+      # (DIRENV_CONFIG=/etc/direnv). Agents use agent-shell-env.sh + export.
       enableBashIntegration = !nixosOwnsInteractiveDirenv;
       enableZshIntegration = !nixosOwnsInteractiveDirenv;
       nix-direnv = {

@@ -224,7 +224,7 @@ test("Home Manager gives every managed agent client a deterministic UTF-8 locale
   assert.match(home, /systemd\.user\.sessionVariables\s*=\s*localeEnvironment\s*\/\/\s*\{/);
   assert.match(
     home,
-    /BASH_ENV\s*=\s*"\$HOME\/\.dotfiles\/shell\/bash\/noninteractive-path\.sh"/,
+    /BASH_ENV\s*=\s*"\$HOME\/\.dotfiles\/shell\/bash\/agent-shell-env\.sh"/,
   );
 });
 

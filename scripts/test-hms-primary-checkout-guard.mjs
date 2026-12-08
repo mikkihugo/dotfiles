@@ -45,7 +45,7 @@ async function runHms({ branch, dirty, admissionFails = false }) {
   // This host's `bash` is a stable-shell wrapper (~/.local/bin/bash) that
   // recombines caller PATH with a freshly-sourced HM session PATH and
   // unconditionally repoints BASH_ENV at $HOME/.dotfiles/shell/bash/
-  // noninteractive-path.sh. A from-scratch minimal env gets a cold-boot
+  // agent-shell-env.sh. A from-scratch minimal env gets a cold-boot
   // default PATH that never contains the stub dir (real git/nh win); the
   // *real* $HOME here would also trigger a real direnv re-entry into the
   // live ~/.dotfiles checkout, also drowning out the stub. Spread

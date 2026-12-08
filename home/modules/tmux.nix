@@ -1,7 +1,7 @@
 # home/modules/tmux.nix — tmux defaults for zsh + starship sessions
 #
-# Pairs with programs.zsh (login shell in new panes) and direnv-instant
-# (async direnv inside tmux). SSH attach prompt lives in shell.nix shellInit.
+# Pairs with programs.zsh (login shell in new panes) and the stock sync
+# direnv hook. SSH attach prompt lives in shell.nix shellInit.
 #
 # Mouse stays on for wheel history, pane select, and resize. Cursor chat can
 # ingest SGR mouse bytes if the terminal pane is focused while you compose;

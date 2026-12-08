@@ -116,15 +116,12 @@
     # store paths numtide built; overriding nixpkgs invalidates all of them.
     llm-agents.url = "github:numtide/llm-agents.nix";
 
-    # Non-blocking interactive direnv hooks. Keep this as an explicit input
-    # until the pinned nixpkgs release exports the package.
-    direnv-instant = {
-      url = "github:Mic92/direnv-instant/1.3.0";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    # Keep Engine's own nixpkgs lock so its Hydra-built packages retain the
-    # same store paths here. Used for ergo and the Purpose Tool bootstrap.
+    # singularity-engine: consumed ONLY for the repository-operator ELF
+    # (`packages.ergo`), re-exported below as `packages.<system>.ergo`. One
+    # derivation, built once in Engine; the host `ergo` launcher resolves
+    # this attribute when a checkout ships no launcher. Do NOT use this input
+    # for anything else —
+    # evaluation cost and lock churn stay bounded to the operator.
     singularity-engine = {
       url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine";
     };
@@ -141,7 +138,6 @@
     sops-nix,
     flake-utils,
     llm-agents,
-    direnv-instant,
     singularity-engine,
     ...
   }: let
@@ -163,7 +159,7 @@
     # would replace Home Manager's extended lib and drop lib.hm).
     sourceOverlay = _final: prev: {lib = import ./nix/lib/source-lib.nix prev.lib;};
     specialArgs = {
-      inherit sops-nix llm-agents direnv-instant;
+      inherit sops-nix llm-agents;
     };
 
     # Single nixpkgs per system, shared across the outputs below. Re-using
@@ -298,7 +294,6 @@
             inherit hostname toolchain;
           };
         modules = [
-          direnv-instant.homeModules.direnv-instant
           ./home/home.nix
         ];
       };

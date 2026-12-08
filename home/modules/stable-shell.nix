@@ -7,7 +7,7 @@
 #
 # Agent shells do not source ~/.bashrc, so interactive direnv hooks never
 # fire. The wrapper exports BASH_ENV and the real non-interactive bash sources
-# shell/bash/noninteractive-path.sh exactly once. It also sources otel-env.sh
+# shell/bash/agent-shell-env.sh exactly once. It also sources otel-env.sh
 # so OTEL_EXPORTER_OTLP_* reaches CLI children without a login bashrc.
 #
 # Permanent guarantees:
@@ -35,8 +35,9 @@
   # NixOS programs.direnv owns DIRENV_CONFIG=/etc/direnv (nix-direnv 3.2.0).
   bashEnvLines = ''
     # The real bash sources the non-interactive loader once after this wrapper
-    # execs it. Do not source direnv-export.sh in both layers.
-    export BASH_ENV="$HOME/.dotfiles/shell/bash/noninteractive-path.sh"
+    # execs it. Do not source agent-direnv-export.sh in both layers.
+    export DIRENV_CONFIG="''${DIRENV_CONFIG:-/etc/direnv}"
+    export BASH_ENV="$HOME/.dotfiles/shell/bash/agent-shell-env.sh"
   '';
 
   wrapperText = ''
@@ -135,7 +136,8 @@
       printf '%s\n' '# Agent shells skip ~/.bashrc; load CentralCloud OTLP env.'
       printf '%s\n' '# shellcheck disable=SC1091'
       printf '%s\n' '[ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"'
-      printf '%s\n' 'export BASH_ENV="$HOME/.dotfiles/shell/bash/noninteractive-path.sh"'
+      printf '%s\n' 'export DIRENV_CONFIG="''${DIRENV_CONFIG:-/etc/direnv}"'
+      printf '%s\n' 'export BASH_ENV="$HOME/.dotfiles/shell/bash/agent-shell-env.sh"'
       printf '%s\n' "exec \"$target\" \"\$@\""
     } > "$STABLE.tmp"
     ${pkgs.coreutils}/bin/chmod 0755 "$STABLE.tmp"

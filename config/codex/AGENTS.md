@@ -164,6 +164,62 @@ and host or cluster changes, after reviewing the delegated work.
 
 At every `spawn_agent` call, use gpt-6.1-terra by default. Use gpt-6.2-sol at high effort only for hard or architectural work. Never use gpt-6.2-astra.
 
+## Choosing when to delegate
+
+When delegation is authorized, identify work that can proceed independently
+before starting a substantial task. Dispatch ready work in parallel when each
+lane can produce a distinct artifact, test, or finding. Keep serial work and
+shared edits with one owner. Run independent research and verification beside
+that owner where their inputs are ready.
+
+Use the next wave for uncovered questions or distinct counterexamples. Give
+each worker an evidence target and a stopping condition. Keep initial findings
+independent and have the lead verify the artifacts at integration. Stop adding
+lanes when they would repeat evidence, contend for the same resources, or wait
+on the same dependency. Judge the result by verified outcomes, elapsed time,
+and model or tool cost where observable.
+
+Research basis: [Towards a Science of Scaling Agent Systems](https://arxiv.org/abs/2512.08296v3).
+
+## Codex swarm coordination
+
+When the operator asks for a swarm, assign up to 15 scoped workstreams and
+dispatch in waves within the client’s verified concurrency limit. Give each
+worker a distinct deliverable, owned paths, evidence target, falsifier, and
+completion condition. Choose skills and models for the work. Every swarm has
+a combatant to exercise operational failure paths, an independent adversarial
+reviewer to challenge evidence, and a dedicated task manager. Add domain
+specialists where their work can settle a distinct question. For Erlang or
+Elixir, assign the Swedish BEAM engineer a concrete fix and recovery proof
+across the affected lanes. Assign independent review to another worker.
+
+Every swarm agent, including the lead and secretary, must use hosted Task Tool
+and the Shared Agent Board. Use Task Tool for the work plan, owners, status,
+and completion evidence. Use the board for claims, handoffs, blockers, and
+repository friction. Link the Task Tool ID and board thread in each brief.
+Before work, read the task and board thread, then confirm the claim with the
+lead. Post changes in status and handoffs to the thread with the evidence,
+blocker, next owner, and resume condition as applicable. Give each distinct
+friction report its own thread with the reproduction and impact.
+
+The secretary is the task manager and maintains the roster and task plan,
+checks for overlapping claims, and reconciles board reports with Task Tool.
+The lead owns priorities, resolves claim conflicts, validates evidence, and
+approves completion.
+
+Verify that each worker can use both services before assigning work. If either
+service or agent launch is unavailable, the lead records the exact error and
+resume condition on the reachable surface or in the task-tracking file. Hold
+the affected dispatch. The lead can continue independent work and reconcile
+the temporary record when service returns. Count launched workers from
+runtime receipts. Mark a task complete only after verifying its evidence.
+
+## Repair learning
+
+Load `repair-learning` when turning a verified repair into reusable agent
+guidance, reviewing a candidate repair lesson, or evaluating repair recall.
+Use the task's normal workflow for ordinary debugging and one-off summaries.
+
 ## Nix entrypoint precedence
 
 For whitelisted `/home/mhugo/code/`, `/srv/infra/`, `/home/mhugo/vendors/`, and

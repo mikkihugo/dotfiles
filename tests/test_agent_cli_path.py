@@ -75,7 +75,7 @@ class AgentPathTest(unittest.TestCase):
               printf "%s\n" "$PATH"
               ruff; uv; starship; zellij; node; rg; opencode; goose; vtcode; claude; cursor-agent
             '""",
-            BASH_ENV=str(ROOT / "shell/bash/noninteractive-path.sh"),
+            BASH_ENV=str(ROOT / "shell/bash/agent-shell-env.sh"),
             PATH=f"{cursor_dist}:{self.env['PATH']}",
         )
         self.assert_ok(result)
@@ -99,14 +99,14 @@ class AgentPathTest(unittest.TestCase):
         dotfiles.unlink()
         shell = dotfiles / "shell/bash"
         shell.mkdir(parents=True)
-        for name in ("noninteractive-path.sh", "agent-cli-path.sh", "agent-cli-bin"):
+        for name in ("agent-shell-env.sh", "agent-cli-path.sh", "agent-cli-bin"):
             (shell / name).symlink_to(ROOT / "shell/bash" / name)
-        (shell / "direnv-export.sh").write_text(f'export PATH="{project}:$PATH"\n')
+        (shell / "agent-direnv-export.sh").write_text(f'export PATH="{project}:$PATH"\n')
         command = "node; npm; npx; opencode; bash -ec 'node; npm; npx; opencode'"
         expected = [
             "project-node", "project-npm", "project-npx", "managed-opencode",
         ] * 2
-        result = self.bash("-ec", command, BASH_ENV=str(shell / "noninteractive-path.sh"))
+        result = self.bash("-ec", command, BASH_ENV=str(shell / "agent-shell-env.sh"))
         self.assert_ok(result)
         self.assertEqual(result.stdout.splitlines(), expected)
         if GENERATION:
@@ -530,7 +530,7 @@ esac''',
             )
         result = self.bash(
             "-ec", "opencode example; goose example; vtcode example",
-            BASH_ENV=str(ROOT / "shell/bash/noninteractive-path.sh"),
+            BASH_ENV=str(ROOT / "shell/bash/agent-shell-env.sh"),
             OTEL_SERVICE_NAME="opencode-fixture",
         )
         self.assert_ok(result)

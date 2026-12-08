@@ -64,14 +64,14 @@ test("stable-shell delegates non-interactive direnv loading to BASH_ENV", async 
 
 test("ordinary non-interactive shells enter direnv once with a bounded wait", async () => {
   const runtime = await readFile("shell/bash/bashrc", "utf8");
-  const loader = await readFile("shell/bash/direnv-export.sh", "utf8");
+  const loader = await readFile("shell/bash/agent-direnv-export.sh", "utf8");
   const homeModule = await readFile("home/modules/shell.nix", "utf8");
-  const bashEnv = await readFile("shell/bash/noninteractive-path.sh", "utf8");
+  const bashEnv = await readFile("shell/bash/agent-shell-env.sh", "utf8");
 
-  assert.match(runtime, /shell\/bash\/direnv-export\.sh/);
+  assert.match(runtime, /shell\/bash\/agent-direnv-export\.sh/);
   assert.match(homeModule, /envExtra/);
-  assert.match(homeModule, /shell\/bash\/direnv-export\.sh/);
-  assert.match(bashEnv, /shell\/bash\/direnv-export\.sh/);
+  assert.match(homeModule, /shell\/bash\/agent-direnv-export\.sh/);
+  assert.match(bashEnv, /shell\/bash\/agent-direnv-export\.sh/);
   assert.match(loader, /direnv allow \./);
   assert.match(loader, /timeout 15s direnv export bash/);
   assert.match(loader, /flock -w 20/);
@@ -122,7 +122,7 @@ test("ordinary non-interactive shells enter direnv once with a bounded wait", as
   delete env.AGENT_DIRENV_EXPORT_TRIED;
 
   const run = (cwd) =>
-    spawnSync("bash", ["-c", '. "$1"; printf "%s" "${DIRENV_TEST_LOADED:-0}"', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")], {
+    spawnSync("bash", ["-c", '. "$1"; printf "%s" "${DIRENV_TEST_LOADED:-0}"', "bash", join(process.cwd(), "shell/bash/agent-direnv-export.sh")], {
       cwd,
       encoding: "utf8",
       env,
@@ -146,39 +146,24 @@ test("Home Manager direnv uses export-shell guard overlay", async () => {
   assert.match(shellModule, /package = pkgs\.direnv;/);
 });
 
-test("Home Manager uses direnv-instant for interactive shells", async () => {
+test("dotfiles dropped direnv-instant; agents use sync direnv entry", async () => {
   const shellModule = await readFile("home/modules/shell.nix", "utf8");
   const flake = await readFile("flake.nix", "utf8");
-  const plainTerminalPatch = await readFile(
-    "patches/direnv-instant-async-without-multiplexer.patch",
-    "utf8",
-  );
   const bootstrap = await readFile("nix/bootstrap.sh", "utf8");
+  const agentEnv = await readFile("shell/bash/agent-shell-env.sh", "utf8");
 
-  assert.match(flake, /direnv-instant\.homeModules\.direnv-instant/);
-  assert.match(flake, /inherit sops-nix llm-agents direnv-instant/);
-  assert.doesNotMatch(flake, /ace-coder/);
-  assert.doesNotMatch(flake, /inference-fabric/);
-  assert.match(shellModule, /direnv-instant = \{/);
-  assert.match(shellModule, /package = direnv-instant\.packages\.\$\{pkgs\.stdenv\.hostPlatform\.system\}\.default\.overrideAttrs/);
-  assert.match(shellModule, /direnv-instant-async-without-multiplexer\.patch/);
-  assert.match(plainTerminalPatch, /If not in a multiplexer, just run direnv synchronously/);
-  assert.match(plainTerminalPatch, /^\+\s+if Multiplexer::detect\(\)\.is_none\(\) && shell == Shell::Fish/m);
-  assert.match(plainTerminalPatch, /start_is_async_in_non_mux_mode/);
-  assert.match(shellModule, /enableFishIntegration = true/);
+  assert.doesNotMatch(flake, /direnv-instant/);
+  assert.doesNotMatch(shellModule, /direnv-instant = \{/);
+  assert.doesNotMatch(shellModule, /direnv-instant-guard/);
+  assert.match(agentEnv, /agent-direnv-export\.sh/);
+  assert.match(agentEnv, /DIRENV_CONFIG/);
   assert.match(
     shellModule,
     /nixosOwnsInteractiveDirenv = builtins\.elem \(lib\.toLower hostname\) \["cc-se-sto-devbox-01" "cc-fr-lau-devbox-01"\]/,
   );
   assert.match(shellModule, /enableBashIntegration = !nixosOwnsInteractiveDirenv/);
-  assert.match(shellModule, /enableZshIntegration = !nixosOwnsInteractiveDirenv/);
-  assert.match(bootstrap, /SHELL_CONFIG="\$HOME\/\.bashrc"/);
-  assert.match(bootstrap, /direnv-instant hook zsh/);
-  assert.match(bootstrap, /direnv-instant hook fish \| source/);
-  assert.match(bootstrap, /fish_add_path --prepend "\$HOME\/\.nix-profile\/bin"/);
-  assert.match(bootstrap, /fish_add_path --prepend "\$HOME\/\.local\/bin"/);
-  assert.match(bootstrap, /if ! grep -q "direnv-instant hook"/);
-  assert.doesNotMatch(bootstrap, /grep -Eq "direnv\(-instant\)\? hook"/);
+  assert.match(bootstrap, /direnv hook zsh/);
+  assert.match(bootstrap, /if ! grep -q 'direnv hook'/);
 });
 
 test("the NixOS devbox is the sole interactive direnv hook authority", {
@@ -196,10 +181,8 @@ test("the NixOS devbox is the sole interactive direnv hook authority", {
   for (const [profile, expected] of [
     ["cc-se-sto-devbox-01", false],
     ["cc-fr-lau-devbox-01", false],
-    // direnv-instant disables programs.direnv bash/zsh hooks on every profile
-    // so it can own the interactive path. The generic mhugo fallback is not
-    // a second hook authority.
-    ["mhugo", false],
+    // NixOS programs.direnv owns interactive hooks on devboxes (sync path).
+    ["mhugo", true],
   ]) {
     for (const integration of ["enableBashIntegration", "enableZshIntegration"]) {
       const evaluated = spawnSync(
@@ -221,7 +204,7 @@ test("Home Manager exports BASH_ENV for login and systemd user sessions", async 
   const home = await readFile("home/home.nix", "utf8");
   assert.match(
     home,
-    /BASH_ENV = "\$HOME\/\.dotfiles\/shell\/bash\/noninteractive-path\.sh"/,
+    /BASH_ENV = "\$HOME\/\.dotfiles\/shell\/bash\/agent-shell-env\.sh"/,
   );
   assert.match(home, /sessionVariables\s*=\s*localeEnvironment\s*\/\/\s*\{/);
   assert.match(home, /systemd\.user\.sessionVariables\s*=\s*localeEnvironment\s*\/\/\s*\{/);
@@ -250,11 +233,11 @@ test("BASH_ENV path hook enters direnv once for Claude/Codex bash -c", async () 
     HOME: home,
     PATH: `${bin}:${process.env.PATH}`,
     DIRENV_TEST_LOG: log,
-    BASH_ENV: join(process.cwd(), "shell/bash/noninteractive-path.sh"),
+    BASH_ENV: join(process.cwd(), "shell/bash/agent-shell-env.sh"),
     XDG_RUNTIME_DIR: runtime,
   };
   // The test must model a fresh agent `bash -c`, not inherit the repository's
-  // live direnv session. Any of these markers can make direnv-export.sh skip
+  // live direnv session. Any of these markers can make agent-direnv-export.sh skip
   // the fake export or apply the parent's snapshot before the assertion runs.
   for (const key of [
     "IN_NIX_SHELL",
@@ -316,7 +299,7 @@ test("dump cache hit evals without direnv allow or export", async () => {
   delete env.NIX_DIRENV_DID_FALLBACK;
   delete env.AGENT_DIRENV_EXPORT_TRIED;
 
-  const loader = join(process.cwd(), "shell/bash/direnv-export.sh");
+  const loader = join(process.cwd(), "shell/bash/agent-direnv-export.sh");
   const run = () =>
     spawnSync("bash", ["-c", '. "$1"; printf "%s" "${DIRENV_TEST_LOADED:-0}"', "bash", loader], {
       cwd: repo,
@@ -353,7 +336,7 @@ const staleFixture = async (prefix) => {
   await writeFile(join(repo, ".envrc"), "use flake\n");
   await writeFile(join(repo, "flake.lock"), "gen1");
   await mkdir(join(base, ".dotfiles/shell/bash"), { recursive: true });
-  await symlink(join(process.cwd(), "shell/bash/direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/direnv-strip-snapshot.py"));
+  await symlink(join(process.cwd(), "shell/bash/agent-direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/agent-direnv-strip-snapshot.py"));
   // Each export reports both the generation it saw and its admission mode.
   await writeFile(
     join(bin, "direnv"),
@@ -368,7 +351,7 @@ fi
 `,
     { mode: 0o755 },
   );
-  const loader = join(process.cwd(), "shell/bash/direnv-export.sh");
+  const loader = join(process.cwd(), "shell/bash/agent-direnv-export.sh");
   const env = {
     ...process.env,
     PATH: `${bin}:${process.env.PATH}`,
@@ -478,7 +461,7 @@ fi
   delete env.NIX_DIRENV_DID_FALLBACK;
   delete env.AGENT_DIRENV_EXPORT_TRIED;
 
-  const loader = join(process.cwd(), "shell/bash/direnv-export.sh");
+  const loader = join(process.cwd(), "shell/bash/agent-direnv-export.sh");
   const run = () =>
     spawnSync("bash", ["-c", '. "$1"; printf "%s" "${DIRENV_TEST_LOADED:-0}"', "bash", loader], {
       cwd: repo,
@@ -544,7 +527,7 @@ test("enter-once sentinel is scoped to the repository root", async () => {
 
   const nested = spawnSync(
     "bash",
-    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")],
+    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/agent-direnv-export.sh")],
     { cwd: repo, encoding: "utf8", env },
   );
   assert.equal(nested.status, 0, nested.stderr);
@@ -553,7 +536,7 @@ test("enter-once sentinel is scoped to the repository root", async () => {
 
   const crossRoot = spawnSync(
     "bash",
-    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")],
+    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/agent-direnv-export.sh")],
     { cwd: otherRepo, encoding: "utf8", env },
   );
   assert.equal(crossRoot.status, 0, crossRoot.stderr);
@@ -580,7 +563,7 @@ test("directories without an envrc skip direnv entirely", async () => {
   }
   const result = spawnSync(
     "bash",
-    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")],
+    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/agent-direnv-export.sh")],
     { cwd: base, encoding: "utf8", env },
   );
   assert.equal(result.status, 0, result.stderr);
@@ -622,7 +605,7 @@ fi
   delete env.NIX_DIRENV_DID_FALLBACK;
   delete env.AGENT_DIRENV_EXPORT_TRIED;
 
-  const loader = join(process.cwd(), "shell/bash/direnv-export.sh");
+  const loader = join(process.cwd(), "shell/bash/agent-direnv-export.sh");
   const probe =
     '. "$1"; printf "keep=%s diff=%s watch=%s nix=%s" "${KEEP_ME:-}" "${DIRENV_DIFF:-}" "${DIRENV_WATCHES:-}" "${IN_NIX_SHELL:-}"';
   const miss = spawnSync("bash", ["-c", probe, "bash", loader], {
@@ -689,7 +672,7 @@ fi
   delete env.NIX_DIRENV_DID_FALLBACK;
   delete env.AGENT_DIRENV_EXPORT_TRIED;
 
-  const loader = join(process.cwd(), "shell/bash/direnv-export.sh");
+  const loader = join(process.cwd(), "shell/bash/agent-direnv-export.sh");
   const first = spawnSync(
     "bash",
     ["-c", '. "$1"; printf "%s" "${KEEP_ME:-}"', "bash", loader],
@@ -765,7 +748,7 @@ test("dump miss drops leftover flock locks without a matching dump", async () =>
   await writeFile(join(repo, ".envrc"), "export KEEP_ME=1\n");
   await writeFile(join(cacheDir, "orphan.lock"), "");
   await mkdir(join(base, ".dotfiles/shell/bash"), { recursive: true });
-  await symlink(join(process.cwd(), "shell/bash/direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/direnv-strip-snapshot.py"));
+  await symlink(join(process.cwd(), "shell/bash/agent-direnv-strip-snapshot.py"), join(base, ".dotfiles/shell/bash/agent-direnv-strip-snapshot.py"));
   const twoHoursAgo = new Date(Date.now() - 2 * 3600 * 1000);
   await utimes(join(cacheDir, "orphan.lock"), twoHoursAgo, twoHoursAgo);
   // A fresh lock with no dump may belong to a fill that has opened but not yet
@@ -798,7 +781,7 @@ fi
 
   const miss = spawnSync(
     "bash",
-    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")],
+    ["-c", '. "$1"; printf ok', "bash", join(process.cwd(), "shell/bash/agent-direnv-export.sh")],
     { cwd: repo, encoding: "utf8", env },
   );
   assert.equal(miss.status, 0, miss.stderr);
@@ -812,7 +795,7 @@ test("a dump that froze a truncated PATH cannot strip the caller's tool dirs", a
   // `direnv export` emits an absolute PATH snapshot of whichever shell filled
   // the dump, and the dump cache key has no PATH component -- so a filler that
   // never sourced hm-session-vars.sh used to overwrite healthy shells and make
-  // `codex` (~/.npm-global/bin) and `direnv-instant` (~/.nix-profile/bin) stop
+  // `codex` (~/.npm-global/bin) and `direnv` (~/.nix-profile/bin) stop
   // resolving mid-session. The applied environment may add entries; it must
   // never remove one the caller had.
   const base = await mkdtemp(join(tmpdir(), "direnv-path-restore-"));
@@ -845,7 +828,7 @@ test("a dump that froze a truncated PATH cannot strip the caller's tool dirs", a
 
   const run = spawnSync(
     "bash",
-    ["-c", '. "$1"; printf "%s" "$PATH"', "bash", join(process.cwd(), "shell/bash/direnv-export.sh")],
+    ["-c", '. "$1"; printf "%s" "$PATH"', "bash", join(process.cwd(), "shell/bash/agent-direnv-export.sh")],
     { cwd: repo, encoding: "utf8", env },
   );
   assert.equal(run.status, 0);
@@ -855,57 +838,21 @@ test("a dump that froze a truncated PATH cannot strip the caller's tool dirs", a
   );
 });
 
-test("an interactive direnv-instant apply cannot strip the caller's tool dirs", async () => {
-  const guard = join(process.cwd(), "shell/bash/direnv-instant-guard.sh");
-  const base = await mkdtemp(join(tmpdir(), "direnv-instant-guard-"));
-  const bin = join(base, "bin");
-  const caller = join(base, "caller-only");
-  const repoBin = join(base, "repo-bin");
-  await Promise.all([mkdir(bin), mkdir(caller), mkdir(repoBin)]);
-
-  const envFile = join(base, "env");
-  await writeFile(envFile, `export GUARD_TEST_APPLIED=1;export PATH=$'${repoBin}:/usr/bin';\n`);
-
-  const hook = spawnSync("direnv-instant", ["hook", "bash"], { encoding: "utf8" });
-  assert.equal(hook.status, 0, "direnv-instant must resolve for this test");
-  await writeFile(join(bin, "direnv-instant"),
-    '#!/bin/sh\nif [ "$1" = hook ]; then cat "$0.hook"; fi\nexit 0\n', { mode: 0o755 });
-  await writeFile(join(bin, "direnv-instant.hook"), hook.stdout);
-
-  const startup = (apply) => [
-    'eval "$(direnv-instant hook bash)"',
-    `. "${guard}"`,
-    'eval "$(direnv-instant hook bash)"',
-    `. "${guard}"`,
-    '__DIRENV_INSTANT_ENV_FILE="$GUARD_TEST_ENV_FILE"',
-    apply,
-    'printf "%s\\n" "$PATH"',
-    'printf "applied=%s\\n" "${GUARD_TEST_APPLIED:-0}"',
-  ].join("\n");
-
-  const run = (apply) => spawnSync("bash", ["--norc", "--noprofile", "-i", "-c", startup(apply)], {
-    encoding: "utf8",
-    env: { HOME: process.env.HOME, TERM: "dumb",
-           PATH: `${bin}:${caller}:${process.env.PATH}`, GUARD_TEST_ENV_FILE: envFile },
-  });
-
-  for (const [label, apply] of [
-    ["SIGUSR1", "kill -USR1 $$"],
-    ["prompt-time", "DIRENV_INSTANT_USE_CACHE=1 _direnv_instant_guard_hook"],
-  ]) {
-    const out = run(apply).stdout.trim().split("\n");
-    assert.equal(out.at(-1), "applied=1", `${label}: the repository environment must still be applied`);
-    assert.ok(out.at(-2).split(":").includes(caller),
-      `${label} apply dropped a caller PATH entry: ${out.at(-2)}`);
-  }
+test("the instant guard and package hooks are absent", async () => {
+  const { access } = await import("node:fs/promises");
+  await assert.rejects(access(join(process.cwd(), "shell/bash/direnv-instant-guard.sh")));
+  const bootstrap = await readFile("nix/bootstrap.sh", "utf8");
+  const stable = await readFile("home/modules/stable-shell.nix", "utf8");
+  assert.match(bootstrap, /direnv hook bash/);
+  assert.doesNotMatch(bootstrap, /direnv-instant/);
+  assert.match(stable, /DIRENV_CONFIG/);
+  assert.match(stable, /agent-shell-env\.sh/);
 });
 
-test("the interactive and non-interactive PATH restores stay one rule", async () => {
-  const guard = await readFile("shell/bash/direnv-instant-guard.sh", "utf8");
-  const loader = await readFile("shell/bash/direnv-export.sh", "utf8");
-  assert.match(guard, /PATH="\$\{PATH:\+\$PATH:\}\$entry"/);
+test("the agent export PATH restore keeps caller tool dirs", async () => {
+  const loader = await readFile("shell/bash/agent-direnv-export.sh", "utf8");
   assert.match(loader, /PATH="\$\{PATH:\+\$PATH:\}\$_direnv_restore_entry"/);
-  assert.doesNotMatch(guard, /__HM_SESS_VARS_SOURCED/);
+  assert.match(loader, /DIRENV_CONFIG/);
 });
 
 test("fj wrapper falls back to FJ_HOST_DEFAULT when FJ_HOST is unset", async () => {
@@ -1069,7 +1016,7 @@ def rewrite(p):
     return s.replace('/home/mhugo/code/singularity-engine', str(tmp / 'missing-engine')).replace('/home/mhugo/code/jcode', str(root)).replace('/srv/infra', str(tmp / 'missing-infra'))
 helper.write_text(rewrite('shell/bash/agent-direnv-prebuilt-apply.sh'))
 loader = tmp / 'loader'
-loader.write_text(rewrite('shell/bash/direnv-export.sh'))
+loader.write_text(rewrite('shell/bash/agent-direnv-export.sh'))
 env = {'HOME': str(home), 'PATH': str(bins) + os.pathsep + os.environ['PATH'], 'XDG_RUNTIME_DIR': str(run), 'AGENT_DIRENV_STATE': str(tmp / 'state'), 'SENTINEL': str(calls), 'STRIP_AGENT_DIRENV_SNAPSHOT': str(strip), 'AGENT_DIRENV_PREBUILT_ONLY': '1', 'TMPDIR': str(tmp)}
 
 def call(script, args=(), env_override=None):
@@ -1105,7 +1052,7 @@ def clear():
 
 def load():
     return call('. "$1"; printf "loaded=%s shell=%s path=%s\\n" "${'${'}FIXTURE_LOADED:-no}" "${'${'}IN_NIX_SHELL:-unset}" "$PATH"', [loader])
-# A direnv-instant export carries the cwd but has no matching input receipt.
+# A leftover instant env file is not an admission path.
 raw = tmp / 'instant-export'
 raw.write_text(f'export DIRENV_DIR="{root}"\nexport FIXTURE_LOADED=yes\n')
 env['__DIRENV_INSTANT_ENV_FILE'] = str(raw)

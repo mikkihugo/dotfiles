@@ -26,7 +26,7 @@
   # Only cc-se-sto-devbox-01 is a k3s node that resolves the in-cluster
   # OpenBao Service. Every other profile (the eu-0001 Lau devbox, WSL
   # mikki-bunker, the laptop) uses the public address.
-  # shell/bash/noninteractive-path.sh repeats this choice for shells that do
+  # shell/bash/agent-shell-env.sh repeats this choice for shells that do
   # not read session variables.
   hasInClusterOpenBao = hostname == "cc-se-sto-devbox-01";
   baoAddr =
@@ -178,14 +178,10 @@ in {
         # Bare `bash -c` (Claude/Codex/Kimi/jcode) does not source bashrc.
         # Export BASH_ENV so every non-interactive bash hits the shared
         # enter-once direnv loader without inheriting a parent shell.
-        BASH_ENV = "$HOME/.dotfiles/shell/bash/noninteractive-path.sh";
-        # The direnv print-dev-env slot-pool limit has exactly ONE reader:
-        # config/direnv/direnvrc, which defaults it to 4 itself. That file is
-        # Home-Manager-installed only where the NixOS host module does not own
-        # interactive direnv (home/modules/shell.nix); on cc-se-sto-devbox-01
-        # direnv comes from the infra host module (/etc/static/direnv/direnvrc),
-        # which bounds evaluation with its own flock. Exporting the value here
-        # only reached shells that no reader consumed it (verified 2026-11-18).
+        BASH_ENV = "$HOME/.dotfiles/shell/bash/agent-shell-env.sh";
+        # Evaluation bounds live in /etc/direnv (nix-eval-queue). DIRENV_NIX_EVAL_*
+        # values are bare seconds; the queue appends the unit. Do not export them
+        # from Home Manager and do not install ~/.config/direnv/direnvrc.
       };
   };
 
@@ -195,7 +191,7 @@ in {
   systemd.user.sessionVariables =
     localeEnvironment
     // {
-      BASH_ENV = "$HOME/.dotfiles/shell/bash/noninteractive-path.sh";
+      BASH_ENV = "$HOME/.dotfiles/shell/bash/agent-shell-env.sh";
       # Keep user services (including Grok's shared leader) on the same
       # language-cache layout as interactive shells.
       XDG_CACHE_HOME = "$HOME/.cache";

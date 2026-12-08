@@ -54,7 +54,7 @@ unset _direnv_diff_snapshot _direnv_watches_snapshot
 # merging it, and nothing invalidates that until the flake changes. A filler that
 # never sourced hm-session-vars.sh (nested agent shell, service unit) therefore
 # strips ~/.npm-global/bin and ~/.nix-profile/bin out of healthy shells: `codex`
-# and `direnv-instant` stop resolving mid-session. It also spreads, because the
+# and `direnv` stop resolving mid-session. It also spreads, because the
 # downgraded shell goes on to fill other repositories' dumps -- the .dotfiles dump
 # on this host was observed carrying jcode's PATH.
 _direnv_agent_entry="${AGENT_DIRENV_SHELL_ENTRY:-}"
@@ -203,7 +203,7 @@ _direnv_managed_enter() {
 	if [ "$_direnv_agent_entry" = 1 ] && [ -z "${CI:-}" ]; then
 		_direnv_entry_mode=agent
 	fi
-	_direnv_config="${DIRENV_CONFIG:-}"
+	_direnv_config="${DIRENV_CONFIG:-/etc/direnv}"
 	if [ "$_direnv_host_queue" = 1 ]; then
 		_direnv_config=/etc/direnv
 	fi
@@ -431,7 +431,7 @@ _direnv_fill_cache() {
 	fi
 	_direnv_tmp="${_direnv_cache_dir}/.${_direnv_key}.$$.tmp"
 	_direnv_stripped="${_direnv_tmp}.stripped"
-	_direnv_strip_helper="${HOME}/.dotfiles/shell/bash/direnv-strip-snapshot.py"
+	_direnv_strip_helper="${HOME}/.dotfiles/shell/bash/agent-direnv-strip-snapshot.py"
 	# `direnv allow` only after a failed export (blocked RC) -- an unconditional
 	# allow rewrites the watch-listed stamp and forces a reload on the next
 	# prompt of every interactive shell holding this root (see _direnv_do_enter).
@@ -503,7 +503,7 @@ _direnv_fill_cache() {
 
 if ! _direnv_root=$(_direnv_envrc_root); then
 	_direnv_cleanup
-	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 	return 0
 fi
 
@@ -521,7 +521,7 @@ if [ "${AGENT_DIRENV_PREBUILT_ONLY:-}" != 1 ] &&
 		_direnv_managed_enter
 	fi
 	_direnv_cleanup
-	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 	return 0
 fi
 
@@ -551,7 +551,7 @@ if [ "${AGENT_DIRENV_PREBUILT_ONLY:-}" = 1 ]; then
 	fi
 	unset _direnv_prebuilt_helper _direnv_prebuilt_tmp
 	_direnv_cleanup
-	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 	return 0
 fi
 
@@ -564,7 +564,7 @@ _direnv_canonical_engine_ro="/home/mhugo/code/singularity-engine"
 if [ "$_direnv_root" = "$_direnv_canonical_engine_ro" ]; then
 	if [ "${AGENT_DIRENV_EXPORT_TRIED_ROOT:-}" = "$_direnv_root" ]; then
 		_direnv_cleanup
-		export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+		export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 		return 0
 	fi
 	export AGENT_DIRENV_EXPORT_TRIED=1
@@ -575,13 +575,13 @@ if [ "$_direnv_root" = "$_direnv_canonical_engine_ro" ]; then
 		_direnv_key=${_direnv_key%% *}
 		if [ -n "$_direnv_key" ] && _direnv_eval_hit; then
 			_direnv_cleanup
-			export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+			export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 			return 0
 		fi
 	fi
 	_direnv_do_enter
 	_direnv_cleanup
-	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 	return 0
 fi
 unset _direnv_canonical_engine_ro
@@ -595,7 +595,7 @@ _direnv_key=
 # another repository suppress this root's environment.
 if [ "${AGENT_DIRENV_EXPORT_TRIED_ROOT:-}" = "$_direnv_root" ]; then
 	_direnv_cleanup
-	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 	return 0
 fi
 
@@ -604,7 +604,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 	_direnv_key=${_direnv_key%% *}
 	if [ -n "$_direnv_key" ] && _direnv_eval_hit; then
 		_direnv_cleanup
-		export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+		export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 		return 0
 	fi
 	_direnv_prune_dead_dumps
@@ -645,7 +645,7 @@ _direnv_await_cache() {
 if [ -n "$_direnv_key" ] && _direnv_try_host_prebuilt; then
 	_direnv_restore_caller_path
 	_direnv_cleanup
-	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+	export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"
 	return 0
 fi
 # Self-heal: kick the host producer when dumps are missing.
@@ -685,4 +685,4 @@ fi
 _direnv_cleanup
 
 # Child bash (Claude/Codex/goose/kimi/vtcode) reuses this loader via BASH_ENV.
-export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/noninteractive-path.sh}"
+export BASH_ENV="${BASH_ENV:-$HOME/.dotfiles/shell/bash/agent-shell-env.sh}"

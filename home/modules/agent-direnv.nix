@@ -54,7 +54,7 @@
   '';
 in {
   home.packages = [direnvAgent];
-  # shell/bash/direnv-export.sh only takes its prebuilt-only branch when this
+  # shell/bash/agent-direnv-export.sh only takes its prebuilt-only branch when this
   # is set; login shells and systemd user units both need it.
   home.sessionVariables = prebuiltOnlyEnv;
   systemd.user.sessionVariables = prebuiltOnlyEnv;

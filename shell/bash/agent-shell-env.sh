@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shell/bash/noninteractive-path.sh — BASH_ENV hook for NON-interactive bash.
+# shell/bash/agent-shell-env.sh — BASH_ENV hook for agent / non-interactive bash.
 #
 # shellcheck source=shell/bash/agent-cli-path.sh
 if [ -r "$HOME/.dotfiles/shell/bash/agent-cli-path.sh" ]; then
@@ -9,8 +9,10 @@ fi
 
 # Enter Nix once for Claude/Codex/goose/kimi `bash -c` via BASH_ENV.
 # shellcheck disable=SC1091
-[ -f "$HOME/.dotfiles/shell/bash/direnv-export.sh" ] &&
-	. "$HOME/.dotfiles/shell/bash/direnv-export.sh"
+export DIRENV_CONFIG="${DIRENV_CONFIG:-/etc/direnv}"
+
+[ -f "$HOME/.dotfiles/shell/bash/agent-direnv-export.sh" ] &&
+	. "$HOME/.dotfiles/shell/bash/agent-direnv-export.sh"
 
 # A direnv snapshot can replace PATH. Restore the managed launchers while
 # preserving the order of the repository's tool directories.
@@ -32,6 +34,6 @@ if [ -z "${BAO_ADDR:-}" ]; then
 fi
 export BAO_ADDR
 
-# DIRENV_NIX_EVAL_SLOTS is not exported here on purpose. Its only reader is
-# config/direnv/direnvrc, which defaults it to 4 itself, so the default lives
-# in exactly one place and a caller-supplied value still wins there.
+# DIRENV_NIX_EVAL_* stays unset here. The host queue in /etc/direnv reads bare
+# seconds and appends the unit itself. A caller-supplied bare number still wins.
+# Do not point DIRENV_CONFIG at ~/.config/direnv.

@@ -16,7 +16,7 @@ the exception deadline of 2027-03-01. Dotfiles owns how an agent enters it.
 | Falsifier | The managed path opens a legacy cache lock or emits more than one export, the opt-in survives shell startup, or a release child accepts an inherited changed-lock profile. |
 | Non-goals | Modifying coding-client hooks, enabling the fleet queue on another host, or migrating `tools/evalgate`. |
 | Invariants | Preserve the caller's PATH entries and the explicit prebuilt-only policy, keep ordinary `BASH_ENV` and CI strict, and restore `tools/evalgate` byte for byte and mode for mode from `origin/main`. |
-| Assumptions | The managed installation supplies the host queue mount and direnvrc. Each client that needs the exception opts in at its agent-shell entry. |
+| Assumptions | The managed installation supplies the host queue mount and `/etc/direnv`. Agent entry exports `DIRENV_CONFIG=/etc/direnv` and does not use `~/.config/direnv/direnvrc`. `DIRENV_NIX_EVAL_*` values are bare seconds. Each client that needs the exception opts in at its agent-shell entry. |
 
 The opt-in is consumed before running user commands and forwarded only to the
 managed direnv export. The infra policy checks the 24-hour age cap and emits the

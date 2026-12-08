@@ -120,12 +120,12 @@ zsh)
 	SHELL_CONFIG="$HOME/.zshrc"
 	# Keep command substitution literal until it is written to the shell rc.
 	# shellcheck disable=SC2016
-	DIRENV_INSTANT_HOOK='eval "$(direnv-instant hook zsh)"'
+	DIRENV_HOOK='eval "$(direnv hook zsh)"'
 	;;
 fish)
 	SHELL_KIND="fish"
 	SHELL_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"
-	DIRENV_INSTANT_HOOK='direnv-instant hook fish | source'
+	DIRENV_HOOK='direnv hook fish | source'
 	mkdir -p "$(dirname "$SHELL_CONFIG")"
 	;;
 *)
@@ -133,7 +133,7 @@ fish)
 	SHELL_CONFIG="$HOME/.bashrc"
 	# Keep command substitution literal until it is written to the shell rc.
 	# shellcheck disable=SC2016
-	DIRENV_INSTANT_HOOK='eval "$(direnv-instant hook bash)"'
+	DIRENV_HOOK='eval "$(direnv hook bash)"'
 	;;
 esac
 
@@ -170,25 +170,13 @@ print_info "Installing direnv..."
 if ! command -v direnv &>/dev/null; then
 	nix profile install nixpkgs#direnv
 fi
-if ! command -v direnv-instant &>/dev/null; then
-	nix profile install github:Mic92/direnv-instant/1.3.0
-fi
-
-# Set up direnv hook
+# Set up direnv hook (sync; host devboxes use DIRENV_CONFIG=/etc/direnv)
 if [ -n "$SHELL_CONFIG" ]; then
-	# Replace only the exact classic hooks previously written by this bootstrap.
-	# Preserve permissions by rewriting through the existing file descriptor.
-	if grep -Eq 'direnv hook (bash|zsh)|direnv hook fish' "$SHELL_CONFIG"; then
-		HOOK_TMP="${SHELL_CONFIG}.direnv-instant.$$"
-		awk '!/^[[:space:]]*eval "\$\(direnv hook (bash|zsh)\)"[[:space:]]*$/ && !/^[[:space:]]*direnv hook fish \| source[[:space:]]*$/' "$SHELL_CONFIG" >"$HOOK_TMP"
-		cat "$HOOK_TMP" >"$SHELL_CONFIG"
-		rm -f "$HOOK_TMP"
-	fi
-	if ! grep -q "direnv-instant hook" "$SHELL_CONFIG"; then
+	if ! grep -q 'direnv hook' "$SHELL_CONFIG"; then
 		{
 			echo ""
-			echo "# Async direnv hook"
-			echo "$DIRENV_INSTANT_HOOK"
+			echo "# direnv hook"
+			echo "$DIRENV_HOOK"
 		} >>"$SHELL_CONFIG"
 	fi
 fi

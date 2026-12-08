@@ -30,7 +30,7 @@
 #
 # The shebang is mandatory, not decoration. writeTextFile writes the text
 # verbatim and adds no `#!` line, where writeShellScriptBin used to prepend
-# one. direnv-instant execs `direnv` with a bare execve and has no shell
+# one. Callers exec `direnv` with a bare execve and have no shell
 # fallback, so a shebang-less wrapper fails with ENOEXEC ("Exec format
 # error") wherever the system PATH resolves it before the Nix store copy.
 {

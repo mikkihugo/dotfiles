@@ -792,31 +792,17 @@ test("otel-env.sh resolves OTLP helpers without mutating caller PATH", async () 
   assert.doesNotMatch(otel, /mise\/shims\/cursor-agent/);
 });
 
-test("cursor-agent and agent share one OTEL wrapper with unified binary resolution", async () => {
+test("Home Manager does not install the cursor-agent CLI or the agent link", async () => {
   const aiTools = await source("home/modules/ai-tools.nix");
+  const agentCli = await source("home/lib/agent-cli.nix");
+  const mise = await source("config/mise/config.toml");
 
-  for (const name of ["cursor-agent", "agent"]) {
-    const file = listBody(
-      aiTools,
-      new RegExp(`"\\.local/bin/${name}"\\s*=\\s*\\{([\\s\\S]*?)\\n\\s*\\};`),
-      `.local/bin/${name}`,
-    );
-    assert.match(file, /source\s*=\s*cursorAgentEntrypoint;/);
-  }
-
-  const entrypoint = listBody(
-    aiTools,
-    /cursorAgentEntrypoint\s*=\s*pkgs\.writeShellScript "cursor-agent" ''([\s\S]*?)'';/,
-    "cursorAgentEntrypoint",
-  );
-  assert.match(entrypoint, /otel-env\.sh/);
-  assert.match(entrypoint, /OTEL_SERVICE_NAME="cursor-agent"/);
-  assert.match(
-    entrypoint,
-    /resolveAgentCli "cursor-agent"[\s\S]*checkAgentLaunch[\s\S]*versions[\s\S]*llm-pkgs\.cursor-agent[\s\S]*execAgentCli "cursor-agent"/,
-    "use a launch-checked mise executable, then the native installer or Nix fallback",
-  );
-  assert.match(aiTools, /cursor-agent = cursorAgentEntrypoint;/);
+  // Removed on purpose (operator 2026-12-08: uninstall cursor-agent, switching to grok).
+  assert.doesNotMatch(aiTools, /"\.local\/bin\/cursor-agent"\s*=/);
+  assert.doesNotMatch(aiTools, /"\.local\/bin\/agent"\s*=/);
+  assert.doesNotMatch(aiTools, /^\s*cursor-agent = cursorAgentEntrypoint;/m);
+  assert.doesNotMatch(agentCli, /^\s*cursor-agent\s*=/m);
+  assert.doesNotMatch(mise, /^cursor-agent\s*=/m);
 });
 
 test("Claude Code remains native-installer-owned outside Home Manager", async () => {

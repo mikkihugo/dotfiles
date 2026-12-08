@@ -626,28 +626,17 @@ esac''',
                 self.assertEqual(result.stdout, "1.10:factory-droid:daemon --remote-control\n")
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
-    def test_generated_cursor_agent_and_agent_share_telemetry_and_fallback(self):
-        files = Path(GENERATION) / "home-files/.local/bin"
-        self.executable(
-            self.local / "mise",
-            'printf "%s/.local/share/mise/installs/cursor-agent/1/bin/cursor-agent\n" "$HOME"',
-        )
-        self.executable(
-            self.home / ".local/share/cursor-agent/versions/1/cursor-agent",
-            'echo "legacy:$OTEL_SERVICE_NAME:$*"',
-        )
-        for path in (files / "agent", files / "cursor-agent"):
-            result = self.run_launcher(path, "example arg")
-            self.assert_ok(result)
-            self.assertEqual(result.stdout, "legacy:cursor-agent:example arg\n")
-        self.executable(
-            self.installs / "cursor-agent/1/bin/cursor-agent",
-            'echo "mise:$OTEL_SERVICE_NAME:$*"',
-        )
-        for path in (files / "agent", files / "cursor-agent"):
-            result = self.run_launcher(path, "example arg")
-            self.assert_ok(result)
-            self.assertEqual(result.stdout, "mise:cursor-agent:example arg\n")
+    def test_generated_home_does_not_install_cursor_agent_or_agent(self):
+        # Removed on purpose (operator 2026-12-08: uninstall cursor-agent, switching to grok).
+        files = Path(GENERATION) / "home-files"
+        for rel in (
+            ".local/bin/cursor-agent",
+            ".local/bin/agent",
+            ".local/share/agent-cli/bin/cursor-agent",
+        ):
+            with self.subTest(path=rel):
+                path = files / rel
+                self.assertFalse(path.exists() or path.is_symlink(), rel)
 
     @unittest.skipUnless(SERVICE_GENERATION, "requires a built service profile")
     def test_generated_grok_entrypoint_runs_leader_with_and_without_mise(self):

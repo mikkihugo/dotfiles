@@ -571,7 +571,6 @@
     builtins.mapAttrs (name: _: simpleAgentEntrypoint name) agentCli.tools
     // {
       copilot = copilotEntrypoint;
-      cursor-agent = cursorAgentEntrypoint;
       droid = droidEntrypoint;
       goose = "${gooseGatewayWrapper}/bin/goose";
       grok = grokEntrypoint;
@@ -1015,23 +1014,6 @@ in {
           set -euo pipefail
           exec "$HOME/.local/bin/qodercli" "$@"
         '';
-      };
-
-      # Cursor Agent CLI — OTEL env; cursor-agent and agent share one wrapper.
-      ".local/bin/cursor-agent" = {
-        executable = true;
-        force = true;
-        source = cursorAgentEntrypoint;
-      };
-
-      # Cursor `agent` entrypoint (IDE / remote agent). Upstream installer
-      # symlinks this to the versioned binary and never sources bashrc — so
-      # long-lived sessions inherit no OTEL_*. Shadow that symlink with the
-      # same OTEL loader and binary resolution as cursor-agent.
-      ".local/bin/agent" = {
-        executable = true;
-        force = true;
-        source = cursorAgentEntrypoint;
       };
 
       # Keep the daemon and direct users on the same managed launcher.

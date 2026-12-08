@@ -74,11 +74,6 @@ in {
       force = true;
     };
 
-    ".agents/skills/repair-learning" = {
-      source = ../../config/agents/skills/repair-learning;
-      recursive = true;
-    };
-
     ".agents/host/codex-device-auth.md" = {
       source = ../../config/agents/host/codex-device-auth.md;
       force = true;

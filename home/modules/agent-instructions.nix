@@ -8,6 +8,7 @@
 #   ~/.codex/AGENTS.md            Codex global instructions
 #   ~/.codex/agents/*.toml        Codex agent roles (auto-loaded by Codex)
 #   ~/.codex/config.toml          developer_instructions key only
+#   ~/.agents/skills/repair-learning/*  reusable repair-learning guidance
 #   ~/.claude/CLAUDE.md           Claude Code global instructions
 #   ~/.claude/rules/*.md          Claude Code path-scoped language rules
 #
@@ -43,6 +44,14 @@
       force = true;
     })
   codexAgentRoleFiles);
+  repairLearningRoot = ../../config/agents/skills/repair-learning;
+  repairLearningFiles = ["SKILL.md" "references/persona-prompts.md"];
+  repairLearningLinks = lib.listToAttrs (map (file:
+    lib.nameValuePair ".agents/skills/repair-learning/${file}" {
+      source = repairLearningRoot + "/${file}";
+      force = true;
+    })
+  repairLearningFiles);
   mergeCodexDeveloperInstructions = ./merge-codex-developer-instructions.py;
 in {
   home = {
@@ -72,7 +81,8 @@ in {
           recursive = true;
         };
       }
-      // codexAgentRoleLinks;
+      // codexAgentRoleLinks
+      // repairLearningLinks;
 
     activation = {
       checkAgentInstructionPaths = lib.hm.dag.entryBefore ["checkLinkTargets"] ''
@@ -102,6 +112,14 @@ in {
         check_instruction_path "$HOME/.codex" parent
         check_instruction_path "$HOME/.codex/agents" parent
         check_instruction_path "$HOME/.claude" parent
+        check_instruction_path "$HOME/.agents" parent
+        check_instruction_path "$HOME/.agents/skills" parent
+        check_instruction_path "$HOME/.agents/skills/repair-learning" parent
+        check_instruction_path "$HOME/.agents/skills/repair-learning/references" parent
+        ${lib.concatMapStringsSep "\n" (file: ''
+            check_instruction_path "$HOME/.agents/skills/repair-learning/${file}" destination
+          '')
+          repairLearningFiles}
         check_instruction_path "$HOME/.codex/AGENTS.md" destination
         check_instruction_path "$HOME/.claude/CLAUDE.md" destination
         ${lib.concatMapStringsSep "\n" (roleFile: ''
@@ -137,6 +155,10 @@ in {
             backup_instruction "$HOME/.codex/agents/${roleFile}" ${../../config/codex/agents + "/${roleFile}"}
           '')
           codexAgentRoleFiles}
+        ${lib.concatMapStringsSep "\n" (file: ''
+            backup_instruction "$HOME/.agents/skills/repair-learning/${file}" ${repairLearningRoot + "/${file}"}
+          '')
+          repairLearningFiles}
         replace_instruction() {
           local destination="$1" source="$2" tmp="$1.dotfiles-tmp-$$"
           if ! run ln -s -- "$source" "$tmp"; then

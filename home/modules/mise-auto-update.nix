@@ -132,7 +132,8 @@ in {
             export PATH="$HOME/.npm-global/bin:$HOME/.nix-profile/bin:$HOME/.local/share/pnpm/bin:$PATH"
             source ${../../shell/bash/agent-cli-path.sh}
             _agent_cli_path
-            ${pkgs.coreutils}/bin/timeout -k 1 5 ${pkgs.bash}/bin/bash ${../../scripts/check-agent-cli-path.sh} \
+            # Each tool costs one `mise which`; on a loaded host that took 40s for six tools.
+            ${pkgs.coreutils}/bin/timeout -k 1 60 ${pkgs.bash}/bin/bash ${../../scripts/check-agent-cli-path.sh} \
               ${lib.escapeShellArgs (builtins.attrNames agentCli.tools)}
           )
         fi

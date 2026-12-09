@@ -20,12 +20,9 @@ mise = "latest"
 # sidecar, which makes every shell/exec tool call inside Codex fail with
 # "failed to spawn code-mode host ... (os error 2)". The npm platform
 # package @openai/codex-linux-x64 vendors codex + codex-code-mode-host.
-# kimi-code is NOT mise-managed: it ships a native single-binary distribution
-# (upstream install.sh -> ~/.kimi-code/bin/kimi), which mise cannot install
-# because the CLI's GitHub tags are "@moonshot-ai/kimi-code@<version>" — the
-# github/spinel/ubi backends mangle that into a 404. The npm package is only
-# the JS bundle (node + main.mjs); the native binary starts faster and is
-# self-contained. Upstream owns the update path; see home.nix sessionPath.
+# kimi-code: mise npm backend (the JS bundle, run by node). The native
+# single binary (upstream install.sh -> ~/.kimi-code/bin/kimi) starts faster
+# but mise cannot install it: its GitHub tags are "@moonshot-ai/kimi-code@<v>".
 "github:aaif-goose/goose" = "latest"
 "github:vinhnx/vtcode" = "latest"
 # Copilot CLI: unpinned (2026-10-24). The old "1.0.83 hook regression" pin was
@@ -38,7 +35,7 @@ mise = "latest"
 # shell/bash/bashrc: COPILOT_ENABLE_ALT_PROVIDERS / COPILOT_AGENT_MODEL
 # (multi-model BYOK). Those vars exist from 1.0.92-4 onward, but 1.0.103 is
 # the version this host resolves and is what the helpers were written against.
-"npm:@github/copilot" = "latest"
+copilot = "latest"  # native release binary from github/copilot-cli (aqua backend), no node
 "npm:@hrrrsn/mcp-vnc" = "latest"
 gcloud = "latest"
 "npm:firebase-tools" = "latest"
@@ -54,21 +51,20 @@ crush = "latest"
 # profile; the mise rust toolchains and shims were uninstalled.
 "github:ovh/ovhcloud-cli" = "latest"
 awscli = { version = "latest", symlink_bins = "true" }
-# claude: managed by the native installer (~/.local/bin/claude, auto-updating), not mise.
 # claude-squad removed 2026-11-07 — not fleet-maintained; use tmux/abduco or ad-hoc install.
 "npm:@kilocode/cli" = "latest"
-# droid: managed by the official npm package (`npm i -g droid`,
-# ~/.npm-global/bin/droid), not mise. The mise npm backend reinstalls the
-# package but its postinstall (downloads the platform binary) is blocked by
-# npm's install-scripts policy, which leaves the binary missing.
-azure-cli = { version = "latest", uvx_args = "--prerelease=allow" }
+azure-cli = "latest"
 "npm:wrangler" = "latest"
 "pipx:b2" = "latest"
 # gogcli: renamed upstream from steipete/gogcli to openclaw/gogcli
 "go:github.com/openclaw/gogcli/cmd/gog" = "latest"
 ollama = "latest"
-"github:tbillington/kondo" = "latest"
-"cargo:kondo" = "latest"
+claude = "latest"
+cursor-agent = "latest"
+grok = "latest"
+"npm:droid" = "latest"
+"npm:@moonshot-ai/kimi-code" = "latest"
+"npm:@google/gemini-cli" = "latest"
 # jcode: managed by CI deploy + auto-deploy timer (~/.jcode/server/jcode), not mise.
 
 [env]
@@ -91,3 +87,6 @@ all_compile = false
 # gcloud@latest resolves from a slow Google index; the 3s default timed out
 # on every shell start.
 fetch_remote_versions_timeout = "15s"
+# Cache remote version lists for a day so "latest" tools (gcloud, agent CLIs)
+# are not re-resolved over the network on every shell prompt.
+fetch_remote_versions_cache = "24h"

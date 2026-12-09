@@ -452,8 +452,6 @@
       OPENAI_API_KEY \
       OPENAI_API_BASE \
       OPENAI_BASE_URL \
-      OPENCODE_API_KEY \
-      OPENCODE_GO_API_KEY \
       OPENROUTER_API_KEY \
       PERPLEXITY_API_KEY \
       SCALEWAY_API_KEY \
@@ -828,7 +826,12 @@ in {
           # carries no cmd-shim-target marker and the lookup always missed.
           pnpm_opencode=""
           pnpm_root="$(pnpm root -g 2>/dev/null || true)"
-          if [ -n "$pnpm_root" ]; then
+          # Direct path first: pnpm's global v5 layout keeps the real binary
+          # under the hidden .pnpm dir, which the glob below cannot match.
+          if [ -n "$pnpm_root" ] && [ -x "$pnpm_root/node_modules/@opencode/cli/bin/opencode.exe" ]; then
+            pnpm_opencode="$pnpm_root/node_modules/@opencode/cli/bin/opencode.exe"
+          fi
+          if [ -z "$pnpm_opencode" ] && [ -n "$pnpm_root" ]; then
             for cand in "$pnpm_root"/*/node_modules/@opencode/cli/bin/opencode.exe; do
               if [ -x "$cand" ]; then
                 pnpm_opencode="$cand"

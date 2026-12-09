@@ -13,8 +13,8 @@
   // Embedding Model (for similarity search)
   // ============================================
   
-  // Default: Nomic Embed v1 (768 dimensions, 8192 context, multilingual)
-  "embeddingModel": "Xenova/nomic-embed-text-v1",
+  // (was "Xenova/nomic-embed-text-v1" — replaced by Ollama-backed model below; same vectors)
+  // "embeddingModel": "Xenova/nomic-embed-text-v1",
   
   // Auto-detected dimensions (no need to set manually)
   // "embeddingDimensions": 768,
@@ -25,10 +25,11 @@
   // "embeddingModel": "Xenova/all-MiniLM-L6-v2",            // 384 dims, very fast, 512 context
   // "embeddingModel": "Xenova/all-mpnet-base-v2",           // 768 dims, good quality, 512 context
   
-  // Optional: Use OpenAI-compatible API for embeddings
+  // Embeddings via local Ollama (nomic-embed-text is pulled locally; same 768-dim model as the
+  // previous Xenova default, so existing vectors stay compatible). Ollama Cloud has no /v1/embeddings.
   "embeddingApiUrl": "http://127.0.0.1:11434/v1",
   "embeddingApiKey": "ollama",
-  // "embeddingModel": "nomic-embed-text",  // recommended dedicated embedding model for Ollama
+  "embeddingModel": "nomic-embed-text",
   
   // ============================================
   // Web Server Settings
@@ -71,14 +72,17 @@
   // Note: Ollama may not support tool calling. Use OpenAI, Anthropic, or Groq for best results.
   
   "autoCaptureEnabled": true,
+  "updateOnCaptureEnabled": true,
   
   // Provider type: "openai-chat" | "openai-responses" | "anthropic"
   "memoryProvider": "openai-chat",
   
   // REQUIRED for auto-capture (all 3 must be set):
-  "memoryModel": "llama3.2:3b",
-  "memoryApiUrl": "http://127.0.0.1:11434/v1",
-  "memoryApiKey": "ollama",
+  // llama3.2:3b was never pulled locally (cause of the 404 "Summary generation failed").
+  // Summary model now runs on Ollama Cloud at $0.015/M input, $0.60/M output.
+  "memoryModel": "nemotron-3-super",
+  "memoryApiUrl": "https://ollama.com/v1",
+  "memoryApiKey": "env://OLLAMA_API_KEY",
 
   // API Key Formats:
   // Direct value:        "sk-..."
@@ -133,10 +137,10 @@
   // ============================================
 
   // Show toast when memory is auto-captured
-  "showAutoCaptureToasts": true,
+  "showAutoCaptureToasts": false,
 
   // Show toast when user profile is updated
-  "showUserProfileToasts": true,
+  "showUserProfileToasts": false,
 
   // Show toast for error messages
   "showErrorToasts": true,

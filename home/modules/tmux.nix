@@ -38,8 +38,13 @@
       # clipboard; tell tmux so colors and copy survive the hop.
       set -as terminal-features ",xterm-256color:RGB:hyperlinks:usstyle:clipboard:extkeys"
       set -as terminal-features ",xterm*:RGB"
+      # Windows Terminal Preview 1.25+ speaks the Kitty/CSI-u keyboard
+      # protocol but does not advertise it, so modified keys (Shift+Enter in
+      # Claude Code, editors) are lost unless tmux is told extkeys works.
+      set -as terminal-features ",*:extkeys"
       set -g set-clipboard on
       set -g extended-keys on
+      set -s extended-keys-format csi-u
       set -g focus-events on
 
       set -g pane-base-index 1

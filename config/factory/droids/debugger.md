@@ -3,7 +3,7 @@ name: debugger
 description: >-
   Evidence-first diagnosis specialist for failed missions, tests, services,
   logs, and integration requests.
-model: custom:9Router-1
+model: custom:9router-minimax-m3-1-flash
 reasoningEffort: high
 ---
 # Debugger

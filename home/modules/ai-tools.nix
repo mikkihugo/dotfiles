@@ -504,20 +504,60 @@
     ${execAgentCli "cursor-agent"}
   '';
 
+  # Explicit, one-time install of Factory's native droid. Factory's own
+  # installer does the download and checksum check; this only points it at the
+  # self-updating directory instead of ~/.local/bin, where the Nix launcher
+  # lives. Never run at activation: a switch must not reach the network.
+  droidBootstrap = pkgs.writeShellApplication {
+    name = "droid-bootstrap";
+    runtimeInputs = with pkgs; [bash coreutils curl gawk gnugrep gnused];
+    text = ''
+      droid_dir="$HOME/.local/share/factory-droid/bin"
+      installer_url="$(printenv FACTORY_DROID_INSTALLER_URL || echo https://app.factory.ai/cli)"
+      if [ -x "$droid_dir/droid" ] && timeout 5 "$droid_dir/droid" --version >/dev/null 2>&1; then
+        echo "droid-bootstrap: droid is already installed at $droid_dir/droid. Update it with: droid update"
+        exit 0
+      fi
+      work="$(mktemp -d)"
+      trap 'rm -rf "$work"' EXIT
+      curl -fsSL -o "$work/install.sh" "$installer_url"
+      # The installer hardcodes its destination. Redirect it, and refuse to run
+      # an installer whose layout changed rather than overwrite the launcher.
+      # shellcheck disable=SC2016 # literal text of the installer, not an expansion
+      if ! grep -qxF 'DST="$HOME/.local/bin"' "$work/install.sh"; then
+        echo "droid-bootstrap: $installer_url no longer sets DST=\"\$HOME/.local/bin\"; refusing to run it" >&2
+        exit 1
+      fi
+      # shellcheck disable=SC2016
+      sed 's|^DST="\$HOME/.local/bin"$|DST="\$FACTORY_DROID_DIR"|' "$work/install.sh" > "$work/install-here.sh"
+      FACTORY_DROID_DIR="$droid_dir" sh "$work/install-here.sh"
+      if ! [ -x "$droid_dir/droid" ]; then
+        echo "droid-bootstrap: the installer finished but $droid_dir/droid is missing" >&2
+        exit 1
+      fi
+      echo "droid-bootstrap: installed $droid_dir/droid. It updates itself with: droid update"
+    '';
+  };
+
   droidEntrypoint = pkgs.writeShellScript "droid" ''
     set -euo pipefail
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="factory-droid"
-    ${resolveAgentCli "droid"}
     ${checkAgentLaunch}
+    # Native droid is the standard and updates itself in place, so the path is
+    # stable across updates. There is deliberately no npm or mise fallback.
+    agent_bin=
     native_droid="$HOME/.local/share/factory-droid/bin/droid"
-    if [ -z "$agent_bin" ] && agent_launches "$native_droid"; then
+    if agent_launches "$native_droid"; then
       agent_bin="$native_droid"
     fi
-    ${useRetainedAgent "npm-droid" [''"$version_dir/node_modules/.bin/droid"'' ''"$version_dir/bin/droid"'']}
-    ${useLegacyAgent [''"$HOME/.npm-global/bin/droid"'']}
-    ${execAgentCli "droid"}
+    if [ -z "$agent_bin" ]; then
+      echo "droid: the native Factory droid is missing or does not launch: $native_droid" >&2
+      echo "droid: there is no npm fallback. Install it with: ${droidBootstrap}/bin/droid-bootstrap" >&2
+      exit 127
+    fi
+    exec "$agent_bin" "$@"
   '';
 
   # Keep the pnpm-managed OpenCode behind the same telemetry and Exa wrapper
@@ -1042,6 +1082,13 @@ in {
       ".local/bin/droid" = {
         force = true;
         source = droidEntrypoint;
+      };
+
+      # Run by hand, once, when the native droid is missing.
+      ".local/bin/droid-bootstrap" = {
+        executable = true;
+        force = true;
+        source = "${droidBootstrap}/bin/droid-bootstrap";
       };
 
       ".local/bin/goose" = {

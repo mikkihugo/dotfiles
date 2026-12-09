@@ -586,12 +586,17 @@ test("Droid Remote Control owns the daemon lifecycle and provider environment", 
   assert.match(service, /lib\.toLower hostname == "cc-se-sto-devbox-01"/);
   assert.match(service, /systemd\.user\.services\.droid-remote-control/);
   assert.match(service, /systemd\.user\.services\.droid-provider-config/);
+  // The unit runs Factory's native, self-updating droid directly.
   assert.match(
     service,
-    /ExecStart\s*=\s*"%h\/\.local\/bin\/droid daemon --remote-control"/,
+    /nativeDroid\s*=\s*"%h\/\.local\/share\/factory-droid\/bin\/droid"/,
   );
-  assert.match(service, /ConditionPathExists\s*=\s*\[/);
-  assert.match(service, /"%h\/\.local\/bin\/droid"/);
+  assert.match(
+    service,
+    /ExecStart\s*=\s*"\$\{nativeDroid\} daemon --remote-control"/,
+  );
+  assert.match(service, /ConditionFileIsExecutable\s*=\s*nativeDroid/);
+  assert.doesNotMatch(service, /\.local\/bin\/droid/);
   assert.match(service, /"%h\/\.factory\/computer\.json"/);
   // The daemon must come back after any exit, not only after a failure:
   // Factory never wakes an offline Remote Control computer.

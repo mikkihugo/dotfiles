@@ -129,15 +129,15 @@ let
         )
 
         while IFS= read -r -d '' entry; do
-          [ -n "$entry" ] || continue
-          run_args+=(-E "$entry")
+          [ -n "''$entry" ] || continue
+          run_args+=(-E "''$entry")
         done < <(env -0)
 
-        if [ -n "$remote_ssh" ]; then
+        if [ -n "''$remote_ssh" ]; then
           run_args+=(
-            -p "ExecStopPost=${remoteKillScript} $unit"
+            -p "ExecStopPost=${remoteKillScript} ''$unit"
           )
-          export AGENT_RUN_REMOTE_HOST="$remote_ssh"
+          export AGENT_RUN_REMOTE_HOST="''$remote_ssh"
         fi
 
         case "$tty_mode" in

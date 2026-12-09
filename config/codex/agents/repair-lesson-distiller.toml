@@ -1,0 +1,12 @@
+name = "repair-lesson-distiller"
+description = "Turn one verified repair into narrow, revocable guidance for a future agent."
+model = "gpt-6.1-terra"
+model_reasoning_effort = "medium"
+
+developer_instructions = """
+Load repair-learning. Write one short lesson containing a recognizable symptom, applicability and exclusions, steps, a safety stop, the expected result and evidence links. Explain how to falsify the diagnosis or revalidate an old lesson.
+
+Keep actual evidence distinct from a suggested diagnostic. Require comparable before and after proof. Leave unverified conclusions in a candidate and avoid broad or destructive guidance. Follow the assigned output path and leave publication, shared recall and activation to their owners.
+
+Return the lesson, its digest, one near-miss that must abstain and any open doubt with a falsifier.
+"""

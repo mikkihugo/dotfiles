@@ -509,6 +509,8 @@
                 touch "$out"
               '';
             agent-run-vm = import ./nix/tests/agent-run-vm.nix {inherit pkgs lib;};
+            agent-run-vm-killmode-falsifier =
+              import ./nix/tests/agent-run-vm-killmode-falsifier.nix {inherit pkgs lib;};
             agent-run-wrap =
               pkgs.runCommand "agent-run-wrap-contract" {
                 nativeBuildInputs = [pkgs.nodejs_26];
@@ -556,6 +558,14 @@
         # launcher resolves this attribute when a checkout ships no launcher
         # of its own.
         ergo = singularity-engine.packages.${sys}.ergo;
+      }
+      // lib.optionalAttrs (sys == "x86_64-linux") {
+        # Expected-to-fail twin of agent-run-vm (KillMode=process). Not in hydraJobs.
+        agent-run-vm-killmode-negative =
+          import ./nix/tests/agent-run-vm-killmode-negative.nix {
+            pkgs = maintenance-pkgs;
+            inherit lib;
+          };
       };
 
       # `nix develop` — for editing secrets and running dotfiles linters.

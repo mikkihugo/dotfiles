@@ -75,6 +75,7 @@
 
   agentCli = import ../lib/agent-cli.nix;
   agentRunLib = import ../lib/agent-run.nix {inherit pkgs lib;};
+  agentRunWrap = config.agentRun.wrapLaunchers;
   miseConfig = builtins.fromTOML (builtins.readFile ../../config/mise/config.toml);
   # Resolve the selected global install directly. An existing shim can be
   # stale, and mise may select a legacy PATH executable when offline.
@@ -154,7 +155,7 @@
       echo "${tool}: no usable mise install or legacy executable" >&2
       exit 127
     fi
-    ${agentRunLib.wrapAgentRun {tool = tool;}}
+    ${agentRunLib.mkWrapAgentRun agentRunWrap {tool = tool;}}
   '';
 
   simpleAgentEntrypoint = tool:
@@ -260,10 +261,13 @@
     gateway_url="http://llm-gateway.svc"
     export OPENAI_API_KEY="$edge_token"
     export OPENAI_BASE_URL="$gateway_url/v1"
-    ${agentRunLib.skipGuardExec ''"$agent_bin" --provider openai --model ${model} --api-key-env OPENAI_API_KEY''}
-    exec ${agentRunLib.agentRun}/bin/agent-run --name vtcode --pty --wait -- \
-      "$agent_bin" --provider openai --model ${model} --api-key-env OPENAI_API_KEY \
-      "$@"
+    ${lib.optionalString agentRunWrap ''
+      ${agentRunLib.skipGuardExec ''"$agent_bin" --provider openai --model ${model} --api-key-env OPENAI_API_KEY''}
+      exec ${agentRunLib.agentRunCli} --name vtcode --wait -- \
+        "$agent_bin" --provider openai --model ${model} --api-key-env OPENAI_API_KEY \
+        "$@"
+    ''}
+    exec "$agent_bin" --provider openai --model ${model} --api-key-env OPENAI_API_KEY "$@"
   '';
 
   vtcodeWrapper = pkgs.writeShellScriptBin "vtcode" (vtcodeGatewayEnv "vtcode" "auto-glm");
@@ -314,7 +318,7 @@
         case "$provider" in
           claude-acp)
             export GOOSE_MODEL="''${GOOSE_MODEL:-current}"
-            ${agentRunLib.wrapAgentRun {tool = "goose";}}
+            ${agentRunLib.mkWrapAgentRun agentRunWrap {tool = "goose";}}
             ;;
         esac
 
@@ -352,7 +356,7 @@
             export GOOSE_MOIM_MESSAGE_FILE="$moim_file"
           fi
         fi
-        ${agentRunLib.wrapAgentRun {tool = "goose";}}
+        ${agentRunLib.mkWrapAgentRun agentRunWrap {tool = "goose";}}
   '';
 
   gooseModels = pkgs.writeShellScriptBin "goose-models" ''
@@ -484,7 +488,7 @@
     export OPENAI_API_KEY="$edge_token"
     export OPENAI_BASE_URL="''${OPENAI_BASE_URL:-$gateway_url/codex/v1}"
     export OPENAI_WIRE_API="''${OPENAI_WIRE_API:-responses}"
-    ${agentRunLib.wrapExecVar {
+    ${agentRunLib.mkWrapExecVar agentRunWrap {
       name = "coder";
       varName = "code_bin";
     }}
@@ -544,7 +548,7 @@
     fi
     export EXA_API_KEY="$exa_key"
     if [ "''${1:-}" = "serve" ]; then
-      ${agentRunLib.wrapCommand {
+      ${agentRunLib.mkWrapCommand agentRunWrap {
         name = "opencode-serve";
         cmd = ''"$HOME/.config/opencode/serve-with-otel.sh"'';
       }}
@@ -575,7 +579,7 @@
       echo "opencode: pnpm-managed binary not found (run: pnpm add -g @opencode/cli@latest)" >&2
       exit 127
     fi
-    ${agentRunLib.wrapExecVar {
+    ${agentRunLib.mkWrapExecVar agentRunWrap {
       name = "opencode";
       varName = "pnpm_opencode";
     }}
@@ -591,7 +595,7 @@
       echo "codex: install with npm i -g @openai/codex (expected $codex_bin)" >&2
       exit 127
     }
-    ${agentRunLib.wrapExecVar {
+    ${agentRunLib.mkWrapExecVar agentRunWrap {
       name = "codex";
       varName = "codex_bin";
     }}
@@ -861,7 +865,7 @@
       exit "''${PIPESTATUS[0]}"
     fi
 
-    ${agentRunLib.wrapExecVar {
+    ${agentRunLib.mkWrapExecVar agentRunWrap {
       name = "jcode";
       varName = "jcode_bin";
     }}

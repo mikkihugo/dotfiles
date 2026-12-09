@@ -1,57 +1,19 @@
-# NixOS VM test: agent-run + agents.slice kill detached trees.
+# NixOS VM test: agent-run kill tree, cwd/env/exit, agents.slice.
 {
   pkgs,
   lib,
 }:
 let
   inherit (import ../../home/lib/agent-run.nix {inherit pkgs lib;}) agentRun;
-
-  orphanTree = pkgs.writeShellScript "orphan-tree" ''
-    set -euo pipefail
-    marker="$1"
-    bash -c "
-      trap '' TERM INT HUP
-      setsid bash -c 'trap \"\" TERM INT HUP; sleep 600 & echo \$! > \"'$marker'\"; wait' &
-      wait
-    " &
-    wait
-  '';
-
+  common = import ./agent-run-vm-common.nix {inherit pkgs;};
 in
   pkgs.testers.runNixOSTest {
     name = "agent-run-kill-tree";
 
-    nodes.machine = {
-      pkgs,
-      modulesPath,
-      lib,
-      ...
-    }: {
-      imports = ["${modulesPath}/profiles/minimal.nix"];
-
-      boot.loader.grub.enable = false;
-
-      users.users.alice = {
-        isNormalUser = true;
-        description = "Alice Agent";
-        extraGroups = ["wheel"];
-      };
-
-      systemd.users.users.alice.linger = true;
-
-      environment.systemPackages = [
-        agentRun
-        orphanTree
-        pkgs.procps
-      ];
-
-      system.activationScripts.agentRunVm = ''
-        install -Dm0755 ${agentRun}/bin/agent-run /usr/local/bin/agent-run
-        install -Dm0755 ${orphanTree} /usr/local/bin/orphan-tree
-      '';
-    };
+    nodes.machine = common.vmNode agentRun;
 
     testScript = ''
+      import os
       import re
       import time
 
@@ -93,25 +55,49 @@ in
       time.sleep(2)
       u(f"! kill -0 $(cat {marker}) 2>/dev/null")
 
+      marker_b = f"{runtime}/marker-b"
+      u(f"rm -f {marker_b}")
       u(
-          "bash -lc 'agent-run --name slice-a -- /usr/local/bin/orphan-tree "
-          f"{runtime}/marker-a >/dev/null 2>&1 &'"
+          "bash -lc "
+          + repr(
+              f"agent-run --name slice-b -- /usr/local/bin/orphan-tree {marker_b} "
+              f">/dev/null 2>&1 &"
+          )
       )
-      time.sleep(2)
+      time.sleep(3)
+      u(f"test -f {marker_b}")
       u("systemctl --user stop agents.slice")
       time.sleep(2)
-      u("! pgrep -af orphan-tree || true")
+      u(f"! kill -0 $(cat {marker_b}) 2>/dev/null")
 
-      # Forced falsifier: KillMode=process leaves the grandchild alive.
-      u(f"rm -f {marker}")
+      # (a) Working directory: --same-dir
+      cwd_file = f"{runtime}/agent-run-cwd.txt"
+      u(f"rm -f {cwd_file}")
       u(
-          "systemd-run --user --unit=agent-killmode-process-fail "
-          "--slice=agents.slice -p KillMode=process -- "
-          f"/usr/local/bin/orphan-tree {marker}"
+          f"bash -lc 'mkdir -p /tmp/agent-run-cwd-test && cd /tmp/agent-run-cwd-test && "
+          f"agent-run --name cwd-test --wait -- /usr/local/bin/agent-run-write-cwd {cwd_file}'"
       )
-      time.sleep(2)
-      u("systemctl --user stop agent-killmode-process-fail")
-      time.sleep 1)
-      u(f"test -f {marker} && kill -0 $(cat {marker})")
+      cwd = machine.succeed(f"runuser -u alice -- cat {cwd_file}").strip()
+      assert cwd == "/tmp/agent-run-cwd-test", cwd
+
+      # (b) Environment: systemd-run -E forwards caller env
+      env_file = f"{runtime}/agent-run-env.txt"
+      u(f"rm -f {env_file}")
+      u(
+          f"env AGENT_RUN_TEST_DUMMY=vm-dummy-marker "
+          f"bash -lc 'agent-run --name env-test --wait -- "
+          f"/usr/local/bin/agent-run-write-dummy-env {env_file}'"
+      )
+      env_val = machine.succeed(f"runuser -u alice -- cat {env_file}").strip()
+      assert env_val == "vm-dummy-marker", env_val
+
+      # (c) Exit code propagation: --wait
+      status, _out = machine.execute(
+          "runuser -u alice -- "
+          + f"env XDG_RUNTIME_DIR={runtime} "
+          + f"DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus "
+          + "bash -lc 'agent-run --name exit-test --wait -- /usr/local/bin/agent-run-exit-42'"
+      )
+      assert status == 42, status
     '';
   }

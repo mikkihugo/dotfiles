@@ -10,14 +10,22 @@ test("agent-run module is imported from home.nix", () => {
   assert.match(home, /\.\/modules\/agent-run\.nix/);
 });
 
-test("ai-tools exec paths route through agent-run", () => {
-  const ai = fs.readFileSync(path.join(root, "home/modules/ai-tools.nix"), "utf8");
-  assert.match(ai, /agentRunLib\.wrapAgentRun/);
-  assert.match(ai, /agentRunLib\.wrapExecVar/);
-  assert.match(ai, /codexEntrypoint/);
+test("agentRun.wrapLaunchers option exists", () => {
+  const mod = fs.readFileSync(path.join(root, "home/modules/agent-run.nix"), "utf8");
+  assert.match(mod, /wrapLaunchers/);
 });
 
-test("agent-run defines agents.slice", () => {
-  const mod = fs.readFileSync(path.join(root, "home/modules/agent-run.nix"), "utf8");
-  assert.match(mod, /systemd\.user\.slices\.agents/);
+test("ai-tools exec paths route through agent-run when wrap enabled", () => {
+  const ai = fs.readFileSync(path.join(root, "home/modules/ai-tools.nix"), "utf8");
+  assert.match(ai, /agentRunWrap = config\.agentRun\.wrapLaunchers/);
+  assert.match(ai, /mkWrapAgentRun agentRunWrap/);
+});
+
+test("agent-run forwards cwd and env via systemd-run", () => {
+  const lib = fs.readFileSync(path.join(root, "home/lib/agent-run.nix"), "utf8");
+  assert.match(lib, /--same-dir/);
+  assert.match(lib, /-E "\$entry"/);
+  assert.match(lib, /--pty/);
+  assert.match(lib, /--pipe/);
+  assert.match(lib, /--wait/);
 });

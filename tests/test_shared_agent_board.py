@@ -159,5 +159,21 @@ class BridgeSourceTest(unittest.TestCase):
         self.assertIn('"HOME"', source)
 
 
+    def test_bridge_is_built_by_crate2nix_ifd_from_a_pinned_input(self):
+        activation = ACTIVATION.read_text()
+        flake = (ROOT / "flake.nix").read_text()
+        lock = json.loads((ROOT / "flake.lock").read_text())
+        self.assertIn("appliedCargoNix", activation)
+        self.assertNotIn("buildRustPackage", activation)
+        self.assertNotIn("cargoLock", activation)
+        self.assertEqual([], list(BOARD_DIR.glob("Cargo.nix")))
+        locked = lock["nodes"]["crate2nix"]
+        self.assertIs(locked["flake"], False)
+        self.assertEqual("crate2nix", lock["nodes"]["root"]["inputs"]["crate2nix"])
+        self.assertEqual(locked["locked"]["rev"], locked["original"]["rev"])
+        self.assertIn("github:nix-community/crate2nix/" + locked["locked"]["rev"], flake)
+        self.assertRegex(locked["locked"]["narHash"], r"^sha256-[A-Za-z0-9+/]{43}=$")
+
+
 if __name__ == "__main__":
     unittest.main()

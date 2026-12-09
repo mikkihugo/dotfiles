@@ -46,9 +46,8 @@ let
       isNormalUser = true;
       description = "Alice Agent";
       extraGroups = ["wheel"];
+      linger = true;
     };
-
-    systemd.users.users.alice.linger = true;
 
     environment.systemPackages = [
       agentRun

@@ -74,7 +74,7 @@
   };
   onDevbox = lib.toLower hostname == "cc-se-sto-devbox-01";
   onLauDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01";
-  lauDroid = "%h/.local/share/mise/installs/npm-droid/1.28.0/node_modules/.bin/droid";
+  lauDroid = "%h/.local/share/mise/installs/npm-droid/1.29.0/node_modules/.bin/droid";
 in {
   systemd.user.services.droid-provider-config = lib.mkIf onDevbox {
     Unit = {

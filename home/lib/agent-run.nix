@@ -236,7 +236,9 @@ let
       ''
     else
       ''
-        ${skipGuardExec ''${${varName}}''}
+        if [ -n "''${AGENT_RUN_SKIP:-}" ]; then
+          exec ''${${varName}} "$@"
+        fi
         exec ${agentRunCli} \
           --name ${lib.escapeShellArg name} \
           --max ${maxSec} \

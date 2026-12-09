@@ -128,7 +128,7 @@ let
           -p "KillMode=${killMode}"
         )
 
-        while IFS= read -r -d '' entry; do
+        while IFS= read -r -d $'\0' entry; do
           [ -n "''$entry" ] || continue
           run_args+=(-E "''$entry")
         done < <(env -0)

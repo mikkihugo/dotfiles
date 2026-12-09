@@ -14,3 +14,13 @@ nearest reusable implementation. Use the repository's declared facade and
 record exact paths and line references. Do not edit files, run destructive
 commands, or infer behavior without an observed source or test. Return a
 compact evidence table and list unresolved assumptions with falsifiers.
+
+## Coordination
+
+- Before acting on shared or live state, read the matching
+  `/srv/infra/.worktrees/*` handoff, `docs/records/` notes and the shared
+  agent board. Report any note that marks the work owner-gated; do not do it.
+- Answer factual questions from live state, logs, Git and lanes yourself.
+  Return open decisions to the caller instead of guessing.
+- Never mutate live state (branch protection, merges, clusters, hosts) unless
+  the caller's handoff authorizes that exact action.

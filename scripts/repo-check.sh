@@ -48,6 +48,39 @@ nix_gate_referenced_scripts() {
 	nix_gate_referenced_files | grep -E '^scripts/' || true
 }
 
+agent_run_hydra_path_re='^(home/(lib|modules)/agent-run|home/modules/ai-tools\.nix|nix/tests/agent-run|scripts/test-agent-run|flake\.nix)'
+
+agent_run_hydra_relevant() {
+	# When agent-run Nix or contract tests change, schedule Hydra-shaped checks
+	# on the fleet fabric (org2nix), not local-only nix on max-jobs=0 hosts.
+	local base changed
+	base="$(git -C "$root" merge-base origin/main HEAD 2>/dev/null)" || return 0
+	changed="$({
+		git -C "$root" diff --name-only "$base" HEAD
+		git -C "$root" diff --name-only
+		git -C "$root" diff --cached --name-only
+		git -C "$root" ls-files --others --exclude-standard
+	} 2>/dev/null | sort -u)" || return 0
+	[[ -n "$changed" ]] || return 1
+	printf '%s\n' "$changed" | grep -Eq "$agent_run_hydra_path_re"
+}
+
+stage_agent_run_hydra_checks() {
+	if ! org2nix_activate 2>/dev/null; then
+		printf 'skipped agent-run hydra checks (org2nix fabric unavailable on this host)\n'
+		return 0
+	fi
+	local flake_ref attr
+	flake_ref="$(bash "$root/scripts/lib/flake-source.sh" "$root")" || return 1
+	for attr in \
+		checks.x86_64-linux.agent-run-wrap \
+		checks.x86_64-linux.agent-run-vm \
+		checks.x86_64-linux.agent-run-vm-killmode-falsifier; do
+		printf 'agent-run hydra check: building %s\n' "$attr"
+		org2nix flake build "${flake_ref}#${attr}"
+	done
+}
+
 nix_gate_needs_build() {
 	# Returns 0 when the nix build gate must run, 1 when the diff against
 	# origin/main contains nothing that can change the activation package.
@@ -157,6 +190,8 @@ stage_node_unit_tests() {
 	(
 		cd "$root"
 		node --test \
+			scripts/test-agent-run-wrap.mjs \
+			scripts/test-agent-run-hydra-reachability.mjs \
 			scripts/test-opencode-config.mjs \
 			scripts/test-cargo-pgrx-wrapper.mjs \
 			scripts/test-tabby-terminal.mjs \
@@ -255,6 +290,11 @@ main() {
 		return 0
 	fi
 	check_stage home-manager-build verify_activation_package
+	if agent_run_hydra_relevant; then
+		check_stage agent-run-hydra-checks stage_agent_run_hydra_checks
+	else
+		printf 'skipped agent-run hydra checks (no agent-run path changes vs origin/main)\n'
+	fi
 }
 
 # Function-only when sourced, so the gate decision can be tested in isolation.

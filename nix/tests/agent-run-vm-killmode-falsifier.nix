@@ -1,6 +1,6 @@
-# Falsifier: same orphan assertion as agent-run-vm MUST fail when KillMode=process.
-# This attr is intentionally omitted from hydraJobs; it should build successfully
-# (proving the main test would catch a KillMode=process regression).
+# Falsifier: with KillMode=process the grandchild stays alive (inverse of agent-run-vm).
+# In checks → hydraJobs.x86_64-linux.checks.agent-run-vm-killmode-falsifier (flake.nix:512-513).
+# Proves the main VM test would fail if control-group kill regressed to process-only kill.
 {
   pkgs,
   lib,

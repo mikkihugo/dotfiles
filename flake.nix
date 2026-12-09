@@ -516,7 +516,7 @@
                 nativeBuildInputs = [pkgs.nodejs_26];
               } ''
                 cd ${./.}
-                node --test scripts/test-agent-run-wrap.mjs
+                node --test scripts/test-agent-run-wrap.mjs scripts/test-agent-run-hydra-reachability.mjs
                 touch "$out"
               '';
 

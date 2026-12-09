@@ -13,8 +13,6 @@ in
     nodes.machine = common.vmNode agentRun;
 
     testScript = ''
-      import os
-      import re
       import time
 
       machine.start()
@@ -44,10 +42,11 @@ in
           )
       )
       time.sleep(3)
-      log = machine.succeed(f"runuser -u alice -- cat /tmp/agent-run.out")
-      m = re.search(r"Running as unit: (agent-vmtest-[0-9]+-[0-9]+-[a-f0-9]+)", log)
-      assert m, log
-      unit = m.group(1)
+      unit = machine.succeed(
+          f"runuser -u alice -- grep -oE 'agent-vmtest-[0-9]+-[0-9]+-[a-f0-9]+' "
+          f"/tmp/agent-run.out | head -n1"
+      ).strip()
+      assert unit, "unit name not found in agent-run output"
       u(f"systemctl --user is-active {unit}")
       u(f"test -f {marker}")
 

@@ -16,7 +16,6 @@ in
     nodes.machine = common.vmNode agentRunProcess;
 
     testScript = ''
-      import re
       import time
 
       machine.start()
@@ -46,10 +45,11 @@ in
           )
       )
       time.sleep(3)
-      log = machine.succeed("runuser -u alice -- cat /tmp/falsifier.out")
-      m = re.search(r"Running as unit: (agent-falsifier-[0-9]+-[0-9]+-[a-f0-9]+)", log)
-      assert m, log
-      unit = m.group(1)
+      unit = machine.succeed(
+          "runuser -u alice -- grep -oE 'agent-falsifier-[0-9]+-[0-9]+-[a-f0-9]+' "
+          "/tmp/falsifier.out | head -n1"
+      ).strip()
+      assert unit, "unit name not found in falsifier output"
       u(f"systemctl --user stop {unit}")
       time.sleep(2)
 

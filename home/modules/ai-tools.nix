@@ -511,6 +511,10 @@
     export OTEL_SERVICE_NAME="factory-droid"
     ${resolveAgentCli "droid"}
     ${checkAgentLaunch}
+    native_droid="$HOME/.local/share/factory-droid/bin/droid"
+    if [ -z "$agent_bin" ] && agent_launches "$native_droid"; then
+      agent_bin="$native_droid"
+    fi
     ${useRetainedAgent "npm-droid" [''"$version_dir/node_modules/.bin/droid"'' ''"$version_dir/bin/droid"'']}
     ${useLegacyAgent [''"$HOME/.npm-global/bin/droid"'']}
     ${execAgentCli "droid"}

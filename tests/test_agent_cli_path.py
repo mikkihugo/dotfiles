@@ -129,11 +129,47 @@ class AgentPathTest(unittest.TestCase):
         )
         result = self.bash(str(SCRIPT), *TOOLS, PATH=f"{self.agents}:{self.local}:{self.npm}:/usr/bin:/bin")
         self.assertEqual(result.returncode, 1)
-        self.assertIn("no active install for gemini", result.stderr)
+        self.assertIn("no usable install for gemini", result.stderr)
         self.assertIn(str(self.local / "goose"), result.stderr)
         self.executable(self.shims / "opencode", "echo stale")
         result = self.bash(str(SCRIPT), *TOOLS, PATH=f"{self.shims}:{self.agents}:{self.local}:{self.npm}:/usr/bin:/bin")
         self.assertIn("opencode resolves to", result.stderr)
+
+    def native_droid_environment(self, native_version, launcher_version):
+        self.executable(self.home / ".local/share/factory-droid/bin/droid", f"echo {native_version}")
+        self.executable(self.agents / "droid", f"echo {launcher_version}")
+        self.executable(self.local / "mise", "exit 1")
+        self.executable(self.agents / "opencode", "echo wrapper")
+        self.executable(self.npm / "codex", "echo npm")
+        return {"PATH": f"{self.agents}:{self.local}:{self.npm}:/usr/bin:/bin"}
+
+    def test_checker_accepts_native_droid_without_a_mise_install(self):
+        env = self.native_droid_environment("1.29.0", "1.29.0")
+        result = self.bash(str(SCRIPT), "droid", **env)
+        self.assert_ok(result)
+        self.assertNotIn("no usable install", result.stderr)
+
+    def test_checker_rejects_native_droid_when_the_launcher_runs_another_version(self):
+        env = self.native_droid_environment("1.29.0", "1.28.0")
+        result = self.bash(str(SCRIPT), "droid", **env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no usable install for droid", result.stderr)
+
+    def test_checker_rejects_native_droid_that_is_the_launcher_itself(self):
+        env = self.native_droid_environment("1.29.0", "1.29.0")
+        launcher = self.agents / "droid"
+        launcher.unlink()
+        launcher.symlink_to(self.home / ".local/share/factory-droid/bin/droid")
+        result = self.bash(str(SCRIPT), "droid", **env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no usable install for droid", result.stderr)
+
+    def test_checker_still_requires_a_mise_install_for_other_tools(self):
+        env = self.native_droid_environment("1.29.0", "1.29.0")
+        self.executable(self.agents / "goose", "echo managed")
+        result = self.bash(str(SCRIPT), "goose", **env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no usable install for goose", result.stderr)
 
     def activation_step(self, name, **env):
         activate = (Path(GENERATION) / "activate").read_text()
@@ -582,6 +618,31 @@ esac''',
         result = self.run_launcher(droid, *args)
         self.assert_ok(result)
         self.assertEqual(result.stdout, "mise:factory-droid:daemon --remote-control\n")
+
+    @unittest.skipUnless(GENERATION, "requires a built activation package")
+    def test_generated_droid_prefers_native_install_over_npm_when_mise_cannot_launch(self):
+        droid = Path(GENERATION) / "home-files/.local/bin/droid"
+        self.executable(self.npm / "droid", 'echo "npm:$OTEL_SERVICE_NAME:$*"')
+        self.executable(
+            self.local / "mise",
+            '\n'.join((
+                'case "$1" in',
+                'install) exit 1 ;;',
+                'which) printf "%s\\n" "$HOME/.local/share/mise/installs/npm-droid/1/bin/droid" ;;',
+                'esac',
+            )),
+        )
+        result = self.run_launcher(droid, "daemon")
+        self.assert_ok(result)
+        self.assertEqual(result.stdout, "npm:factory-droid:daemon\n")
+        native = self.home / ".local/share/factory-droid/bin/droid"
+        self.executable(native, 'echo "native:$OTEL_SERVICE_NAME:$*"')
+        result = self.run_launcher(droid, "daemon")
+        self.assert_ok(result)
+        self.assertEqual(result.stdout, "native:factory-droid:daemon\n")
+        native.chmod(0o644)
+        result = self.run_launcher(droid, "daemon")
+        self.assertEqual(result.stdout, "npm:factory-droid:daemon\n")
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_droid_executes_version_that_passed_its_launch_check(self):

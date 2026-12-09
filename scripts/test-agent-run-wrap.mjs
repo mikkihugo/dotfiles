@@ -24,7 +24,8 @@ test("ai-tools exec paths route through agent-run when wrap enabled", () => {
 test("agent-run forwards cwd and env via systemd-run", () => {
   const lib = fs.readFileSync(path.join(root, "home/lib/agent-run.nix"), "utf8");
   assert.match(lib, /--same-dir/);
-  assert.match(lib, /-E "\$entry"/);
+  assert.match(lib, /env -0/);
+  assert.match(lib, /run_args\+=\(-E/);
   assert.match(lib, /--pty/);
   assert.match(lib, /--pipe/);
   assert.match(lib, /--wait/);

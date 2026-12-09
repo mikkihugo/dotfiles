@@ -5,11 +5,7 @@ let
   orphanTree = pkgs.writeShellScript "orphan-tree" ''
     set -euo pipefail
     marker="$1"
-    bash -c "
-      trap '' TERM INT HUP
-      setsid bash -c 'trap \"\" TERM INT HUP; sleep 600 & echo \$! > \"'$marker'\"; wait' &
-      wait
-    " &
+    setsid ${pkgs.bash}/bin/bash -c 'trap "" TERM INT HUP; sleep 600 & echo $! > "$1"; wait' bash "$marker" &
     wait
   '';
 

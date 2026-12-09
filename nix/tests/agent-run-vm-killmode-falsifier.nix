@@ -46,8 +46,7 @@ in
       )
       time.sleep(3)
       unit = machine.succeed(
-          "runuser -u alice -- grep -oE 'agent-falsifier-[0-9]+-[0-9]+-[a-f0-9]+' "
-          "/tmp/falsifier.out | head -n1"
+          "runuser -u alice -- grep -oE 'agent-falsifier-[0-9]+-[0-9]+-[a-f0-9]+' /tmp/falsifier.out | head -n1"
       ).strip()
       assert unit, "unit name not found in falsifier output"
       u(f"systemctl --user stop {unit}")

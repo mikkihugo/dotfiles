@@ -74,6 +74,7 @@
   # When ready, re-enable + add the amp_token sops.secrets block below.
 
   agentCli = import ../lib/agent-cli.nix;
+  agentRunLib = import ../lib/agent-run.nix {inherit pkgs lib;};
   miseConfig = builtins.fromTOML (builtins.readFile ../../config/mise/config.toml);
   # Resolve the selected global install directly. An existing shim can be
   # stale, and mise may select a legacy PATH executable when offline.
@@ -153,7 +154,7 @@
       echo "${tool}: no usable mise install or legacy executable" >&2
       exit 127
     fi
-    exec "$agent_bin" "$@"
+    ${agentRunLib.wrapAgentRun {tool = tool;}}
   '';
 
   simpleAgentEntrypoint = tool:
@@ -259,8 +260,9 @@
     gateway_url="http://llm-gateway.svc"
     export OPENAI_API_KEY="$edge_token"
     export OPENAI_BASE_URL="$gateway_url/v1"
-    exec "$agent_bin" \
-      --provider openai --model ${model} --api-key-env OPENAI_API_KEY \
+    ${agentRunLib.skipGuardExec ''"$agent_bin" --provider openai --model ${model} --api-key-env OPENAI_API_KEY''}
+    exec ${agentRunLib.agentRun}/bin/agent-run --name vtcode --pty --wait -- \
+      "$agent_bin" --provider openai --model ${model} --api-key-env OPENAI_API_KEY \
       "$@"
   '';
 
@@ -312,7 +314,7 @@
         case "$provider" in
           claude-acp)
             export GOOSE_MODEL="''${GOOSE_MODEL:-current}"
-            exec "$agent_bin" "$@"
+            ${agentRunLib.wrapAgentRun {tool = "goose";}}
             ;;
         esac
 
@@ -350,7 +352,7 @@
             export GOOSE_MOIM_MESSAGE_FILE="$moim_file"
           fi
         fi
-        exec "$agent_bin" "$@"
+        ${agentRunLib.wrapAgentRun {tool = "goose";}}
   '';
 
   gooseModels = pkgs.writeShellScriptBin "goose-models" ''
@@ -482,7 +484,10 @@
     export OPENAI_API_KEY="$edge_token"
     export OPENAI_BASE_URL="''${OPENAI_BASE_URL:-$gateway_url/codex/v1}"
     export OPENAI_WIRE_API="''${OPENAI_WIRE_API:-responses}"
-    exec "$code_bin" "$@"
+    ${agentRunLib.wrapExecVar {
+      name = "coder";
+      varName = "code_bin";
+    }}
   '';
 
   # The Cursor installer and IDE can still call either .local/bin alias.
@@ -513,6 +518,9 @@
     ${checkAgentLaunch}
     ${useRetainedAgent "npm-droid" [''"$version_dir/node_modules/.bin/droid"'' ''"$version_dir/bin/droid"'']}
     ${useLegacyAgent [''"$HOME/.npm-global/bin/droid"'']}
+    if [ "''${1:-}" = "daemon" ]; then
+      exec "$agent_bin" "$@"
+    fi
     ${execAgentCli "droid"}
   '';
 
@@ -536,7 +544,10 @@
     fi
     export EXA_API_KEY="$exa_key"
     if [ "''${1:-}" = "serve" ]; then
-      exec "$HOME/.config/opencode/serve-with-otel.sh" "$@"
+      ${agentRunLib.wrapCommand {
+        name = "opencode-serve";
+        cmd = ''"$HOME/.config/opencode/serve-with-otel.sh"'';
+      }}
     fi
     # The pnpm-managed binary is resolved at runtime, not read out of
     # ~/.local/share/pnpm/bin/opencode: that path is Home-Manager-owned
@@ -564,7 +575,26 @@
       echo "opencode: pnpm-managed binary not found (run: pnpm add -g @opencode/cli@latest)" >&2
       exit 127
     fi
-    exec "$pnpm_opencode" "$@"
+    ${agentRunLib.wrapExecVar {
+      name = "opencode";
+      varName = "pnpm_opencode";
+    }}
+  '';
+
+  codexEntrypoint = pkgs.writeShellScript "codex" ''
+    set -euo pipefail
+  # shellcheck source=/dev/null
+    [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
+    export OTEL_SERVICE_NAME="codex"
+    codex_bin="$HOME/.npm-global/bin/codex"
+    [ -x "$codex_bin" ] || {
+      echo "codex: install with npm i -g @openai/codex (expected $codex_bin)" >&2
+      exit 127
+    }
+    ${agentRunLib.wrapExecVar {
+      name = "codex";
+      varName = "codex_bin";
+    }}
   '';
 
   agentEntrypoints =
@@ -831,7 +861,10 @@
       exit "''${PIPESTATUS[0]}"
     fi
 
-    exec "$jcode_bin" "$@"
+    ${agentRunLib.wrapExecVar {
+      name = "jcode";
+      varName = "jcode_bin";
+    }}
   '';
 in {
   sops.secrets = {
@@ -1038,6 +1071,11 @@ in {
       ".local/bin/droid" = {
         force = true;
         source = droidEntrypoint;
+      };
+
+      ".local/bin/codex" = {
+        force = true;
+        source = codexEntrypoint;
       };
 
       ".local/bin/goose" = {

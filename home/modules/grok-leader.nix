@@ -41,6 +41,7 @@ in
         Type = "simple";
         ExecCondition = "%h/${grok} --version";
         ExecStart = "${leaderSupervisor}";
+        Environment = ["AGENT_RUN_SKIP=1"];
         Restart = "on-failure";
         RestartSec = 10;
         # Memory envelope (2026-10-10, after two hard resets that day; the

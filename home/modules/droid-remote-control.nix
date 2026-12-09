@@ -119,6 +119,7 @@ in {
       Service = {
         Type = "simple";
         ExecStart = "%h/.local/bin/droid daemon --remote-control";
+        Environment = ["AGENT_RUN_SKIP=1"];
         EnvironmentFile = "%h/.config/factory/droid.env";
         # Factory never wakes a Remote Control computer whose daemon is offline,
         # so the unit comes back after any exit, not only after a failure
@@ -142,6 +143,7 @@ in {
         Type = "simple";
         # Use the tested version instead of the interactive wrapper's fallback.
         ExecStart = "${lauDroid} daemon --remote-control";
+        Environment = ["AGENT_RUN_SKIP=1"];
         Restart = "always";
         RestartSec = "5s";
         KillMode = "control-group";

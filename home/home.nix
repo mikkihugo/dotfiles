@@ -49,6 +49,7 @@ in {
     ./modules/tmux.nix
     ./modules/git.nix
     ./modules/stable-shell.nix
+    ./modules/agent-run.nix
     ./modules/reap-abandoned-searches.nix
     ./modules/forgejo-token-file.nix
     ./modules/home-emergency-backup.nix

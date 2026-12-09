@@ -508,6 +508,16 @@
                 ''}
                 touch "$out"
               '';
+            agent-run-vm = import ./nix/tests/agent-run-vm.nix {inherit pkgs lib;};
+            agent-run-wrap =
+              pkgs.runCommand "agent-run-wrap-contract" {
+                nativeBuildInputs = [pkgs.nodejs_26];
+              } ''
+                cd ${./.}
+                node --test scripts/test-agent-run-wrap.mjs
+                touch "$out"
+              '';
+
             agent-cli-path =
               pkgs.runCommand "agent-cli-path-test" {
                 nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.gnused pkgs.gnugrep];

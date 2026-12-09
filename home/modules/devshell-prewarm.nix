@@ -111,6 +111,7 @@ in
         ExecCondition = ioGate;
         ExecStart = "${prewarm}/bin/devshell-prewarm-run";
         Environment = [
+          "AGENT_RUN_SKIP=1"
           "PATH=${binPath}"
           "HOME=%h"
           "XDG_RUNTIME_DIR=%t"

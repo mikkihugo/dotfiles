@@ -433,6 +433,15 @@
                 python source/tests/test_codex_instructions.py
                 touch "$out"
               '';
+            shared-agent-board =
+              pkgs.runCommand "shared-agent-board-test" {
+                nativeBuildInputs = [pkgs.python3];
+              } ''
+                cp -r ${./.} source
+                chmod -R u+w source
+                python source/tests/test_shared_agent_board.py
+                touch "$out"
+              '';
             format =
               pkgs.runCommand "dotfiles-format-check-${sys}" {
                 src = lib.cleanSource ./.;

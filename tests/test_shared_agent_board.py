@@ -1,0 +1,163 @@
+"""Behaviour of the Shared Agent Board enrolment and hook merge.
+
+Purpose: after activation every enrolled client (Codex, Claude, Factory,
+Cursor, Opencode, Kimi) reaches the one board through the bridge, and a job
+posts "started" and "finished" lifecycle messages. These checks fail when
+Cursor enrolment is not idempotent, when the adapter does not hand its
+arguments to the bridge, or when the hook merge duplicates, drops or follows
+a symlink. Pure standard library; no board, bridge or Nix build is needed.
+"""
+import json
+import os
+import pathlib
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unittest
+import uuid
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+BOARD_DIR = ROOT / "home/modules/shared-agent-board"
+ENROLL = BOARD_DIR / "enroll-cursor.py"
+CONFIGURE = BOARD_DIR / "configure.py"
+ACTIVATION = ROOT / "home/modules/activation.nix"
+BOARD_ID = "11111111-1111-4111-8111-111111111111"
+
+
+def load_enroll():
+    namespace = {"__name__": "enroll_cursor"}
+    exec(compile(ENROLL.read_text(), str(ENROLL), "exec"), namespace)
+    return namespace["enroll"]
+
+
+def make_state(state):
+    state.mkdir(parents=True)
+    (state / "participants.json").write_text(json.dumps(
+        {"board": BOARD_ID, "port": 4100, "clients": {"codex": "codex-thread"}}))
+    with sqlite3.connect(state / "state_5.sqlite") as db:
+        db.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, agent_path TEXT)")
+        db.execute("CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT,"
+                   " PRIMARY KEY (parent_thread_id, child_thread_id))")
+        db.execute("INSERT INTO threads VALUES (?, '/root')", (BOARD_ID,))
+
+
+class EnrollCursorTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.state = pathlib.Path(self.directory.name) / "state"
+        make_state(self.state)
+        self.enroll = load_enroll()
+
+    def participants(self):
+        return json.loads((self.state / "participants.json").read_text())
+
+    def test_enrols_one_stable_member_and_is_idempotent(self):
+        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "cursor"))
+        self.enroll(self.state)
+        first = (self.state / "participants.json").read_bytes()
+        self.enroll(self.state)
+        self.assertEqual((self.state / "participants.json").read_bytes(), first)
+        self.assertEqual(self.participants()["clients"], {"codex": "codex-thread", "cursor": member})
+        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM threads WHERE agent_path = '/root/cursor'").fetchone(), (1,))
+            self.assertEqual(db.execute("SELECT parent_thread_id FROM thread_spawn_edges WHERE child_thread_id = ?",
+                                        (member,)).fetchall(), [(BOARD_ID,)])
+
+    def test_refuses_a_different_existing_identity(self):
+        registry = self.participants()
+        registry["clients"]["cursor"] = "someone-else"
+        (self.state / "participants.json").write_text(json.dumps(registry))
+        with self.assertRaises(ValueError):
+            self.enroll(self.state)
+        self.assertEqual(self.participants()["clients"]["cursor"], "someone-else")
+
+    def test_refuses_when_the_registry_root_is_not_the_board(self):
+        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+            db.execute("UPDATE threads SET id = 'other-root'")
+        before = (self.state / "participants.json").read_bytes()
+        with self.assertRaises(ValueError):
+            self.enroll(self.state)
+        self.assertEqual((self.state / "participants.json").read_bytes(), before)
+
+
+class ConfigureTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.home = pathlib.Path(self.directory.name)
+        self.state = self.home / ".local/state/shared-agent-board"
+        make_state(self.state)
+        self.bridge = self.home / "bridge"
+        self.bridge.write_text("#!/bin/sh\necho bridge \"$@\"\n")
+        self.bridge.chmod(0o755)
+        self.hook = self.home / "agent-board-job-event"
+
+    def configure(self):
+        return subprocess.run([sys.executable, str(CONFIGURE), str(ENROLL), str(self.bridge), str(self.hook)],
+                              env={**os.environ, "HOME": str(self.home)}, capture_output=True, text=True)
+
+    def test_adapter_hands_its_arguments_to_the_bridge(self):
+        self.assertEqual(self.configure().returncode, 0)
+        adapter = self.state / "adapter.py"
+        result = subprocess.run([sys.executable, str(adapter), "--client", "codex"], capture_output=True, text=True)
+        self.assertEqual(result.stdout.strip(), "bridge --client codex")
+
+    def test_hooks_are_merged_once_and_existing_hooks_survive(self):
+        claude = self.home / ".claude/settings.json"
+        claude.parent.mkdir(parents=True)
+        claude.write_text(json.dumps({"theme": "dark", "hooks": {"Stop": [
+            {"hooks": [{"type": "command", "command": "echo mine"}]}]}}))
+        self.assertEqual(self.configure().returncode, 0)
+        snapshot = {p: p.read_bytes() for p in (claude, self.home / ".factory/settings.json", self.home / ".cursor/hooks.json")}
+        self.assertEqual(self.configure().returncode, 0)
+        for path, content in snapshot.items():
+            self.assertEqual(path.read_bytes(), content, path)
+        data = json.loads(claude.read_text())
+        self.assertEqual(data["theme"], "dark")
+        commands = [item["command"] for group in data["hooks"]["Stop"] for item in group["hooks"]]
+        self.assertEqual(commands[0], "echo mine")
+        self.assertEqual(sum(f"{self.hook} claude finished" == c for c in commands), 1)
+        cursor = json.loads((self.home / ".cursor/hooks.json").read_text())
+        self.assertEqual(cursor["version"], 1)
+        self.assertEqual(cursor["hooks"]["beforeSubmitPrompt"], [{"command": f"{self.hook} cursor started"}])
+
+    def test_symlinked_settings_are_refused_and_left_alone(self):
+        target = self.home / "elsewhere.json"
+        target.write_text("{}\n")
+        claude = self.home / ".claude/settings.json"
+        claude.parent.mkdir(parents=True)
+        claude.symlink_to(target)
+        result = self.configure()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing to replace symlink", result.stderr)
+        self.assertEqual(target.read_text(), "{}\n")
+
+    def test_nothing_is_written_before_the_board_exists(self):
+        (self.state / "participants.json").unlink()
+        self.assertEqual(self.configure().returncode, 0)
+        self.assertFalse((self.state / "adapter.py").exists())
+        self.assertFalse((self.home / ".claude").exists())
+
+
+class ActivationWiringTest(unittest.TestCase):
+    def test_board_wiring_is_scoped_to_the_board_host_and_keeps_existing_entries(self):
+        source = ACTIVATION.read_text()
+        self.assertIn('onBoardHost = hostname == "cc-fr-lau-devbox-01";', source)
+        self.assertEqual(source.count("lib.mkIf onBoardHost"), 2)
+        self.assertIn("if board_key in existing_servers:", source)
+        self.assertIn("timeout 4s", source)
+        self.assertIn("|| true", source)
+
+
+class BridgeSourceTest(unittest.TestCase):
+    def test_bridge_has_no_user_specific_default_state_dir(self):
+        source = (BOARD_DIR / "src/main.rs").read_text()
+        self.assertNotIn("/home/", source)
+        self.assertIn('"XDG_STATE_HOME"', source)
+        self.assertIn('"HOME"', source)
+
+
+if __name__ == "__main__":
+    unittest.main()

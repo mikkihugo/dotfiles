@@ -1,64 +1,57 @@
-# Repository operator launcher (`ergo`)
+# The host `ergo` (Engine ergo package)
 
-`~/.local/bin/ergo` is the Go launcher in `tools/ergo-launcher`, installed by
-`home/modules/repository-operator.nix`. A change here reaches a host only after
-`hms` on that host.
+`~/.local/bin/ergo` is the Engine ergo package itself
+(`singularity-engine.packages.x86_64-linux.ergo`, the Hydra job
+`x86_64-linux.ergo`), installed by Home Manager
+(`home/modules/repository-operator.nix`) with no launcher or wrapper in
+between (Mikael 2026-12-10 00:09 CET: "WE DONT USE LAUNCHER"). The Go
+launcher that used to sit here (`tools/ergo-launcher`) is removed. It
+evaluated and built the operator on a lane's first call, which jammed the
+host.
 
 ## What a call runs
 
-For the enrolled repository at or above the working directory, the first that
-exists:
+The binary at `~/.local/bin/ergo` is the Engine package's `bin/ergo`. It
+starts no Nix client. `REPOSITORY_OPERATOR_BIN` in the session points at the
+same store path.
 
-1. the operator the checkout's direnv exported;
-2. the store path cached for that checkout and its `flake.lock` (in Engine, also
-   the operator source);
-3. if the checkout is known to publish no operator, its own `bin/ergo`;
-4. one `nix build` of `ergo`, then `repo`, which is cached. If the build fails,
-   the checkout's own launcher is used when it ships one.
+## Which ergo
 
-## First call in a checkout
+The Engine input of `flake.nix` is pinned in `flake.lock`
+(`git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine`).
+Moving that pin moves the ergo every host runs. The pin moves in a pull
+request.
 
-- It builds. This can take many minutes on a busy host. A short `timeout` around
-  it caches nothing, and the next call starts again.
-- With `scripts/lib/flake-source.sh` in the checkout, the build uses the
-  reference that script prints. Infra and `jcode` have one.
-- Without it, the build uses `path:<checkout>`, which copies the whole
-  directory, including `.git`, `.jj`, lane pools and build output. Engine and
-  this repository had no such script on 2026-11-30.
-- A failing script stops the build, and so does a script path that exists but
-  is a directory, a dangling link or unreadable. Run
-  `bash scripts/lib/flake-source.sh "$PWD"` to see why.
-- The script must not call `ergo`. The launcher marks every command it starts
-  with `ERGO_LAUNCHER_REALIZING=1` and refuses to run (exit 2) when it sees that
-  mark, so a script that calls `ergo` fails at once and does not wait for the
-  realization deadline.
-- When the cache directory exists but cannot be written, the build runs without
-  an out-link and nothing is protected from garbage collection; fix the
-  directory's permissions.
-- Each lane is its own checkout, so each new lane pays this once. The Nix build
-  itself is reused when the source and lock give the same derivation. Switching
-  a checkout back to an earlier lock builds again, because the out-link holds one
-  package per checkout.
+## Rule: the manifest digest moves with the ergo pin
 
-## Cache and garbage collection
+A manifest digest must move in the same change as the ergo pin. The
+repository-operator manifest
+(`.purpose/repository-operator-target.v1.json`, field
+`command_contract_digest`) holds the route-table digest of the ergo it
+admits. When the pin moves to an ergo whose route table differs, a stale
+digest makes ergo refuse the checkout
+(`target command contract digest mismatch`). Take the value from the ergo
+being pinned, with `ergo ops contract check` run from an enrolled repository
+(engine, infra or jcode). Never compute it from a file hash.
 
-- `~/.cache/ergo-launcher/<hash>` holds the path of the cached binary.
-- `~/.cache/ergo-launcher/ergo-launcher-<hash>` is the build's out-link. Nix
-  registers it as a GC root, one per checkout. Check with
-  `nix-store --gc --print-roots | grep ergo-launcher`.
-- A cached entry whose out-link is missing or holds another package is not
-  used: the next call builds again and roots the result.
-- A deleted lane leaves its root behind. Remove the link to release the package.
-- Before 2026-11-30 the launcher made its own link under
-  `~/.local/share/nix/gcroots/auto`. Nix does not scan that directory, so the
-  cached operator was not protected.
-- `/nix/var/nix/gcroots/per-user/<user>` is not an alternative on the devbox:
-  its parent is writable by root only.
+Manifests that carry the digest: singularity-engine, infra, jcode, dotfiles.
 
-## Scripted calls
+## Where things are built
 
-Non-interactive bash on the devbox loads direnv through `BASH_ENV`. The launcher
-turns that off for its own build commands only. The operator it starts, and the
-shells the operator starts, still load it. For automation that needs no project
-shell, set `DIRENV_DISABLE=1`. On 2026-11-30 an `ergo lane create` in `jcode`
-did not finish within its time limit without it and took under a minute with it.
+- The Engine ergo package is built by Hydra (Engine jobset
+  `singularity-engine-ergo:main`, job `x86_64-linux.ergo`).
+- The home activation closure, which now contains that package, is built by
+  the dotfiles Hydra jobs
+  `homeConfigurations-cc-fr-lau-devbox-01-activationPackage`,
+  `homeConfigurations-cc-se-sto-devbox-01-activationPackage` and
+  `homeConfigurations-mikki-bunker-activationPackage` (flake.nix
+  `hydraJobs`).
+- `hms` on a host substitutes that closure from the fleet cache. It is a live
+  home-manager activation and needs Mikael's OK.
+
+## Check
+
+`scripts/test-ergo-direct-package.sh` (run by `scripts/repo-check.sh`) fails
+when `tools/ergo-launcher` or a launcher reference comes back, when
+`~/.local/bin/ergo` is not the Engine package, or when the manifest digest is
+not the deployed route-table digest.

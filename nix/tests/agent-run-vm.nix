@@ -43,8 +43,7 @@ in
       )
       time.sleep(3)
       unit = machine.succeed(
-          f"runuser -u alice -- grep -oE 'agent-vmtest-[0-9]+-[0-9]+-[a-f0-9]+' "
-          f"/tmp/agent-run.out | head -n1"
+          "runuser -u alice -- grep -oE 'agent-vmtest-[0-9]+-[0-9]+-[a-f0-9]+' /tmp/agent-run.out | head -n1"
       ).strip()
       assert unit, "unit name not found in agent-run output"
       u(f"systemctl --user is-active {unit}")

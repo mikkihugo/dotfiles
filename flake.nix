@@ -91,6 +91,16 @@
       flake = false;
     };
 
+    # crate2nix 0.15.0, for Rust crates built from their own Cargo.lock with
+    # the upstream IFD helper (tools.nix `appliedCargoNix`). It is a
+    # source-only input: the flake output `lib.tools` is exactly this file
+    # called with pkgs.callPackage, and importing the source avoids locking
+    # crate2nix's own dev inputs. Nothing is committed as a Cargo.nix.
+    crate2nix = {
+      url = "github:nix-community/crate2nix/7c33e664668faecf7655fa53861d7a80c9e464a2"; # 0.15.0
+      flake = false;
+    };
+
     # Home Manager release branch follows the matching nixpkgs release.
     home-manager = {
       # master is release 26.11 (pre-branch); move to release-26.11 once it is cut.
@@ -134,6 +144,7 @@
     nixpkgs-unstable,
     nixpkgs-jujutsu,
     nixpkgs-direnv,
+    crate2nix,
     home-manager,
     sops-nix,
     flake-utils,
@@ -159,7 +170,7 @@
     # would replace Home Manager's extended lib and drop lib.hm).
     sourceOverlay = _final: prev: {lib = import ./nix/lib/source-lib.nix prev.lib;};
     specialArgs = {
-      inherit sops-nix llm-agents;
+      inherit sops-nix llm-agents crate2nix;
     };
 
     # Single nixpkgs per system, shared across the outputs below. Re-using
@@ -431,6 +442,15 @@
                 cp -r ${./.} source
                 chmod -R u+w source
                 python source/tests/test_codex_instructions.py
+                touch "$out"
+              '';
+            shared-agent-board =
+              pkgs.runCommand "shared-agent-board-test" {
+                nativeBuildInputs = [pkgs.python3];
+              } ''
+                cp -r ${./.} source
+                chmod -R u+w source
+                python source/tests/test_shared_agent_board.py
                 touch "$out"
               '';
             format =

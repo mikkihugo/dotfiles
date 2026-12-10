@@ -9,13 +9,40 @@
   lib,
   toolchain,
   purposeTool,
+  hostname,
+  crate2nix,
   ...
 }: let
   inherit (toolchain) pythonWithYaml;
   pythonWithMcp = pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit]);
+  onBoardHost = hostname == "cc-fr-lau-devbox-01";
+  # crate2nix IFD, upstream helper: Cargo.lock is the only input, nothing is
+  # generated into the repo.
+  crate2nixTools = pkgs.callPackage "${crate2nix}/tools.nix" {};
+  boardBridge =
+    (crate2nixTools.appliedCargoNix {
+      name = "shared-agent-board-bridge";
+      src = ./shared-agent-board;
+    }).rootCrate.build;
+  boardHook = pkgs.writeShellScript "agent-board-job-event" ''
+    ${pkgs.coreutils}/bin/timeout 4s ${boardBridge}/bin/board-rmcp-bridge \
+      --client "$1" --lifecycle "$2" </dev/null >/dev/null 2>&1 || true
+  '';
   USER_TOOL_PATH = "${config.home.homeDirectory}/.local/bin:${config.home.homeDirectory}/.npm-global/bin";
 in {
+  home.file = lib.mkIf onBoardHost {
+    ".local/bin/agent-board-job-event".source = boardHook;
+    ".config/opencode/plugins/shared-agent-board.js".source = ./shared-agent-board/opencode.js;
+  };
+
   home.activation = {
+    configureSharedAgentBoard = lib.mkIf onBoardHost (
+      lib.hm.dag.entryBetween ["normalizeGlobalMcpConfigs"] ["installPackages"] ''
+        run ${pkgs.python3}/bin/python3 ${./shared-agent-board/configure.py} \
+          ${./shared-agent-board/enroll-cursor.py} ${boardBridge}/bin/board-rmcp-bridge \
+          ${config.home.homeDirectory}/.local/bin/agent-board-job-event
+      ''
+    );
     # Retire the old host-local sweeper. It blindly recovered old Engine lanes
     # before attempting closure; dirty lanes then held a fresh lease until TTL.
     # JCode terminal cleanup owns normal lease release, so activation must only
@@ -309,6 +336,7 @@ in {
       ${pythonWithMcp}/bin/python3 - <<'PY'
       import json
       import os
+      import sys
       import tempfile
       import tomllib
       import tomlkit
@@ -349,6 +377,38 @@ in {
               "disabled": False,
           }
       }
+
+      board_key = "shared_agent_board"
+      board_state = home / ".local" / "state" / "shared-agent-board"
+      board_adapter = board_state / "adapter.py"
+      board_bridge = ${
+        if onBoardHost
+        then builtins.toJSON "${boardBridge}/bin/board-rmcp-bridge"
+        else "None"
+      }
+      board_clients = {}
+      if board_bridge is not None and board_adapter.is_file() and os.access(board_bridge, os.X_OK):
+          try:
+              registry = json.loads((board_state / "participants.json").read_text(encoding="utf-8"))
+              if isinstance(registry, dict) and isinstance(registry.get("clients"), dict):
+                  board_clients = registry["clients"]
+          except (OSError, ValueError):
+              # Preserve any existing client wiring until the board state is usable.
+              pass
+
+      def shared_board_server(client):
+          participant = board_clients.get(client)
+          if not isinstance(participant, str) or not participant:
+              return None
+          args = [str(board_adapter), "--client", client, "--state-dir", str(board_state)]
+          if client == "opencode":
+              return {"type": "local", "command": [sys.executable, *args], "enabled": True}
+          server = {"command": sys.executable, "args": args}
+          if client in ("claude", "factory"):
+              server["type"] = "stdio"
+          if client == "factory":
+              server["disabled"] = False
+          return server
 
       if purpose_command is not None:
           for registry in (generic, typed_http):
@@ -407,6 +467,13 @@ in {
           (home / ".config" / "opencode" / "opencode.json", "mcp", opencode),
           (home / ".config" / "crush" / "crush.json", "mcpServers", typed_http),
       ]
+      board_config_clients = {
+          home / ".claude.json": "claude",
+          home / ".cursor" / "mcp.json": "cursor",
+          home / ".factory" / "mcp.json": "factory",
+          home / ".kimi-code" / "mcp.json": "kimi",
+          home / ".config" / "opencode" / "opencode.json": "opencode",
+      }
 
       for path, key, value in specs:
           if path.exists():
@@ -420,8 +487,17 @@ in {
                   continue
           else:
               data = {}
-          if purpose_command is None and isinstance(data.get(key), dict) and "purpose_tool" in data[key]:
-              value = {**value, "purpose_tool": data[key]["purpose_tool"]}
+          existing_servers = data.get(key)
+          value = dict(value)
+          if isinstance(existing_servers, dict):
+              if purpose_command is None and "purpose_tool" in existing_servers:
+                  value["purpose_tool"] = existing_servers["purpose_tool"]
+              if board_key in existing_servers:
+                  value[board_key] = existing_servers[board_key]
+          if path in board_config_clients:
+              board_server = shared_board_server(board_config_clients[path])
+              if board_server is not None:
+                  value[board_key] = board_server
           data[key] = value
           if isinstance(data[key], dict):
               for stale in STALE_MCP_KEYS:

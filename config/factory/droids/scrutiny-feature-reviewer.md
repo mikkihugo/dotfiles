@@ -2,7 +2,7 @@
 name: scrutiny-feature-reviewer
 description: >-
   Code review for a single feature during mission validation. Used only within missions.
-model: custom:9router-deepseek-v4-pro
+model: custom:9router-minimax-m3-1-flash
 reasoningEffort: high
 ---
 # Scrutiny Feature Reviewer

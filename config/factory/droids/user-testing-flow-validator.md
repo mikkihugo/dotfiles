@@ -2,7 +2,7 @@
 name: user-testing-flow-validator
 description: >-
   Test validation contract assertions through designated contract surfaces during mission validation. Used only within missions.
-model: custom:9router-deepseek-v4-pro
+model: custom:9router-minimax-m3-1-flash
 reasoningEffort: medium
 ---
 # User Testing Flow Validator

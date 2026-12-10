@@ -3,7 +3,7 @@ name: repo-explorer
 description: >-
   Read-only codebase mapper for locating owners, runtime paths, contracts,
   tests, and existing capabilities before a Mission task is assigned.
-model: custom:9router-claude-haiku-5-5
+model: custom:9router-minimax-m3-1-flash
 reasoningEffort: none
 ---
 # Repository Explorer

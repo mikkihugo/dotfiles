@@ -3,7 +3,7 @@ name: release-readiness
 description: >-
   Read-only final gate for tests, evidence, docs, workspace state, and
   publication prerequisites before a Mission is landed.
-model: custom:9router-chatgpt-6-2-sol
+model: custom:9router-minimax-m3-1-flash
 reasoningEffort: high
 ---
 # Release Readiness

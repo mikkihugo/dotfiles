@@ -216,8 +216,6 @@ sf:
     MINIMAX_API_KEY: ...
     MISTRAL_API_KEY: ...
     OLLAMA_API_KEY: ...                  # provider "ollama-cloud"
-    OPENCODE_API_KEY: ...                # provider "opencode"
-    OPENCODE_GO_API_KEY: ...             # provider "opencode-go"
     OPENROUTER_API_KEY: ...              # OpenRouter key; sf policy restricts to :free models
     TAVILY_API_KEY: ...                  # consumed by sf search tools
     XIAOMI_API_KEY: ...
@@ -244,8 +242,6 @@ spend limit for `:free` models.
 look up the exact name there — for example:
 
 - provider `kimi-coding` → env var `KIMI_API_KEY` (NOT `KIMI_CODE_API_KEY`)
-- provider `opencode` → env var `OPENCODE_API_KEY`
-- provider `opencode-go` → env var `OPENCODE_GO_API_KEY`
 - provider `google` → env var `GEMINI_API_KEY`
 - models.dev provider `google` → env vars `GOOGLE_GENERATIVE_AI_API_KEY`,
   `GEMINI_API_KEY`; sf accepts both and prefers `GEMINI_API_KEY` if both are set

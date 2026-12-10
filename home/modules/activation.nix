@@ -10,20 +10,20 @@
   toolchain,
   purposeTool,
   hostname,
-  crate2nix,
   ...
 }: let
   inherit (toolchain) pythonWithYaml;
   pythonWithMcp = pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit]);
   onBoardHost = hostname == "cc-fr-lau-devbox-01";
-  # crate2nix IFD, upstream helper: Cargo.lock is the only input, nothing is
-  # generated into the repo.
-  crate2nixTools = pkgs.callPackage "${crate2nix}/tools.nix" {};
-  boardBridge =
-    (crate2nixTools.appliedCargoNix {
-      name = "shared-agent-board-bridge";
-      src = ./shared-agent-board;
-    }).rootCrate.build;
+  # The bridge is built straight from the committed Cargo.lock. crate2nix IFD
+  # would need allow-import-from-derivation, which `nix flake check` disables
+  # while it evaluates the flake, so the gate could never run.
+  boardBridge = pkgs.rustPlatform.buildRustPackage {
+    pname = "board-rmcp-bridge";
+    version = "0.1.0";
+    src = ./shared-agent-board;
+    cargoLock.lockFile = ./shared-agent-board/Cargo.lock;
+  };
   boardHook = pkgs.writeShellScript "agent-board-job-event" ''
     ${pkgs.coreutils}/bin/timeout 4s ${boardBridge}/bin/board-rmcp-bridge \
       --client "$1" --lifecycle "$2" </dev/null >/dev/null 2>&1 || true

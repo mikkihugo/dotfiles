@@ -2,8 +2,8 @@
 name: user-testing-flow-validator
 description: >-
   Test validation contract assertions through designated contract surfaces during mission validation. Used only within missions.
-model: custom:Ollama-Cloud:-deepseek-v4-pro-18
-reasoningEffort: none
+model: custom:9router-deepseek-v4-pro
+reasoningEffort: medium
 ---
 # User Testing Flow Validator
 

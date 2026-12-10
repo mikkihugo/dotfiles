@@ -16,11 +16,15 @@ home = Path.home()
 state = home / ".local/state/shared-agent-board"
 
 
-def replace(path, text):
-    if path.exists() and path.read_text() == text:
-        return
+def refuse_symlink(path):
     if path.is_symlink():
         raise ValueError(f"refusing to replace symlink: {path}")
+
+
+def replace(path, text):
+    refuse_symlink(path)
+    if path.exists() and path.read_text() == text:
+        return
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as pending:
         temporary = Path(pending.name)
@@ -33,7 +37,8 @@ def replace(path, text):
             temporary.unlink(missing_ok=True)
 
 
-def merge_hooks(path, client, cursor=False):
+def merged_hooks(path, client, cursor=False):
+    refuse_symlink(path)
     data = json.loads(path.read_text()) if path.exists() else {}
     hooks = data.setdefault("hooks", {})
     if cursor:
@@ -52,12 +57,23 @@ def merge_hooks(path, client, cursor=False):
             if not any(item.get("command") == command
                        for group in groups for item in group["hooks"]):
                 groups.append({"hooks": [entry]})
-    replace(path, json.dumps(data, indent=2) + "\n")
+    return json.dumps(data, indent=2) + "\n"
 
 
 if state.is_dir() and (state / "participants.json").is_file():
     with (state / ".enrollment.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        # Reject invalid client settings before publishing any enrollment changes.
+        hook_updates = [
+            (path, merged_hooks(path, client, cursor=client == "cursor"))
+            for path, client in (
+                (home / ".claude/settings.json", "claude"),
+                (home / ".factory/settings.json", "factory"),
+                (home / ".cursor/hooks.json", "cursor"),
+            )
+        ]
+        adapter_path = state / "adapter.py"
+        refuse_symlink(adapter_path)
         enroll(state)
         # Keep the mutable board directory and its existing DB, token, and relay.
         adapter = (
@@ -66,7 +82,6 @@ if state.is_dir() and (state / "participants.json").is_file():
             'REMOTE_CLIENT = "codex_remote"\n'
             f"if __name__ == '__main__':\n    os.execv({str(bridge)!r}, [{str(bridge)!r}, *sys.argv[1:]])\n"
         )
-        replace(state / "adapter.py", adapter)
-    merge_hooks(home / ".claude/settings.json", "claude")
-    merge_hooks(home / ".factory/settings.json", "factory")
-    merge_hooks(home / ".cursor/hooks.json", "cursor", cursor=True)
+        replace(adapter_path, adapter)
+        for path, text in hook_updates:
+            replace(path, text)

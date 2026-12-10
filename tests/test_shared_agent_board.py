@@ -187,6 +187,23 @@ class ConfigureTest(unittest.TestCase):
         self.assertFalse((self.state / "adapter.py").exists())
         self.assertFalse((self.home / ".claude").exists())
 
+    def test_malformed_factory_settings_do_not_leave_partial_enrollment(self):
+        factory = self.home / ".factory/settings.json"
+        factory.parent.mkdir()
+        factory.write_text("{malformed")
+        participants = self.state / "participants.json"
+        before = participants.read_bytes()
+        self.configure()
+        self.assertEqual(factory.read_text(), "{malformed")
+        self.assertEqual(participants.read_bytes(), before)
+        self.assertFalse((self.state / "adapter.py").exists())
+        self.assertFalse((self.home / ".claude/settings.json").exists())
+        self.assertFalse((self.home / ".cursor/hooks.json").exists())
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
+            self.assertIsNone(db.execute(
+                "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
+            ).fetchone())
+
 
 class ActivationWiringTest(unittest.TestCase):
     def test_board_wiring_is_scoped_to_the_board_host_and_keeps_existing_entries(self):

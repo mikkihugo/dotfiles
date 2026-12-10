@@ -3,7 +3,7 @@ name: release-readiness
 description: >-
   Read-only final gate for tests, evidence, docs, workspace state, and
   publication prerequisites before a Mission is landed.
-model: custom:9Router-5
+model: custom:9router-mimo-v2-6-flash
 reasoningEffort: high
 ---
 # Release Readiness

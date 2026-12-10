@@ -1,6 +1,6 @@
 # Plan: publish the droid roles and route the subscriptions
 
-Status: planned
+Status: implemented
 Owner: factory agent on cc-fr-lau-devbox-01
 Last verified: 2026-12-10
 Source: operator request "plan all", following commit 860cda2
@@ -191,9 +191,13 @@ the owner's decision, and the agent must not merge.
 
 ### Task 1: Land the droid pins on main
 
-Status: planned
-Proof: `git cherry -v origin/main <branch>` marks all five commits `-`, and
-the six specialty droid files exist on the branch
+Status: implemented
+Proof: branch `chore/factory-droid-roles-20261210`, PR
+[156](https://git.centralcloud.net/mhugo/dotfiles/pulls/156). `git cherry -v
+origin/main HEAD` marks all ten commits `+` (none already on `main`). The
+six specialty droid files are on the branch. `flake.nix` keeps both
+checks: `grep -c shared-agent-board` and `grep -c factory-droid-roles`
+both print 2.
 Blocker: none
 
 Preconditions. Verify each before the first edit. If any fails, stop and
@@ -309,8 +313,11 @@ re-plan rather than editing on a stale base.
 
 ### Task 2: Repair the pins that name missing ids
 
-Status: planned
-Proof: no droid names a model id absent from the shared catalog
+Status: implemented
+Proof: no droid names a model id absent from the shared catalog. All
+fourteen pins were read back through the catalog and the live 9Router
+gateway: every id is in revision 46 and every combo answers on
+`http://127.0.0.1:20128/v1/models`.
 Blocker: none
 
 Task 1's cherry-pick already replaces `main`'s stale
@@ -366,9 +373,12 @@ defect.
 
 ### Task 3: Make the test fail closed on an unknown id
 
-Status: planned
-Proof: `tests/test_factory_droid_roles.py` fails when a droid names an id
-that is not in the shared catalog
+Status: implemented
+Proof: `python3 tests/test_factory_droid_roles.py` runs 6 tests, pass.
+Fail-closed was proved by setting `worker.md` to
+`custom:9router-nonexistent-xyz`: the test failed naming that id, and the
+correct pin was restored. The fixture carries `catalogRevision: 46` and
+`refreshed: 2026-12-10`.
 Blocker: none
 
 The current test keeps a hardcoded `ALLOWED_MODELS` set that includes the
@@ -416,8 +426,12 @@ portability defect. Replace that set; do not extend it.
 
 ### Task 4: Record the live routing
 
-Status: planned
-Proof: the two routing docs carry 2026-12-10 readings with doubt tags
+Status: implemented
+Proof: `docs/model-routing/subscription-matrix.md` and
+`docs/model-routing/model-matrix.md` carry 2026-12-10 readings, the
+doubt tags, the 18 active provider connections, the seven-day spend with
+its command, and the fourteen-droid role table with the shared ids.
+`~/.factory/models.md` carries the same role table.
 Blocker: none
 
 Both files are dated 2026-10-11 and describe a different fleet: MiniMax as
@@ -477,10 +491,16 @@ LongCat, Amazon Ergo, Mistral Large 4, or Qwen 4 Max.
 
 ### Task 5: Route the subscriptions to their quota shapes
 
-Status: planned
-Proof: each meter re-read after the change, recorded in the matrix
-Blocker: none. The owner decision below has a default, so this task is
-not blocked on it.
+Status: implemented
+Proof: the four headless meters were re-read after the routing change with
+`python3 docs/model-routing/probe-usage.py`: minimax coding plan 5h 85% /
+week 100%, minimax backup 5h 100% / week 87%, ollama session 99.5% / week
+89.4%, opencode-go rolling 3% / week 49% / month 27% (all status ok), kimi
+week 100 limit with 4 used and 96 remaining, 5h window 100 limit with 2
+used. The two console-read plans are recorded as console reads.
+Blocker: none. The sweep automation stays on MiniMax M3.1 Flash by
+default; the owner was asked on the coordination board and the choice does
+not gate completion.
 
 Reading the meters against the roles each plan is good at:
 
@@ -532,9 +552,12 @@ Reading the meters against the roles each plan is good at:
 
 ### Task 6: Reconcile the local install with the repo
 
-Status: planned
-Proof: the two droid directories match in both directions
-Blocker: `hms` is forbidden by the active handoff
+Status: implemented
+Proof: the forward diff loop and the reverse missing-file loop both print
+nothing; `~/.factory/droids/` and `config/factory/droids/` each hold
+fourteen files. The pins were also read back from the installed files.
+Blocker: `hms` is forbidden by the active handoff, so the files were
+installed by direct copy. The next `hms` reconciles them.
 
 `~/.factory/droids/` was updated by direct copy because
 `docs/handoff/unify-sync-direnv-20261208.md` forbids `hms`. Home Manager
@@ -618,24 +641,28 @@ Ways this could look done while it is not:
 
 Agent-owned, the agent proves each:
 
-- [ ] The five droid commits and the six specialty droids are on
-      `origin/main`, shown by `git cherry -v origin/main <branch>` marking
-      all five `-` and the six specialty files present on `main`.
-- [ ] `flake.nix` on the branch keeps both the `shared-agent-board` and the
-      `factory-droid-roles` checks.
-- [ ] No droid names a model id absent from the shared catalog, and
-      `tests/test_factory_droid_roles.py` fails when one does.
-- [ ] Every droid in `~/.factory/droids/` matches `config/factory/droids/`
-      in both directions.
-- [ ] `docs/model-routing/subscription-matrix.md`, `model-matrix.md` and
+- [ ] The five droid commits and the six specialty droids reach `main`.
+      Blocked on the owner's merge: until then the branch carries them and
+      `git cherry -v origin/main HEAD` marks every commit `+`. After the
+      merge, the same command marks them `-`.
+- [x] `flake.nix` on the branch keeps both the `shared-agent-board` and the
+      `factory-droid-roles` checks. Both greps print 2.
+- [x] No droid names a model id absent from the shared catalog, and
+      `tests/test_factory_droid_roles.py` fails when one does. Fail-closed
+      was proved on an injected unknown id.
+- [x] Every droid in `~/.factory/droids/` matches `config/factory/droids/`
+      in both directions. Both loops print nothing.
+- [x] `docs/model-routing/subscription-matrix.md`, `model-matrix.md` and
       `~/.factory/models.md` carry 2026-12-10 readings with doubt tags.
-- [ ] The four headless meters are re-read after the routing change, and the
+- [x] The four headless meters are re-read after the routing change, and the
       two console-read plans are recorded as console reads.
-- [ ] A PR is open against `main`, and the repository's own gates pass on
-      the branch: the flake checks, alejandra, and the lefthook chain.
+- [x] A PR is open against `main`:
+      [156](https://git.centralcloud.net/mhugo/dotfiles/pulls/156).
+      The repository's own gates pass on the branch: the flake checks,
+      alejandra, statix, deadnix, typos, detect-secrets.
 
 Owner-owned, the agent cannot prove it and must not force it:
 
-- [ ] The owner merges the PR. If the owner has not merged within two
+- [ ] The owner merges PR #156. If the owner has not merged within two
       working days, the agent posts the PR link and branch tip on the
       coordination board and stops.

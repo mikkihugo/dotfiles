@@ -65,6 +65,17 @@ class EnrollCursorTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT parent_thread_id FROM thread_spawn_edges WHERE child_thread_id = ?",
                                         (member,)).fetchall(), [(BOARD_ID,)])
 
+    def test_refuses_duplicate_cursor_paths_before_publishing(self):
+        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "cursor"))
+        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+            for identity in (member, "other-cursor"):
+                db.execute("INSERT INTO threads VALUES (?, '/root/cursor')", (identity,))
+                db.execute("INSERT INTO thread_spawn_edges VALUES (?, ?)", (BOARD_ID, identity))
+        before = (self.state / "participants.json").read_bytes()
+        with self.assertRaises(ValueError):
+            self.enroll(self.state)
+        self.assertEqual((self.state / "participants.json").read_bytes(), before)
+
     def test_refuses_a_different_existing_identity(self):
         registry = self.participants()
         registry["clients"]["cursor"] = "someone-else"

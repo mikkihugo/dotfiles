@@ -31,17 +31,17 @@ def enroll(state):
     # board, and publishes the binding only after the row is confirmed.
     with sqlite3.connect(state / "state_5.sqlite") as registry:
         registry.execute("BEGIN IMMEDIATE")
-        root = registry.execute("SELECT id FROM threads WHERE agent_path = '/root'").fetchone()
-        if root != (board,):
+        roots = registry.execute("SELECT id FROM threads WHERE agent_path = '/root'").fetchmany(2)
+        if roots != [(board,)]:
             raise ValueError("registry root and configured board ID differ")
         registry.execute("INSERT OR IGNORE INTO threads VALUES (?, ?)", (member, member_path))
         registry.execute("INSERT OR IGNORE INTO thread_spawn_edges VALUES (?, ?)", (board, member))
         found = registry.execute(
             """SELECT t.id, e.parent_thread_id FROM threads AS t
-            JOIN thread_spawn_edges AS e ON t.id = e.child_thread_id WHERE t.agent_path = ?""",
+            LEFT JOIN thread_spawn_edges AS e ON t.id = e.child_thread_id WHERE t.agent_path = ?""",
             (member_path,),
-        ).fetchone()
-        if found != (member, board):
+        ).fetchmany(2)
+        if found != [(member, board)]:
             raise ValueError("Cursor participant is not an unambiguous member of this board")
     if existing is None:
         participants["clients"][CLIENT] = member

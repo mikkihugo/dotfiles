@@ -2,6 +2,7 @@
 """Enroll the Cursor client without changing the existing board or restarting it."""
 
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -30,7 +31,7 @@ def enroll(state):
     # it runs under BEGIN IMMEDIATE, refuses a registry whose root is not this
     # board, and publishes the binding only after the row is confirmed.
     database_uri = (state / "state_5.sqlite").absolute().as_uri() + "?mode=rw"
-    with sqlite3.connect(database_uri, uri=True) as registry:
+    with closing(sqlite3.connect(database_uri, uri=True)) as registry, registry:
         registry.execute("BEGIN IMMEDIATE")
         roots = registry.execute("SELECT id FROM threads WHERE agent_path = '/root'").fetchmany(2)
         if roots != [(board,)]:

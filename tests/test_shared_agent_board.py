@@ -7,6 +7,7 @@ Cursor enrolment is not idempotent, when the adapter does not hand its
 arguments to the bridge, or when the hook merge duplicates, drops or follows
 a symlink. Pure standard library; no board, bridge or Nix build is needed.
 """
+from contextlib import closing
 import json
 import os
 import pathlib
@@ -35,7 +36,7 @@ def make_state(state):
     state.mkdir(parents=True)
     (state / "participants.json").write_text(json.dumps(
         {"board": BOARD_ID, "port": 4100, "clients": {"codex": "codex-thread"}}))
-    with sqlite3.connect(state / "state_5.sqlite") as db:
+    with closing(sqlite3.connect(state / "state_5.sqlite")) as db, db:
         db.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, agent_path TEXT)")
         db.execute("CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT,"
                    " PRIMARY KEY (parent_thread_id, child_thread_id))")
@@ -60,14 +61,14 @@ class EnrollCursorTest(unittest.TestCase):
         self.enroll(self.state)
         self.assertEqual((self.state / "participants.json").read_bytes(), first)
         self.assertEqual(self.participants()["clients"], {"codex": "codex-thread", "cursor": member})
-        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM threads WHERE agent_path = '/root/cursor'").fetchone(), (1,))
             self.assertEqual(db.execute("SELECT parent_thread_id FROM thread_spawn_edges WHERE child_thread_id = ?",
                                         (member,)).fetchall(), [(BOARD_ID,)])
 
     def test_refuses_duplicate_cursor_paths_before_publishing(self):
         member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "cursor"))
-        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
             for identity in (member, "other-cursor"):
                 db.execute("INSERT INTO threads VALUES (?, '/root/cursor')", (identity,))
                 db.execute("INSERT INTO thread_spawn_edges VALUES (?, ?)", (BOARD_ID, identity))
@@ -94,19 +95,19 @@ class EnrollCursorTest(unittest.TestCase):
         self.assertEqual((self.state / "participants.json").read_bytes(), before)
 
     def test_enrolls_into_schema_with_additional_default_columns(self):
-        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
             for table in ("threads", "thread_spawn_edges"):
                 db.execute(f"ALTER TABLE {table} ADD COLUMN extra TEXT NOT NULL DEFAULT 'kept'")
         self.enroll(self.state)
         member = self.participants()["clients"]["cursor"]
-        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db:
             self.assertEqual(db.execute("SELECT extra FROM threads WHERE id = ?", (member,)).fetchone(), ("kept",))
             self.assertEqual(db.execute(
                 "SELECT extra FROM thread_spawn_edges WHERE child_thread_id = ?", (member,)
             ).fetchone(), ("kept",))
 
     def test_refuses_when_the_registry_root_is_not_the_board(self):
-        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
             db.execute("UPDATE threads SET id = 'other-root'")
         before = (self.state / "participants.json").read_bytes()
         with self.assertRaises(ValueError):

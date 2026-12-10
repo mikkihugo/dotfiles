@@ -204,6 +204,23 @@ class ConfigureTest(unittest.TestCase):
                 "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
             ).fetchone())
 
+    def test_factory_parent_file_does_not_leave_partial_enrollment(self):
+        factory = self.home / ".factory"
+        factory.write_text("existing regular file")
+        participants = self.state / "participants.json"
+        before = participants.read_bytes()
+        result = self.configure()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(factory.read_text(), "existing regular file")
+        self.assertEqual(participants.read_bytes(), before)
+        self.assertFalse((self.state / "adapter.py").exists())
+        self.assertFalse((self.home / ".claude/settings.json").exists())
+        self.assertFalse((self.home / ".cursor/hooks.json").exists())
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
+            self.assertIsNone(db.execute(
+                "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
+            ).fetchone())
+
 
 class ActivationWiringTest(unittest.TestCase):
     def test_board_wiring_is_scoped_to_the_board_host_and_keeps_existing_entries(self):

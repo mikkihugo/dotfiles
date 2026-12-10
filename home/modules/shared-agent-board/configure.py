@@ -21,6 +21,15 @@ def refuse_symlink(path):
         raise ValueError(f"refusing to replace symlink: {path}")
 
 
+def check_destination(path):
+    refuse_symlink(path)
+    if path.exists() and not path.is_file():
+        raise ValueError(f"not a regular file: {path}")
+    for parent in path.parents:
+        if (parent.exists() or parent.is_symlink()) and not parent.is_dir():
+            raise ValueError(f"not a directory: {parent}")
+
+
 def replace(path, text):
     refuse_symlink(path)
     if path.exists() and path.read_text() == text:
@@ -38,7 +47,7 @@ def replace(path, text):
 
 
 def merged_hooks(path, client, cursor=False):
-    refuse_symlink(path)
+    check_destination(path)
     data = json.loads(path.read_text()) if path.exists() else {}
     hooks = data.setdefault("hooks", {})
     if cursor:
@@ -73,7 +82,7 @@ if state.is_dir() and (state / "participants.json").is_file():
             )
         ]
         adapter_path = state / "adapter.py"
-        refuse_symlink(adapter_path)
+        check_destination(adapter_path)
         enroll(state)
         # Keep the mutable board directory and its existing DB, token, and relay.
         adapter = (

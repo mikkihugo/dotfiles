@@ -444,13 +444,17 @@
                 python source/tests/test_codex_instructions.py
                 touch "$out"
               '';
-            shared-agent-board =
-              pkgs.runCommand "shared-agent-board-test" {
+            # Factory droid roles: every droid must name a model id that
+            # exists, must be linked by home/modules/files.nix, and must carry
+            # the shared Coordination rules. A droid pointing at an undefined
+            # id does not error; Droid falls back to the default model.
+            factory-droid-roles =
+              pkgs.runCommand "factory-droid-roles-test" {
                 nativeBuildInputs = [pkgs.python3];
               } ''
                 cp -r ${./.} source
                 chmod -R u+w source
-                python source/tests/test_shared_agent_board.py
+                python source/tests/test_factory_droid_roles.py
                 touch "$out"
               '';
             format =

@@ -2,7 +2,7 @@
 name: scrutiny-feature-reviewer
 description: >-
   Code review for a single feature during mission validation. Used only within missions.
-model: custom:chatgpt-gpt-6-2-sol
+model: custom:9router-chatgpt-6-2-sol
 reasoningEffort: high
 ---
 # Scrutiny Feature Reviewer

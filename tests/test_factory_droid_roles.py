@@ -17,6 +17,7 @@ Run: python3 tests/test_factory_droid_roles.py
 
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -24,27 +25,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DROID_DIR = ROOT / "config" / "factory" / "droids"
 FILES_NIX = ROOT / "home" / "modules" / "files.nix"
+CATALOG = ROOT / "tests" / "factory_model_catalog.json"
 
-# Custom model ids that exist in the shared Factory 9Router catalog (revision
-# 44, re-verified live with `droid doctor --checks custom-models` on
-# 2026-12-10) or in this host's personal settings. Keep this list explicit:
-# the point of the test is to catch a droid pointing at an id nobody serves.
-ALLOWED_MODELS = {
-    # Volume and mission work.
-    "custom:9router-minimax-m3-1-flash",
-    # ChatGPT plan, review and reasoning precision.
-    "custom:chatgpt-gpt-6-2-sol",
-    "custom:chatgpt-gpt-6-1-terra",
-    # Kimi plan: highest bug-finding recall in the Kodus PR-review benchmark.
-    "custom:9router-kimi-k3-1-pro",
-    # Ollama Cloud: Amazon Ergo, Mistral Large 4.
-    "custom:9router-ergo",
-    "custom:9router-mistral-large-4",
-    # OpenCode Go: LongCat 2.5, Qwen 4 Max, GLM-5.3 Flash.
-    "custom:9router-longcat-2-5",
-    "custom:9router-qwen4-max",
-    "custom:9router-glm-5-3-flash",
-}
+
+def catalog_ids() -> set[str]:
+    """Custom model ids served by the shared Factory catalog.
+
+    The list is a committed fixture stamped with the catalog revision and
+    the date it was read, not a hand-maintained allow list. A missing fixture
+    fails the test: there is no safe default list to fall back to.
+    """
+    if not CATALOG.exists():
+        raise AssertionError(f"missing catalog fixture: {CATALOG}")
+    data = json.loads(CATALOG.read_text(encoding="utf-8"))
+    ids = data.get("ids")
+    if not isinstance(ids, list) or not ids:
+        raise AssertionError(f"{CATALOG}: no ids")
+    return set(ids)
 
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
@@ -74,6 +71,7 @@ class DroidRoleTest(unittest.TestCase):
         self.assertTrue(self.droid_files, "no droid definitions found")
 
     def test_every_droid_model_is_a_known_custom_id(self) -> None:
+        known = catalog_ids()
         for path in self.droid_files:
             with self.subTest(droid=path.name):
                 model = parse_droid(path).get("model", "")
@@ -83,7 +81,7 @@ class DroidRoleTest(unittest.TestCase):
                 )
                 self.assertIn(
                     model,
-                    ALLOWED_MODELS,
+                    known,
                     f"{path.name}: model {model!r} is not in the shared catalog",
                 )
 

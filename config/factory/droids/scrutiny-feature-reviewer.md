@@ -131,3 +131,13 @@ Write your review to the output file path specified in your task prompt:
 ## Stay In Scope
 
 Review only YOUR assigned feature. Do not review other features. Do not fix code. Do not run validators. Do not launch services, browsers, or other heavy processes. Write your report and complete.
+
+## Coordination
+
+- Before acting on shared or live state, read the matching
+  `/srv/infra/.worktrees/*` handoff, `docs/records/` notes and the shared
+  agent board. Report any note that marks the work owner-gated; do not do it.
+- Answer factual questions from live state, logs, Git and lanes yourself.
+  Return open decisions to the caller instead of guessing.
+- Never mutate live state (branch protection, merges, clusters, hosts) unless
+  the caller's handoff authorizes that exact action.

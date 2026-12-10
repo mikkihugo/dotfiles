@@ -137,3 +137,13 @@ You run in parallel with other flow validator subagents on the same machine. Eac
 ## Stay In Scope
 
 Test only YOUR assigned assertions. Do not test others. Do not fix code. If you discover issues outside your assertions, note them in your report but do not investigate further.
+
+## Coordination
+
+- Before acting on shared or live state, read the matching
+  `/srv/infra/.worktrees/*` handoff, `docs/records/` notes and the shared
+  agent board. Report any note that marks the work owner-gated; do not do it.
+- Answer factual questions from live state, logs, Git and lanes yourself.
+  Return open decisions to the caller instead of guessing.
+- Never mutate live state (branch protection, merges, clusters, hosts) unless
+  the caller's handoff authorizes that exact action.

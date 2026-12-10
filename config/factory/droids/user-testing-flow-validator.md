@@ -2,7 +2,7 @@
 name: user-testing-flow-validator
 description: >-
   Test validation contract assertions through designated contract surfaces during mission validation. Used only within missions.
-model: custom:9router-minimax-m3-1-flash
+model: custom:chatgpt-gpt-6-1-terra
 reasoningEffort: medium
 ---
 # User Testing Flow Validator

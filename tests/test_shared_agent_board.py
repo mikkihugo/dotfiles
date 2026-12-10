@@ -108,6 +108,21 @@ class EnrollCursorTest(unittest.TestCase):
         self.assertFalse(database.exists())
         self.assertEqual((self.state / "participants.json").read_bytes(), before)
 
+    def test_refuses_symlinked_participants_without_writing(self):
+        path = self.state / "participants.json"
+        target = self.state / "linked-participants.json"
+        path.rename(target)
+        path.symlink_to(target)
+        before = target.read_bytes()
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            self.enroll(self.state)
+        self.assertTrue(path.is_symlink())
+        self.assertEqual(target.read_bytes(), before)
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
+            self.assertIsNone(db.execute(
+                "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
+            ).fetchone())
+
     def test_enrolls_into_schema_with_additional_default_columns(self):
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
             for table in ("threads", "thread_spawn_edges"):
@@ -220,6 +235,42 @@ class ConfigureTest(unittest.TestCase):
             self.assertIsNone(db.execute(
                 "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
             ).fetchone())
+
+    def test_retry_after_a_late_hook_write_failure_converges(self):
+        inject_failure = """
+import os
+from pathlib import Path
+import runpy
+import sys
+
+replace = os.replace
+def fail_on_cursor(src, dst):
+    if Path(dst) == Path.home() / ".cursor/hooks.json":
+        raise OSError("injected late hook write failure")
+    replace(src, dst)
+
+os.replace = fail_on_cursor
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", inject_failure, str(CONFIGURE), str(ENROLL),
+             str(self.bridge), str(self.hook)],
+            env={**os.environ, "HOME": str(self.home)}, capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("injected late hook write failure", result.stderr)
+        cursor = self.home / ".cursor/hooks.json"
+        self.assertFalse(cursor.exists())
+        paths = [self.state / name for name in ("participants.json", "adapter.py")]
+        paths += [self.home / name for name in (".claude/settings.json", ".factory/settings.json")]
+        before = {path: path.read_bytes() for path in paths}
+        retry = self.configure()
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual({path: path.read_bytes() for path in paths}, before)
+        hooks = json.loads(cursor.read_text())["hooks"]
+        self.assertEqual(hooks["beforeSubmitPrompt"], [{"command": f"{self.hook} cursor started"}])
+        self.assertEqual(hooks["stop"], [{"command": f"{self.hook} cursor finished"}])
 
 
 class ActivationWiringTest(unittest.TestCase):

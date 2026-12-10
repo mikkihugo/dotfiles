@@ -16,6 +16,8 @@ CLIENT = "cursor"
 def enroll(state):
     """Publish the Cursor binding only after the stable member is in the registry."""
     path = state / "participants.json"
+    if path.is_symlink():
+        raise ValueError(f"refusing to enroll through symlink: {path}")
     participants = json.loads(path.read_text())
     board = participants["board"]
     member = str(uuid.uuid5(uuid.UUID(board), CLIENT))

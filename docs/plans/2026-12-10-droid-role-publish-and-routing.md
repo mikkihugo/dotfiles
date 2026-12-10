@@ -6,6 +6,10 @@ Last verified: 2026-12-10
 Source: operator request "plan all", following commit 860cda2
 Canonical issue/ADR/spec: none
 
+Repository for every path below: `/home/mhugo/.dotfiles`, branch
+`unify-sync-direnv-20261208`. Plan file lives at
+`docs/plans/2026-12-10-droid-role-publish-and-routing.md`.
+
 ## Goal
 
 Three things, in dependency order:
@@ -45,12 +49,24 @@ later agent that dispatches a droid and inherits its model pin.
 `origin/main:config/factory/droids/scrutiny-feature-reviewer.md` and
 `origin/main:config/factory/droids/user-testing-flow-validator.md` both pin
 `custom:Ollama-Cloud:-deepseek-v4-pro-18`. No id in that family exists in
-`~/.factory/org-managed-settings.cache.json`; the whole
-`custom:Ollama-Cloud:*` prefix is gone. A droid naming an undefined id does
-not error, it falls back.
+the shared catalog; the whole `custom:Ollama-Cloud:*` prefix is gone. A
+droid naming an undefined id does not error, it falls back.
 
 `origin/main:config/factory/droids/worker.md` has no `model:` field at all,
 so the volume worker runs on whatever the session default is.
+
+### Portability defect on this branch
+
+Six of the fourteen droid files pin `custom:chatgpt-gpt-6-2-sol` or
+`custom:chatgpt-gpt-6-1-terra`. Both live in this host's personal
+`~/.factory/settings.json`, not in the shared org catalog, which instead
+carries `custom:9router-chatgpt-6-2-sol` and
+`custom:9router-chatgpt-6-1-terra`.
+
+Home Manager installs `config/factory/droids/*.md` into `~/.factory/droids/`
+on every host that uses this flake. On any host without the personal
+entries, those six droids silently fall back. On `main` today they pin
+shared ids, so this branch would regress portability for them.
 
 ### Live quota state (read 2026-12-10, d=0)
 
@@ -124,14 +140,26 @@ catalog (`droid doctor --checks custom-models`, 2026-12-10).
   `git cherry` shows only intended commits. Fails closed on any conflict in
   a droid file or `flake.nix`.
 - T2 pin repair. Gate: `tests/test_factory_droid_roles.py` passes and every
-  pin resolves in the live catalog. Fails closed on any id absent from
-  `org-managed-settings.cache.json`.
+  pin resolves in the shared catalog. Fails closed on any id absent from
+  the shared catalog.
 - T3 publish. Gate: PR opened, CI green, owner merges. The agent never
   merges.
 - T4 routing. Gate: meters re-read and recorded in `docs/model-routing/`.
   Fails closed on any plan reading worse than before the change.
 - T5 local install. Gate: `~/.factory/droids/` matches
   `config/factory/droids/` byte for byte. Fails closed on any drift.
+
+### Agent-owned gates, and the owner-owned one
+
+The agent can prove T1, T2, T4 and T5 itself. It cannot prove T3: merging is
+the owner's decision, and the agent must not merge.
+
+- Agent-owned completion: branch exists, tests green, PR open against
+  `main`, CI green, local install reconciled.
+- Owner-owned completion: the owner merges the PR. When the owner does not
+  merge within two working days, the agent posts the PR link and the
+  branch tip on the coordination board and stops. It does not push again,
+  does not rebase repeatedly, and does not open a second PR.
 
 ## Tasks
 
@@ -141,30 +169,67 @@ Status: planned
 Proof: `git log origin/main` contains the five droid commits
 Blocker: none
 
-Precondition: `origin/main` is fetched and current. `860cda2` stays reachable
-by tag or ref so nothing is lost.
+Preconditions. Verify each of these before the first edit. If any fails, stop
+and re-plan rather than editing on a stale base.
 
-- [ ] Fetch `origin`, then create a branch from `origin/main`:
+- [ ] Confirm the repository and the base commit:
 
       ```bash
+      cd /home/mhugo/.dotfiles
       git fetch origin
+      git rev-parse --abbrev-ref HEAD
+      git rev-parse origin/main
+      git status --short
+      ```
+
+      Expect branch `unify-sync-direnv-20261208`, a clean `git status` for
+      the droid paths, and an `origin/main` SHA that matches the one in the
+      Evidence section. If `origin/main` moved since 2026-12-10, re-check the
+      conflict list before continuing.
+
+- [ ] Confirm the files this plan names exist in the working tree:
+
+      ```bash
+      ls config/factory/droids/
+      ls tests/test_factory_droid_roles.py
+      ls flake.nix home/modules/files.nix
+      ```
+
+- [ ] Confirm the catalog file this plan reads exists:
+
+      ```bash
+      ls -l ~/.factory/org-managed-settings.cache.json
+      ```
+
+- [ ] Confirm the rollback backup exists and holds the pre-change files:
+
+      ```bash
+      ls ~/.factory/.bak-droids-20261210T095202Z/
+      ```
+
+      Expect the eight original droid files and `models.md`. The six new
+      droids are correctly absent: this backup is the state before the
+      specialty roles, and rolling back means removing the new files, not
+      restoring these.
+
+- [ ] Create the branch from `origin/main` and cherry-pick:
+
+      ```bash
       git branch chore/factory-droid-roles-20261210 origin/main
       git switch chore/factory-droid-roles-20261210
-      ```
-
-- [ ] Cherry-pick the five droid commits in order, skipping `ec28630`:
-
-      ```bash
       git cherry-pick 7c3dfca 0e3ddb1 00798bb 7a5eb22 860cda2
       ```
+
+      `ec28630` is skipped: `git cherry origin/main HEAD` marks it as
+      already applied through #146.
 
 - [ ] Resolve the six conflicts deliberately, not by taking either side
       whole. Each resolution below is decided by evidence, not convenience.
 
   - `debugger.md`: `main` pins `custom:9router-minimax-m3-1-flash`, the
     branch pins `custom:chatgpt-gpt-6-2-sol`. Keep the branch pin. GPT-6.2
-    Sol is verified live, and `main`'s Flash pin came from the same repin
-    series the operator superseded.
+    Sol is verified live on this host, and `main`'s Flash pin came from the
+    same repin series the operator superseded.
   - `mission-plan-validator.md`: `main` pins
     `custom:9router-deepseek-v4-1-flash-1017`, the branch pins
     `custom:chatgpt-gpt-6-1-terra`. Keep the branch pin, same reason.
@@ -200,37 +265,119 @@ Status: planned
 Proof: the droid on `main` names an id that exists in the shared catalog
 Blocker: none
 
+This task edits the same branch as Task 1 and ships in the same PR. It does
+not touch `main` directly. Task 1 opens the PR; Task 2's commits join that
+PR before it is merged. Executing Task 2 on `main` would bypass review and
+is not what this plan means.
+
 - [ ] In `scrutiny-feature-reviewer.md`, replace
       `custom:Ollama-Cloud:-deepseek-v4-pro-18` with
-      `custom:chatgpt-gpt-6-2-sol`. GPT-6.1 Sol had the highest precision of
-      the 14 models in the Kodus PR-review benchmark at 92.8%.
+      `custom:9router-chatgpt-6-2-sol`. That id is in the shared catalog and
+      routes GPT-6.2 Sol over the 9Router gateway to the Codex provider, so
+      it draws on the same ChatGPT Pro plan. The highest precision measured
+      in the Kodus PR-review benchmark was 92.8%, and that figure belongs to
+      GPT-6.1 Sol, not to this newer 6.2 tier: the id names the current Sol
+      generation, and the precision number is not claimed for it.
 - [ ] In `user-testing-flow-validator.md`, replace the same id with
-      `custom:chatgpt-gpt-6-1-terra`.
+      `custom:9router-chatgpt-6-1-terra`.
 - [ ] Give `worker.md` an explicit `model:` field:
       `custom:9router-minimax-m3-1-flash`. MiniMax carries 3.4B input tokens
       over seven days at $751, and the 5h interval is at 72% remaining, so
       volume work belongs there.
-- [ ] Confirm the new pins resolve:
+- [ ] Confirm the new pins resolve. Parse the JSON rather than grepping it,
+      and read only the id field:
 
       ```bash
-      CAT=~/.factory/org-managed-settings.cache.json
-      grep -q '"custom:chatgpt-gpt-6-2-sol"' "$CAT"
-      grep -q '"custom:chatgpt-gpt-6-1-terra"' "$CAT"
+      python3 - <<'PY'
+      import json
+      path = '/home/mhugo/.factory/org-managed-settings.cache.json'
+      d = json.load(open(path))
+      ids = {m['id'] for m in d['managedSettings']['customModels']}
+      for i in ('custom:9router-chatgpt-6-2-sol',
+                'custom:9router-chatgpt-6-1-terra',
+                'custom:9router-minimax-m3-1-flash'):
+          print(i, 'OK' if i in ids else 'MISSING')
+      PY
       ```
 
-- [ ] Extend `tests/test_factory_droid_roles.py` so an id missing from the
-      shared catalog fails the check. The current test uses a hardcoded allow
-      list; read the catalog when it is present and fall back to the allow
-      list only when it is not. This is what would have caught both stale
-      pins.
-- [ ] Run the test, then the flake check:
+      All three must print `OK`. A `MISSING` line means the id is not in the
+      shared catalog and the droid would fall back on other hosts.
+- [ ] Commit these repairs to the Task 1 branch before opening the PR.
+
+### Task 3: Make the droid pins portable
+
+Status: planned
+Proof: every droid pin resolves in the shared org catalog
+Blocker: none
+
+Six droid files pin ids that exist only in this host's personal settings.
+Home Manager installs those files on every host using this flake, so the
+other hosts would silently fall back.
+
+- [ ] List which pins are shared and which are personal-only:
+
+      ```bash
+      python3 - <<'PY'
+      import json, re, glob
+      shared = {m['id'] for m in json.load(open(
+          '/home/mhugo/.factory/org-managed-settings.cache.json'
+      ))['managedSettings']['customModels']}
+      personal = {m['id'] for m in json.load(open(
+          '/home/mhugo/.factory/settings.json'
+      ))['customModels']}
+      for f in sorted(glob.glob('config/factory/droids/*.md')):
+          mid = re.search(r'^model: (\S+)', open(f).read(), re.M).group(1)
+          where = 'SHARED' if mid in shared else (
+              'PERSONAL-ONLY' if mid in personal else 'UNKNOWN')
+          print(f'{f:48} {mid:38} {where}')
+      PY
+      ```
+
+- [ ] Decide the replacement for each personal-only pin. The shared catalog
+      carries `custom:9router-chatgpt-6-2-sol` and
+      `custom:9router-chatgpt-6-1-terra`, both routing the same GPT models
+      through the 9Router gateway. Use those, and keep the personal
+      `custom:chatgpt-*` ids only in this host's own
+      `~/.factory/settings.json`, which is where the operator put them
+      deliberately.
+- [ ] Apply the replacement to the four files Task 2 did not already
+      change: `debugger.md`, `release-readiness.md`, `security-reviewer.md`,
+      and `mission-plan-validator.md`. Task 2 already moves
+      `scrutiny-feature-reviewer.md` and `user-testing-flow-validator.md`
+      onto shared ids.
+- [ ] Extend `tests/test_factory_droid_roles.py` so a personal-only or
+      unknown id fails the check. Read the shared catalog through a committed
+      fixture rather than the host cache, so the check also runs in CI:
+
+      ```python
+      CATALOG = ROOT / "tests" / "factory_model_catalog.json"
+      ```
+
+      Commit that fixture as the shared catalog's id list. Refresh it with a
+      script that reads the catalog and prints only the sorted ids, then
+      redirect that output into the file:
+
+      ```bash
+      python3 - <<'PY' > tests/factory_model_catalog.json
+      import json
+      path = '/home/mhugo/.factory/org-managed-settings.cache.json'
+      d = json.load(open(path))
+      ids = sorted(m['id'] for m in d['managedSettings']['customModels'])
+      print(json.dumps(ids, indent=2))
+      PY
+      ```
+
+      Then the test fails closed when an id is absent from the fixture,
+      instead of falling back to a hardcoded list that can silently go
+      stale.
+- [ ] Run the test and the flake check:
 
       ```bash
       python3 tests/test_factory_droid_roles.py
       nix build .#checks.x86_64-linux.factory-droid-roles
       ```
 
-### Task 3: Record the live routing
+### Task 4: Record the live routing
 
 Status: planned
 Proof: the two routing docs carry 2026-12-10 readings with doubt tags
@@ -246,27 +393,39 @@ LongCat, Amazon Ergo, Mistral Large 4, or Qwen 4 Max.
       `docs/model-routing/subscription-matrix.md` from the live readings
       above. Keep a dated "Last verified" line and doubt tags on anything
       not directly observed.
-- [ ] Add the ten active provider connections from
-      `~/.9router/db/data.sqlite` `providerConnections` as the authoritative
-      list of what is wired, so the matrix describes the machine and not a
-      plan for it.
-- [ ] Update the role table in `docs/model-routing/model-matrix.md` to the
-      fourteen droids that now exist, matching `~/.factory/models.md`.
-- [ ] Record the reading commands so the next update is one command per
-      provider, with the secret read from the 9Router database and never
-      printed:
+- [ ] Add the ten active provider connections as the authoritative list of
+      what is wired, so the matrix describes the machine and not a plan for
+      it. Read the names only, never the credentials:
 
       ```bash
       sqlite3 ~/.9router/db/data.sqlite \
-        "select data from providerConnections
-         where provider='<provider>' limit 1;"
+        "select provider, name, authType, priority, isActive
+         from providerConnections order by provider, priority;"
       ```
 
-### Task 4: Route the subscriptions to their quota shapes
+- [ ] Update the role table in `docs/model-routing/model-matrix.md` to the
+      fourteen droids that now exist, matching `~/.factory/models.md`.
+- [ ] Record the reading commands so the next update is one command per
+      provider. Extract the key by JSON path and pass it straight to the
+      request, so it is never printed:
+
+      ```bash
+      sqlite3 ~/.9router/db/data.sqlite \
+        "select json_extract(data,'\$.apiKey')
+         from providerConnections
+         where provider='opencode-go' limit 1;"
+      ```
+
+      Feed that value into `curl -H "Authorization: Bearer $KEY"` on the
+      same command line, so the key stays in a shell variable. Never echo
+      it, never paste it into a document, and never commit it.
+
+### Task 5: Route the subscriptions to their quota shapes
 
 Status: planned
 Proof: each meter re-read after the change, recorded in the matrix
-Blocker: owner decision on the sweep model
+Blocker: none. The owner decision below has a default, so this task is
+not blocked on it.
 
 Reading the meters against the roles each plan is good at:
 
@@ -297,19 +456,20 @@ Reading the meters against the roles each plan is good at:
   unused. Adding the provider is a separate decision, not a change to make
   here.
 
-- [ ] Move the 24/7 sweep automation
-      `6c9538a8-54af-4023-b604-3a74d66653cc` off
-      `custom:9router-minimax-m3-1-flash` only if the owner wants it. Its job
-      is read-only board and Infra health checking, where a cheap model is
-      correct. MiniMax weekly quota is at 100% today, so there is no
-      pressure. Default: leave it, and record why.
+- [ ] Default action on the 24/7 sweep automation
+      `6c9538a8-54af-4023-b604-3a74d66653cc`: leave it on
+      `custom:9router-minimax-m3-1-flash`. Its job is read-only board and
+      Infra health checking, where a cheap model is correct, and MiniMax
+      weekly quota is at 100% today, so there is no pressure. Ask the owner
+      on the coordination board whether to move it, and proceed with the
+      default either way. Do not let this choice gate completion.
 - [ ] Add the Ollama-hosted roles to the documented fill order so the
       underused plan carries the review work the seven-day ledger shows it
       is not carrying.
 - [ ] Re-read all six meters after the routing change and update the
       matrix.
 
-### Task 5: Reconcile the local install with the repo
+### Task 6: Reconcile the local install with the repo
 
 Status: planned
 Proof: `diff -r ~/.factory/droids <repo>/config/factory/droids` is empty
@@ -320,7 +480,7 @@ Blocker: `hms` is forbidden by the active handoff
 `force = true` will overwrite those files at the next activation, so the
 repo copy must be authoritative.
 
-- [ ] After Task 1 lands, copy the repo droids over the local ones and
+- [ ] After Tasks 1 to 3 land, copy the repo droids over the local ones and
       verify:
 
       ```bash
@@ -349,6 +509,12 @@ Ways this could look done while it is not:
   calls the routing done, without re-reading the meters.
 - The agent updates `docs/model-routing/` from the 2026-10-11 numbers instead
   of the live readings.
+- The agent commits the Task 2 pin repairs to `main` instead of the Task 1
+  branch, or opens a second PR for them.
+- The agent pastes a provider key into the routing document while recording
+  the reading commands.
+- The agent keeps the personal-only `custom:chatgpt-*` pins in the repo
+  files and calls the other hosts covered.
 
 ## Rollback
 
@@ -356,21 +522,32 @@ Ways this could look done while it is not:
   `main` until the owner merges.
 - T2: revert the pin commit. The two droids return to the `main` pins, which
   are equally wrong but no worse.
-- T3: `git revert` the matrix commit. The files are documentation.
-- T4: re-point the automation with `EditAutomation`. Provider changes revert
+- T3: revert the portability commit. The personal-only pins return, which
+  restores the portability regression but changes no behaviour on this host.
+- T4: `git revert` the matrix commit. The files are documentation.
+- T5: re-point the automation with `EditAutomation`. Provider changes revert
   the same way.
-- T5: restore from `~/.factory/.bak-droids-20261210T095202Z`, which holds the
-  pre-change droids and `models.md`.
+- T6: restore the eight original droids and `models.md` from
+  `~/.factory/.bak-droids-20261210T095202Z` and remove the six new droid
+  files.
 
 ## Done when
 
+Agent-owned, the agent proves each:
+
 - [ ] The five droid commits and the six specialty droids are on
       `origin/main`.
-- [ ] No droid on `main` names a model id absent from the shared catalog, and
+- [ ] No droid names a model id absent from the shared catalog, and
       `tests/test_factory_droid_roles.py` fails when one does.
 - [ ] Every droid in `~/.factory/droids/` matches `config/factory/droids/`
       byte for byte.
 - [ ] `docs/model-routing/subscription-matrix.md` and `model-matrix.md` carry
       2026-12-10 readings with doubt tags.
 - [ ] All six subscription meters are re-read after the routing change.
-- [ ] A PR is open against `main`, and the owner merges it.
+- [ ] A PR is open against `main`, and CI is green on it.
+
+Owner-owned, the agent cannot prove it and must not force it:
+
+- [ ] The owner merges the PR. If the owner has not merged within two
+      working days, the agent posts the PR link and branch tip on the
+      coordination board and stops.

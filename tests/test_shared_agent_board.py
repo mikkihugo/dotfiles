@@ -84,6 +84,27 @@ class EnrollCursorTest(unittest.TestCase):
             self.enroll(self.state)
         self.assertEqual(self.participants()["clients"]["cursor"], "someone-else")
 
+    def test_missing_database_does_not_create_an_empty_registry(self):
+        database = self.state / "state_5.sqlite"
+        database.unlink()
+        before = (self.state / "participants.json").read_bytes()
+        with self.assertRaises(sqlite3.OperationalError):
+            self.enroll(self.state)
+        self.assertFalse(database.exists())
+        self.assertEqual((self.state / "participants.json").read_bytes(), before)
+
+    def test_enrolls_into_schema_with_additional_default_columns(self):
+        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+            for table in ("threads", "thread_spawn_edges"):
+                db.execute(f"ALTER TABLE {table} ADD COLUMN extra TEXT NOT NULL DEFAULT 'kept'")
+        self.enroll(self.state)
+        member = self.participants()["clients"]["cursor"]
+        with sqlite3.connect(self.state / "state_5.sqlite") as db:
+            self.assertEqual(db.execute("SELECT extra FROM threads WHERE id = ?", (member,)).fetchone(), ("kept",))
+            self.assertEqual(db.execute(
+                "SELECT extra FROM thread_spawn_edges WHERE child_thread_id = ?", (member,)
+            ).fetchone(), ("kept",))
+
     def test_refuses_when_the_registry_root_is_not_the_board(self):
         with sqlite3.connect(self.state / "state_5.sqlite") as db:
             db.execute("UPDATE threads SET id = 'other-root'")

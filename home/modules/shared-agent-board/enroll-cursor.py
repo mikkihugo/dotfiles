@@ -29,13 +29,21 @@ def enroll(state):
     # would send a thread id the board does not know. The write is guarded:
     # it runs under BEGIN IMMEDIATE, refuses a registry whose root is not this
     # board, and publishes the binding only after the row is confirmed.
-    with sqlite3.connect(state / "state_5.sqlite") as registry:
+    database_uri = (state / "state_5.sqlite").absolute().as_uri() + "?mode=rw"
+    with sqlite3.connect(database_uri, uri=True) as registry:
         registry.execute("BEGIN IMMEDIATE")
         roots = registry.execute("SELECT id FROM threads WHERE agent_path = '/root'").fetchmany(2)
         if roots != [(board,)]:
             raise ValueError("registry root and configured board ID differ")
-        registry.execute("INSERT OR IGNORE INTO threads VALUES (?, ?)", (member, member_path))
-        registry.execute("INSERT OR IGNORE INTO thread_spawn_edges VALUES (?, ?)", (board, member))
+        registry.execute(
+            "INSERT INTO threads (id, agent_path) VALUES (?, ?) ON CONFLICT(id) DO NOTHING",
+            (member, member_path),
+        )
+        registry.execute(
+            "INSERT INTO thread_spawn_edges (parent_thread_id, child_thread_id) VALUES (?, ?) "
+            "ON CONFLICT(parent_thread_id, child_thread_id) DO NOTHING",
+            (board, member),
+        )
         found = registry.execute(
             """SELECT t.id, e.parent_thread_id FROM threads AS t
             LEFT JOIN thread_spawn_edges AS e ON t.id = e.child_thread_id WHERE t.agent_path = ?""",

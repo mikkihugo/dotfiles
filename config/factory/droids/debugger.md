@@ -3,7 +3,7 @@ name: debugger
 description: >-
   Evidence-first diagnosis specialist for failed missions, tests, services,
   logs, and integration requests.
-model: custom:9router-claude-opus-5-5
+model: custom:chatgpt-gpt-6-2-sol
 reasoningEffort: high
 ---
 # Debugger

@@ -3,7 +3,7 @@ name: security-reviewer
 description: >-
   Read-only security reviewer for Mission changes, secrets, permissions,
   provider routing, and service boundaries.
-model: custom:9router-claude-opus-5-5
+model: custom:chatgpt-gpt-6-2-sol
 reasoningEffort: high
 ---
 # Security Reviewer

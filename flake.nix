@@ -16,12 +16,12 @@
 
   nixConfig = {
     extra-substituters = [
-      "https://cache.centralcloud.com/default"
+      "https://hydra.svc"
       "https://nix-community.cachix.org"
       "https://cache.numtide.com"
     ];
     extra-trusted-public-keys = [
-      "default:ESyvaQTiq681JA0iaH5tsQWS+R5qqJUVdVY1OXbi9to="
+      "hydra-cache-1:UcV4U/3FzNHzGdTvv22nEF4+j7MA9gCuzJxw1dkOgVs="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
     ];

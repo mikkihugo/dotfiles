@@ -384,10 +384,10 @@ in {
       board_bridge = ${
         if onBoardHost
         then builtins.toJSON "${boardBridge}/bin/board-rmcp-bridge"
-        else ''board_state / "rmcp-bridge" / "bin" / "board-rmcp-bridge"''
+        else "None"
       }
       board_clients = {}
-      if board_adapter.is_file() and os.access(board_bridge, os.X_OK):
+      if board_bridge is not None and board_adapter.is_file() and os.access(board_bridge, os.X_OK):
           try:
               registry = json.loads((board_state / "participants.json").read_text(encoding="utf-8"))
               if isinstance(registry, dict) and isinstance(registry.get("clients"), dict):

@@ -38,8 +38,8 @@ def make_state(state):
         {"board": BOARD_ID, "port": 4100, "clients": {"codex": "codex-thread"}}))
     with closing(sqlite3.connect(state / "state_5.sqlite")) as db, db:
         db.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, agent_path TEXT)")
-        db.execute("CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT,"
-                   " PRIMARY KEY (parent_thread_id, child_thread_id))")
+        db.execute("CREATE TABLE thread_spawn_edges (parent_thread_id TEXT,"
+                   " child_thread_id TEXT PRIMARY KEY)")
         db.execute("INSERT INTO threads VALUES (?, '/root')", (BOARD_ID,))
 
 
@@ -84,6 +84,20 @@ class EnrollCursorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.enroll(self.state)
         self.assertEqual(self.participants()["clients"]["cursor"], "someone-else")
+
+    def test_refuses_to_reparent_an_existing_cursor_identity(self):
+        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "cursor"))
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
+            db.execute("INSERT INTO threads VALUES (?, '/root/cursor')", (member,))
+            db.execute("INSERT INTO thread_spawn_edges VALUES ('other-parent', ?)", (member,))
+        before = (self.state / "participants.json").read_bytes()
+        with self.assertRaisesRegex(ValueError, "not an unambiguous member"):
+            self.enroll(self.state)
+        self.assertEqual((self.state / "participants.json").read_bytes(), before)
+        with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
+            self.assertEqual(db.execute(
+                "SELECT parent_thread_id FROM thread_spawn_edges WHERE child_thread_id = ?", (member,)
+            ).fetchone(), ("other-parent",))
 
     def test_missing_database_does_not_create_an_empty_registry(self):
         database = self.state / "state_5.sqlite"

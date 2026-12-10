@@ -42,7 +42,7 @@ def enroll(state):
         )
         registry.execute(
             "INSERT INTO thread_spawn_edges (parent_thread_id, child_thread_id) VALUES (?, ?) "
-            "ON CONFLICT(parent_thread_id, child_thread_id) DO NOTHING",
+            "ON CONFLICT(child_thread_id) DO NOTHING",
             (board, member),
         )
         found = registry.execute(

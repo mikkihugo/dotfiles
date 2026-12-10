@@ -64,6 +64,8 @@
   '';
   agentCli = import ../lib/agent-cli.nix;
   agentBackends = lib.escapeShellArgs (builtins.attrValues agentCli.tools);
+  # droid has no mise backend; its path check still runs.
+  agentPathCheckTools = lib.escapeShellArgs (builtins.attrNames agentCli.tools ++ ["droid"]);
   refreshAgentClis = pkgs.writeShellScript "refresh-agent-clis" ''
     set -e
     cd "$HOME"
@@ -134,7 +136,7 @@ in {
             _agent_cli_path
             # Each tool costs one `mise which`; on a loaded host that took 40s for six tools.
             ${pkgs.coreutils}/bin/timeout -k 1 60 ${pkgs.bash}/bin/bash ${../../scripts/check-agent-cli-path.sh} \
-              ${lib.escapeShellArgs (builtins.attrNames agentCli.tools)}
+              ${agentPathCheckTools}
           )
         fi
       '';

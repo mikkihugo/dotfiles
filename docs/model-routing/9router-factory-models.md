@@ -2,13 +2,13 @@
 
 ## Current shared Droid models
 
-Read back on devbox on 2026-12-08 from Factory revision 44 using the Factory API key in OpenBao (see [API verification and credentials](#api-verification-and-credentials)). All 32 shared models use an exact unprefixed 9Router combo name as `model` and a `<Product> · 9Router` display name. The org allows only `auto` among Factory models, requires BYOK for Auto, and has 3 router rules.
+Read back on devbox on 2026-12-10 from Factory revision 46 using the Factory API key in OpenBao (see [API verification and credentials](#api-verification-and-credentials)). All 32 shared models use an exact unprefixed 9Router combo name as `model` and a `<Product> · 9Router` display name. The org allows only `auto` among Factory models, requires BYOK for Auto, and has 3 router rules.
 
-`droid doctor --checks custom-models --json --timeout 60000` from `/home/mhugo` on 2026-12-08: **all 66 configured models answered** (60 pass, 6 warn, 0 fail). A warn means the provider answered but Droid has no built-in model to borrow prompts and tools from. Time is the doctor probe time for one call.
+`droid doctor --checks custom-models --json --timeout 60000` from `/home/mhugo` on 2026-12-08, measured at revision 44: **all 66 configured models answered** (60 pass, 6 warn, 0 fail). A warn means the provider answered but Droid has no built-in model to borrow prompts and tools from. Time is the doctor probe time for one call.
 
-### ID rename, pending
+### ID rename, six of seven landed
 
-Seven IDs did not carry the model name: `custom:9Router-1` to `custom:9Router-6` and `custom:9router-kimi-for-coding`. The renamed set, with the same models and the same fields, is prepared in `~/.factory/org-settings-renamed.json` and is waiting to be saved in Enterprise Controls → Raw Configuration:
+Seven IDs did not carry the model name: `custom:9Router-1` to `custom:9Router-6` and `custom:9router-kimi-for-coding`. Six of the seven were saved in Enterprise Controls → Raw Configuration and are live at revision 46; the Kimi one is still on its old ID.
 
 | Old ID | New ID |
 |---|---|
@@ -20,17 +20,17 @@ Seven IDs did not carry the model name: `custom:9Router-1` to `custom:9Router-6`
 | `custom:9Router-6` | `custom:9router-deepseek-v4-1-flash` |
 | `custom:9router-kimi-for-coding` | `custom:9router-kimi-k2-8` |
 
-Until that save lands, the org still serves the old IDs and the table below still shows them. Sessions started before the rename keep their model pinned to the old ID.
+The table below uses the live IDs. `custom:9router-kimi-for-coding` is the one rename still outstanding.
 
 | Display name | Droid ID | 9Router combo (`model`) | Protocol | `baseModelId` | Auto | Upstreams (in order) | Doctor |
 |---|---|---|---|---|---|---|---|
 | Composer 2.5 · 9Router | `custom:9router-composer-2-5` | `composer-2.5` | Messages | `kimi-k3` | — | `gcli/composer-2.5` | Pass (1.8 s) |
-| MiniMax M3.1 Flash · 9Router | `custom:9Router-1` | `MiniMax-M3.1-Flash` | Messages | `minimax-m3.1-flash` | Yes | `minimax/MiniMax-M3.1-Flash` | Pass (9.1 s) |
-| MiniMax M4 · 9Router | `custom:9Router-2` | `MiniMax-M4` | Messages | — | — | `minimax/MiniMax-M4` | Warn, no built-in (1.2 s) |
-| MiniMax M3 · 9Router | `custom:9Router-3` | `MiniMax-M3` | Messages | `minimax-m3` | Yes | `minimax/MiniMax-M3` | Pass (1.1 s) |
-| GLM-5.3 Flash · 9Router | `custom:9Router-4` | `glm-5.3-flash` | Messages | `glm-5.3-flash` | Yes | `ollama-openai/glm-5.3-flash` → `opencode-go/glm-5.3-flash` | Pass (1.5 s) |
-| MiMo V2.6 Flash · 9Router | `custom:9Router-5` | `mimo-v2.6-flash` | Responses | — | — | `ollama-openai/mimo-v2.6-flash` → `ocg/mimo-v2.6-flash` | Warn, no built-in (3.1 s) |
-| DeepSeek V4.1 Flash · 9Router | `custom:9Router-6` | `deepseek-v4.1-flash` | Messages | `deepseek-v4.1-flash-1017` | Yes | `ollama-openai/deepseek-v4.1-flash:1017` → `opencode-go/deepseek-v4.1-flash` | Pass (2.1 s) |
+| MiniMax M3.1 Flash · 9Router | `custom:9router-minimax-m3-1-flash` | `MiniMax-M3.1-Flash` | Messages | `minimax-m3.1-flash` | Yes | `minimax/MiniMax-M3.1-Flash` | Pass (9.1 s) |
+| MiniMax M4 · 9Router | `custom:9router-minimax-m4` | `MiniMax-M4` | Messages | — | — | `minimax/MiniMax-M4` | Warn, no built-in (1.2 s) |
+| MiniMax M3 · 9Router | `custom:9router-minimax-m3` | `MiniMax-M3` | Messages | `minimax-m3` | Yes | `minimax/MiniMax-M3` | Pass (1.1 s) |
+| GLM-5.3 Flash · 9Router | `custom:9router-glm-5-3-flash` | `glm-5.3-flash` | Messages | `glm-5.3-flash` | Yes | `ollama-openai/glm-5.3-flash` → `opencode-go/glm-5.3-flash` | Pass (1.5 s) |
+| MiMo V2.6 Flash · 9Router | `custom:9router-mimo-v2-6-flash` | `mimo-v2.6-flash` | Responses | — | — | `ollama-openai/mimo-v2.6-flash` → `ocg/mimo-v2.6-flash` | Warn, no built-in (3.1 s) |
+| DeepSeek V4.1 Flash · 9Router | `custom:9router-deepseek-v4-1-flash` | `deepseek-v4.1-flash` | Messages | `deepseek-v4.1-flash-1017` | Yes | `ollama-openai/deepseek-v4.1-flash:1017` → `opencode-go/deepseek-v4.1-flash` | Pass (2.1 s) |
 | Claude Opus 5.5 · 9Router | `custom:9router-claude-opus-5-5` | `claude-opus-5-5` | Messages | `claude-opus-5-5` | Yes | `cc/claude-opus-5-5` | Pass (1.5 s) |
 | Claude Fable 5.2 · 9Router | `custom:9router-claude-fable-5-2` | `claude-fable-5-2` | Messages | `claude-fable-5.2` | Yes | `cc/claude-fable-5-2` | Pass (1.3 s) |
 | GPT-6.2 Sol · 9Router | `custom:9router-chatgpt-6-2-sol` | `gpt-6.2-sol` | Responses | `gpt-6.2-sol` | Yes | `cx/gpt-6.2-sol` | Pass (2.7 s) |
@@ -142,9 +142,9 @@ Log evidence in `~/.factory/logs/`: `LLM error` followed by `Retry wait schedule
 
 ### First-pass DeepSeek and pinned judges
 
-Factory revision 44 still maps the date-free `deepseek-v4.1-flash` combo to the DeepSeek Flash 1017 base model and adds first-pass rescue and review guidance. Devbox read back BYOK-only Auto with 11 marked models. The existing dated combo remains selectable under its compatibility ID.
+Factory revision 46 still maps the date-free `deepseek-v4.1-flash` combo to the DeepSeek Flash 1017 base model and adds first-pass rescue and review guidance. Devbox read back BYOK-only Auto with 11 marked models. The existing dated combo remains selectable under its compatibility ID.
 
-Both devbox Auto trials used the Claude Opus 5.5 BYOK route at medium effort. The explicitly selected DeepSeek route completed the rescue control with the expected ref-loss and freeze findings. GLM 5.4 and LongCat 2.5 passed the short pinned review check. Their full review runs timed out at 92 seconds. Use `custom:9Router-6` when the first pass must run on DeepSeek.
+Both devbox Auto trials used the Claude Opus 5.5 BYOK route at medium effort. The explicitly selected DeepSeek route completed the rescue control with the expected ref-loss and freeze findings. GLM 5.4 and LongCat 2.5 passed the short pinned review check. Their full review runs timed out at 92 seconds. Use `custom:9router-deepseek-v4-1-flash` when the first pass must run on DeepSeek.
 
 <!-- End current model inventory -->
 
@@ -201,9 +201,9 @@ Keep the provider-specific model IDs inside 9Router. In Factory, `model` is the 
 | `composer-2.5` | `gcli/composer-2.5` | `custom:9router-composer-2-5` |
 | `qwen4-max` | `ocg/qwen4-max` | `custom:9router-qwen-4-max` |
 
-Use `"provider": "anthropic"` for all three. Reuse the gateway base URL and credential helper from the existing managed Anthropic 9Router entry (`custom:9Router-1`). Its base URL has **no `/v1` suffix**. Do not copy model-specific settings such as the MiniMax context limit. Keep the existing Composer ID and edit that entry in place.
+Use `"provider": "anthropic"` for all three. Reuse the gateway base URL and credential helper from the existing managed Anthropic 9Router entry (`custom:9router-minimax-m3-1-flash`). Its base URL has **no `/v1` suffix**. Do not copy model-specific settings such as the MiniMax context limit. Keep the existing Composer ID and edit that entry in place.
 
-Current state at revision 44 differs where later testing decided otherwise: `custom:9router-grok-4-7` uses `"provider": "openai"` over the Responses base URL ending in `/v1`, and `custom:9router-qwen-4-max` was never created under that ID (the live entry is `custom:9router-qwen4-max`).
+Current state at revision 46 differs where later testing decided otherwise: `custom:9router-grok-4-7` uses `"provider": "openai"` over the Responses base URL ending in `/v1`, and `custom:9router-qwen-4-max` was never created under that ID (the live entry is `custom:9router-qwen4-max`).
 
 ## Protocol by combo
 
@@ -407,7 +407,7 @@ OpenBao is the source of truth. If a local integration needs an environment vari
 
 ## Last verified in this session
 
-- On 2026-12-08 the shared org settings were read back at revision 44 with the OpenBao-stored Factory API key: 32 custom models, all with exact unprefixed 9Router combo names and `· 9Router` display names. MiniMax M3 (`custom:9Router-3`) is back in Auto.
+- On 2026-12-10 the shared org settings were read back at revision 46 with the OpenBao-stored Factory API key: 32 custom models, all with exact unprefixed 9Router combo names and `· 9Router` display names. MiniMax M3 (`custom:9router-minimax-m3`) is back in Auto.
 - Doctor with a 60 s timeout: all 66 configured models answered (60 pass, 6 warn, 0 fail). The full per-model table is at the top of this file.
 - Grok is `custom:9router-grok-4-7` with Factory `model: "grok-4.7"`, provider `openai`, base URL `https://rv7p6xi.abc-tunnel.us/v1`. The 9Router combo `grok-4.7` targets `gcli/grok-4.7`. No fast variant exists in the 9Router catalog and none was created.
 - `droid-remote-control.service` is enabled and active with `Linger=yes`.

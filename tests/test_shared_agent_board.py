@@ -291,13 +291,16 @@ class BridgeSourceTest(unittest.TestCase):
         self.assertIn('"HOME"', source)
 
 
-    def test_bridge_is_built_by_crate2nix_ifd_from_a_pinned_input(self):
+    def test_bridge_is_built_from_the_committed_lock_without_ifd(self):
         activation = ACTIVATION.read_text()
         flake = (ROOT / "flake.nix").read_text()
         lock = json.loads((ROOT / "flake.lock").read_text())
-        self.assertIn("appliedCargoNix", activation)
-        self.assertNotIn("buildRustPackage", activation)
-        self.assertNotIn("cargoLock", activation)
+        # `nix flake check` disables import-from-derivation while it evaluates
+        # the flake, so the bridge must be built straight from the committed
+        # Cargo.lock. The pinned crate2nix input stays for a later crate.
+        self.assertIn("buildRustPackage", activation)
+        self.assertIn("cargoLock", activation)
+        self.assertNotIn("appliedCargoNix", activation)
         self.assertEqual([], list(BOARD_DIR.glob("Cargo.nix")))
         locked = lock["nodes"]["crate2nix"]
         self.assertIs(locked["flake"], False)

@@ -666,3 +666,25 @@ Owner-owned, the agent cannot prove it and must not force it:
 - [ ] The owner merges PR #156. If the owner has not merged within two
       working days, the agent posts the PR link and branch tip on the
       coordination board and stops.
+
+## Follow-ups, 2026-12-11
+
+Two later pull requests came out of this workstream and are not part of it:
+
+- [157](https://git.centralcloud.net/mhugo/dotfiles/pulls/157)
+  (`chore/markdownlint-gate-20261211`, stacked on this branch) adds the
+  Markdown structure gate: `.markdownlint-cli2.jsonc`, a `markdownlint` flake
+  check, a lefthook job, `markdownlint-cli2` in `home/modules/packages.nix`,
+  and the structural debt cleared repo-wide. `markdownlint-cli2 "**/*.md"`
+  reports zero issues over 109 files; lefthook pre-commit is green.
+- [158](https://git.centralcloud.net/mhugo/dotfiles/pulls/158)
+  (`fix/ergo-target-digest-20261211`) moves the dotfiles target manifest's
+  `command_contract_digest` to `9f0bdf2c…`, the value the served operator
+  reports through `ops contract check`. Before it, every operator route
+  refused the dotfiles target with a digest mismatch.
+
+Remaining blocker, Engine-side and owner-gated: operator routes still refuse
+dotfiles because `ENROLLED_OPERATOR_TARGETS` in
+`tools/repository-operator/src/operator_floor.rs` lists only
+`singularity-engine`, `infra` and `jcode`. There is no runtime override and
+no open Engine pull request that adds `dotfiles`.

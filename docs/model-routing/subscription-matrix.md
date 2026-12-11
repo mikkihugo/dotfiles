@@ -48,13 +48,13 @@ sqlite3 ~/.9router/db/data.sqlite \
 | Provider | Connection | Auth | Priority |
 |---|---|---|---|
 | claude | Account 1 | oauth | 1 |
-| clinepass | mikael@dndnordic.se | oauth | 1 |
-| codex | mikael@dndnordic.se | oauth | 1 |
+| clinepass | <mikael@dndnordic.se> | oauth | 1 |
+| codex | <mikael@dndnordic.se> | oauth | 1 |
 | gemini | mhugo | apikey | 1 |
 | github | mikkihugo | oauth | 1 |
-| grok-cli | mikki@hugo.dk | oauth | 1 |
+| grok-cli | <mikki@hugo.dk> | oauth | 1 |
 | kilo-gateway | mhugo | apikey | 1 |
-| kilocode | mikki@hugo.dk | oauth | 1 |
+| kilocode | <mikki@hugo.dk> | oauth | 1 |
 | kimi | Account 2 | oauth | 1 |
 | kiro | Account 1 | oauth | 1 |
 | minimax | MiniMax API Coding Plan | apikey | 1 |
@@ -63,8 +63,8 @@ sqlite3 ~/.9router/db/data.sqlite \
 | ollama | Ollama1 | apikey | 1 |
 | opencode-go | OpenCode Go | apikey | 1 |
 | openrouter | Production | apikey | 1 |
-| qoder | mikael@dndnordic.se | oauth | 1 |
-| xai | mikki@hugo.dk | oauth | 1 |
+| qoder | <mikael@dndnordic.se> | oauth | 1 |
+| xai | <mikki@hugo.dk> | oauth | 1 |
 
 ## Seven-day provider spend
 
@@ -128,6 +128,7 @@ the least. Kimi and opencode-go have room. ChatGPT Pro and Claude Max can only
 be read from a console.
 
 ### Slicing so every sub is used (fill order)
+
 1. **Volume work on MiniMax:** both keys, the largest consumer and the plan with
    the most quota headroom. The `worker`, `repo-explorer` and mission workers
    live here.
@@ -149,7 +150,6 @@ Per mission, roughly: scouts + verify + volume coding on MiniMax (~80% of tokens
 review on Ollama Cloud or Kimi → plan on ChatGPT Pro → escalation on the paid
 frontier plans. Re-read this index weekly by re-running the probe.
 
-
 ## Plan details
 
 | Plan ($/mo) | Quota mechanism → usable tokens | Eff. $/1M | Value × | Models unlocked | Probe |
@@ -169,6 +169,7 @@ frontier plans. Re-read this index weekly by re-running the probe.
 | DeepInfra (PAYG) | balance | = list | 1× (often cheapest list) | GLM-5.3 $0.9/$4, M3 $0.28/$1.10, DS V4-Flash, Qwen3.8-27B, K3, gpt-oss | `/v1/me` (no balance) |
 
 ## Open gaps
+
 - Operator's actual tier on MiniMax, Kimi, Qwen, Z.ai, Ollama, Qoder — fill from consoles.
 - ChatGPT Pro and Claude Max usage: console read only, no headless meter.
 - Xiaomi key 401; opencode Zen 403 on model access.

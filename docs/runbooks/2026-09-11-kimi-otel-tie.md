@@ -1,4 +1,5 @@
 # Runbook: bind kimi-code sessions to the cluster observability stack
+
 Date: 2026-09-11  
 Author: agent (kimicode-9b9dfcbc-20260911)  
 Scope: /srv/infra (operator-owned; agent cannot write this directly — this runbook is the operator patch)
@@ -93,6 +94,7 @@ sinks:
 Why this matters: without these labels in Loki, every observability lookup still has to grep full-text — defeating the point of the tie. The label keys must use a `kimi_*` prefix so they don't collide with existing Loki label names (`job`, `namespace`, `pod`, etc.).
 
 Verification:
+
 ```bash
 logcli labels kimi_session_id --since=1h
 logcli query '{kimi_session_id="9b9dfcbc-2b1d-4247-8504-f995bb483036"} | json | __error__=""' --since=1h
@@ -165,6 +167,7 @@ File to edit: a new tool in the centralcloud-mcp-fleet's observability shim. The
 Why this matters: even with the labels in Loki, an operator still has to know which session_id to query. The sidecar file gives them a workspace → session_id index; the MCP tool wraps the lookup in one call. Together with the sidecar, the "what is this kimi-code doing" question goes from a 5-step archaeology dig to one MCP call.
 
 Verification:
+
 ```bash
 mcp_tool_call(server=observability, tool=observability_trace_session, arguments={
   "identifier": "/home/mhugo/code/worktrees/jj/singularity-engine/forgejo-mcp-desc-fix-2026-09-11",
@@ -197,6 +200,7 @@ And return:
 5. Tool-call summary (count, error rate, top tools).
 
 If any of those five is empty, the corresponding patch is broken. Re-check:
+
 - Empty session_ids → patch 1 (Vector) is not running, OR no kimi-code session has been launched since the dotfiles change.
 - Empty PIDs → sidecar directory is unwritable OR `KIMI_SESSION_ID` is not exported.
 - Empty logs → Vector label promotion is missing.
@@ -208,6 +212,7 @@ If any of those five is empty, the corresponding patch is broken. Re-check:
 A kimi-code session that runs without `OTEL_RESOURCE_ATTRIBUTES` containing `kimi.session.id=<uuid>` AND without a sidecar file at `${XDG_RUNTIME_DIR}/kimi-otel/<uuid>.json` is not tied. The hook script `~/.kimi-code/hooks/otel-resource-attrs.sh` must run on every SessionStart event for the tie to be live.
 
 If the hook is firing but the sidecar is missing, check:
+
 - `XDG_RUNTIME_DIR` is set and writable.
 - The kimi-code hook configuration (`~/.kimi-code/hooks.json`) registers the script under the `SessionStart` event.
 

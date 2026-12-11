@@ -1,6 +1,6 @@
 # Repository Structure
 
-```
+```text
 .
 ├── flake.nix                # Nix dev shell with all runtimes/tooling
 ├── .envrc                   # direnv hook (use flake)

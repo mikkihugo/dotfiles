@@ -15,6 +15,7 @@ All files require an authorized age key to decrypt.
 ## Setup
 
 Keys are derived from your SSH key:
+
 ```bash
 ssh-to-age -private-key -i ~/.ssh/id_ed25519 > ~/.config/sops/age/keys.txt
 ```

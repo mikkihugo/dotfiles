@@ -37,9 +37,10 @@ question without leaving the terminal.
 | `systemd-tmpfiles-clean.timer` | 24h | systemd | tmpfiles | clean | Runs `systemd-tmpfiles --clean` for `/tmp` age-out |
 | `long-term-cleanup.timer` | weekly (Sun 04:00) | nix | long-term cache | cleanup | Weekly Nix-managed long-term cache cleanup (Sunday 04:00) |
 | `nix-index-update.timer` | weekly | nix | (file index) | update | Weekly Nix-generated file-index update |
+
 > Note: repository workspace reconciliation is owned by the NixOS operator's
 > templated `workspace-janitor` service in `/srv/infra`, not Home Manager.
-
+>
 > Coverage caveat: a row in this table is **documentation**, not runtime
 > truth. Two user unit-files (`nix-index-update.timer`, `long-term-cleanup.timer`)
 > were missing from the original draft and were back-filled on 2026-09-11

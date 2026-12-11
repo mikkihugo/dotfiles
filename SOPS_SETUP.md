@@ -3,6 +3,7 @@
 Your dotfiles already have a perfect structure! SOPS integrates seamlessly:
 
 ## Current Architecture (Unchanged)
+
 - **Files in `.dotfiles`** → symlinked to `$HOME` via profiles
 - **`shell/shared/env.sh`** → loads environment variables
 - **Nix flake** → provides dev shell with tools
@@ -10,12 +11,14 @@ Your dotfiles already have a perfect structure! SOPS integrates seamlessly:
 ## SOPS Integration (Fits Existing Pattern)
 
 1. **Enter Nix development shell**:
+
    ```bash
    cd ~/.dotfiles
    nix develop
    ```
 
 2. **Generate your age key**:
+
    ```bash
    # Get your public age key (put this in .sops.yaml)
    age-keygen
@@ -29,6 +32,7 @@ Your dotfiles already have a perfect structure! SOPS integrates seamlessly:
    Replace `age1placeholder_replace_with_your_actual_age_key` with the output from `age-keygen`
 
 4. **Create encrypted secrets from template**:
+
    ```bash
    cp secrets/shared.yaml.template secrets/shared.yaml
    sops secrets/shared.yaml  # This will encrypt it
@@ -47,10 +51,12 @@ Your dotfiles already have a perfect structure! SOPS integrates seamlessly:
 ## Security Model
 
 ✅ **Safe to commit** (encrypted in git):
+
 - `.sops.yaml` - Contains public keys only
 - `secrets/*.yaml` - Encrypted secret files
 
 ❌ **Never commit** (stays local):
+
 - `~/.config/sops/age/keys.txt` - Your private decryption key
 
 ## Migration from Plaintext Env Files
@@ -62,6 +68,7 @@ Your dotfiles already have a perfect structure! SOPS integrates seamlessly:
 ## Per-Machine Setup
 
 On new machines:
+
 1. Clone dotfiles: `git clone <your-repo> ~/.dotfiles`
 2. Copy your SSH key to the new machine
 3. Run the age key generation commands above

@@ -7,7 +7,7 @@ no separate password, no plaintext credentials in the repo.
 
 ## How it works
 
-```
+```text
 flake.nix           ← nixpkgs + home-manager + sops-nix pins
 home/home.nix       ← everything installed and configured in $HOME
 secrets/            ← SOPS-encrypted YAML (age backend, .sops.yaml rules)
@@ -17,6 +17,7 @@ scripts/secrets-edit   ← sops edit wrapper for SOPS-encrypted YAML
 ```
 
 `home-manager switch` is the only command needed after any change. It:
+
 1. Builds the Nix derivation (packages, symlinks, shell init)
 2. Links config files from `config/` into `~/.config/`
 3. Writes generated shell init blocks into `~/.bashrc` / `~/.zshrc`
@@ -54,7 +55,7 @@ recipient and re-encrypt the repo secrets.
 
 ## Repo layout
 
-```
+```text
 flake.nix                    Entry point — nixpkgs/HM/sops-nix pins
 home/
   home.nix                   Declarative user config (packages, shell, git, tools)

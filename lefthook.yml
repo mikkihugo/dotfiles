@@ -26,6 +26,12 @@ pre-commit:
       exclude: '\.(gz|bin|wasm|lock)$|^secrets/'
       run: typos --force-exclude {staged_files}
 
+    markdownlint:
+      glob: "*.md"
+      # Rule set: .markdownlint-cli2.jsonc (root) and config/.markdownlint.jsonc
+      # (instruction fragments, which are consumed as text, not rendered).
+      run: markdownlint-cli2 {staged_files}
+
     detect-secrets:
       exclude: \.secrets\.baseline$
       run: PYTHONDONTWRITEBYTECODE=1 detect-secrets-hook --baseline .secrets.baseline -f file://scripts/detect-secrets-work-packet-filter.py::is_purpose_work_packet_digest {staged_files}

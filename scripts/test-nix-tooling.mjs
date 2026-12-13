@@ -560,7 +560,7 @@ test("mise is managed by mise without a flake bump; no auto-update timer", async
   // copy needs its own PATH entry ahead of it (activation linkManagedMise).
   assert.match(updater, /\.local\/share\/mise\/installs\/mise\/latest\/bin\/mise/);
   assert.match(updater, /\.local\/bin\/mise/);
-  assert.match(updater, /home\.activation\.linkManagedMise/);
+  assert.match(updater, /linkManagedMise\s*=\s*\n?\s*lib\.hm\.dag/);
   // The PATH entry must be a symlink to the managed binary, not a wrapper
   // script: mise points its shim farm at the mise it finds on PATH, and a
   // script there breaks argv[0] dispatch for every other tool.
@@ -578,14 +578,13 @@ test("Codex daemon lifecycle is not managed by Home Manager", async () => {
   assert.doesNotMatch(home, /\.\/modules\/codex-thread-gc\.nix/);
 });
 
-test("Droid Remote Control owns the daemon lifecycle and provider environment", async () => {
+test("Droid Remote Control owns the daemon lifecycle on every host", async () => {
   const home = await source("home/home.nix");
   assert.match(home, /\.\/modules\/droid-remote-control\.nix/);
 
   const service = await source("home/modules/droid-remote-control.nix");
-  assert.match(service, /lib\.toLower hostname == "cc-se-sto-devbox-01"/);
   assert.match(service, /systemd\.user\.services\.droid-remote-control/);
-  assert.match(service, /systemd\.user\.services\.droid-provider-config/);
+  assert.doesNotMatch(service, /lib\.mkIf|hostname|droid-provider-config|sops/);
   // The unit runs Factory's native, self-updating droid directly.
   assert.match(
     service,
@@ -606,28 +605,6 @@ test("Droid Remote Control owns the daemon lifecycle and provider environment", 
   assert.match(service, /StartLimitIntervalSec\s*=\s*300/);
   assert.match(service, /StartLimitBurst\s*=\s*5/);
   assert.match(service, /WantedBy\s*=\s*\["default\.target"\]/);
-  assert.match(service, /Requires\s*=\s*\["sops-nix\.service"\]/);
-  assert.match(service, /After\s*=\s*\["sops-nix\.service"\]/);
-  assert.match(service, /Before\s*=\s*\["droid-remote-control\.service"\]/);
-  assert.match(service, /Requires\s*=\s*\["droid-provider-config\.service"\]/);
-  assert.match(
-    service,
-    /After\s*=\s*\[\s*"default\.target"\s*"droid-provider-config\.service"\s*\]/,
-  );
-  assert.match(
-    service,
-    /EnvironmentFile\s*=\s*"%h\/\.config\/factory\/droid\.env"/,
-  );
-  for (const key of ["MINIMAX_API_KEY", "KIMI_API_KEY", "OLLAMA_API_KEY"]) {
-    assert.match(service, new RegExp(key));
-  }
-  assert.match(service, /config\.sops\.secrets\.minimax_api_key\.path/);
-  assert.match(service, /config\.sops\.secrets\.kimi_api_key\.path/);
-  assert.match(service, /config\.sops\.secrets\.ollama_api_key\.path/);
-  assert.doesNotMatch(
-    service,
-    /(?:MINIMAX|KIMI|OLLAMA)_API_KEY\s*=\s*["'][A-Za-z0-9_-]{16,}["']/,
-  );
   assert.doesNotMatch(service, /computer register|computer remove/);
 });
 

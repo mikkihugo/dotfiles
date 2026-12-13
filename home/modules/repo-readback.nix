@@ -17,7 +17,7 @@ in {
   # Weekly unpushed-work report. Forgejo is the only source of truth and
   # workstations are disposable: this lists what exists only on this machine
   # (unpushed commits, stashes, old uncommitted work, repos with no remote or a
-  # GitHub remote) so it can be pushed before a rebuild. No network; the only side effect is git status writing back a refreshed index.
+  # GitHub remote) so it can be pushed before a rebuild. No network, read-only (status runs with GIT_OPTIONAL_LOCKS=0).
   # Report: ~/.local/state/repo-readback/latest.tsv; one summary line in the
   # journal (`journalctl --user -u repo-readback`). See scripts/repo-readback.sh.
   home.file.".local/bin/repo-readback" = {

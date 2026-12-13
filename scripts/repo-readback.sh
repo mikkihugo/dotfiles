@@ -8,9 +8,10 @@
 #
 # Cheap by design: no fetch, no network. "Pushed" means reachable from an
 # existing remote-tracking ref of a non-GitHub remote, so the report is only as
-# fresh as the last fetch. Leaves worktree contents alone; `git status` may
-# write back its refreshed index (the one side effect, opt out with
-# REPO_READBACK_READONLY=1).
+# fresh as the last fetch. Read-only: status runs with GIT_OPTIONAL_LOCKS=0, so no
+# index.lock is taken in worktrees agents are committing in. Opt in with
+# REPO_READBACK_WRITE_INDEX=1 to let status write back its refreshed index (stops
+# stale-index worktrees re-hashing every run).
 #
 # Cost model: ref checks are once per repo (sequential, milliseconds). The
 # expensive part is `git status` per linked worktree (index refresh plus an
@@ -38,10 +39,11 @@ JOBS=${REPO_READBACK_JOBS:-8}
 [ "$JOBS" -ge 1 ] 2>/dev/null || JOBS=1
 
 export GIT_TERMINAL_PROMPT=0
-# status may write back its refreshed index (git skips this if the index is
-# locked). Without it a stale index (e.g. jj-managed worktrees) is re-hashed on
-# every run. REPO_READBACK_READONLY=1 forbids that.
-[ "${REPO_READBACK_READONLY:-0}" != 1 ] || export GIT_OPTIONAL_LOCKS=0
+# Read-only by default: status must not take index.lock in worktrees where agents
+# are committing. REPO_READBACK_WRITE_INDEX=1 lets status write back its refreshed
+# index (git skips it if locked), so a stale index (e.g. jj-managed worktrees) is
+# not re-hashed on every run.
+[ "${REPO_READBACK_WRITE_INDEX:-0}" = 1 ] || export GIT_OPTIONAL_LOCKS=0
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 git_() { timeout "$GIT_TIMEOUT" git "$@"; }
@@ -151,6 +153,7 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/repo-readback.XXXXXX") || exit 1
 mkdir "$work/out" "$work/run"
 pool_pid=""
+aborted=0
 trap 'rm -rf "$work"' EXIT
 now=$(date +%s)
 deadline=$((now + BUDGET))
@@ -176,7 +179,7 @@ unreadable() {
 declare -A seen=()
 partial=0
 # SIGTERM/INT: stop the pool, keep what was gathered.
-trap 'partial=1; [ -z "$pool_pid" ] || kill "$pool_pid" 2>/dev/null' TERM INT
+trap 'partial=1; aborted=1; [ -z "$pool_pid" ] || kill "$pool_pid" 2>/dev/null' TERM INT
 scanned=0
 n_unpushed=0 n_stash=0 n_noremote=0 n_github=0
 jobs_file="$work/jobs"
@@ -288,6 +291,8 @@ done <"$work/candidates"
 export RRB_WORK="$work" RRB_NOW="$now" RRB_DEADLINE="$deadline" \
 	REPO_READBACK_DIRTY_HOURS="$DIRTY_HOURS" REPO_READBACK_GIT_TIMEOUT="$GIT_TIMEOUT"
 self=$(realpath -e -- "$0" 2>/dev/null || printf '%s' "$0")
+# A signal during phase 1 must not start the pool.
+[ "$aborted" -eq 0 ] || : >"$jobs_file"
 tr '\n' '\0' <"$jobs_file" | xargs -0 -r -n 1 -P "$JOBS" "$self" --worktree &
 pool_pid=$!
 wait "$pool_pid"

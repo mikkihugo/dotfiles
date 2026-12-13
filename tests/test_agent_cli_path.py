@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/check-agent-cli-path.sh"
-TOOLS = "claude copilot cursor-agent grok droid kimi gemini goose vtcode kilocode".split()
+TOOLS = "claude copilot cursor-agent grok kimi gemini goose vtcode kilocode".split()
 GENERATION = os.environ.get("AGENT_CLI_TEST_GENERATION")
 SERVICE_GENERATION = os.environ.get("AGENT_CLI_TEST_SERVICE_GENERATION")
 MANAGED_MISE = os.environ.get("AGENT_CLI_TEST_MISE")
@@ -539,91 +539,6 @@ esac''',
             "goose:https://llm-gateway.svc/v1:example",
             "vtcode:http://llm-gateway.svc/v1:--provider openai --model auto-glm --api-key-env OPENAI_API_KEY example",
         ])
-
-    @unittest.skipUnless(GENERATION, "requires a built activation package")
-    def test_generated_droid_keeps_legacy_until_mise_can_launch(self):
-        files = Path(GENERATION) / "home-files"
-        droid = files / ".local/bin/droid"
-        self.assertTrue(droid.samefile(files / self.agents.relative_to(self.home) / "droid"))
-        self.executable(self.npm / "droid", 'echo "npm:$OTEL_SERVICE_NAME:$*"')
-        self.executable(
-            self.local / "mise",
-            '\n'.join((
-                'candidate="$HOME/.local/share/mise/installs/npm-droid/1/bin/droid"',
-                'case "$1" in',
-                'install)',
-                '  [ "${OFFLINE:-}" != 1 ] || exit 1',
-                '  install -Dm755 "$HOME/ready-droid" "$candidate" ;;',
-                'which) printf "%s\\n" "$candidate" ;;',
-                'esac',
-            )),
-        )
-        args = ("daemon", "--remote-control")
-        expected = "npm:factory-droid:daemon --remote-control\n"
-        result = self.run_launcher(droid, *args)
-        self.assert_ok(result)
-        self.assertEqual(result.stdout, expected)
-        candidate = self.installs / "npm-droid/1/bin/droid"
-        self.executable(candidate, "exit 127")
-        result = self.run_launcher(droid, *args)
-        self.assert_ok(result)
-        self.assertEqual(result.stdout, expected)
-        result = self.refresh(OFFLINE="1")
-        self.assert_ok(result)
-        self.assertIn("refresh failed", result.stderr)
-        result = self.run_launcher(droid, *args)
-        self.assert_ok(result)
-        self.assertEqual(result.stdout, expected)
-
-        (self.npm / "droid").unlink()
-        candidate.unlink()
-        self.executable(self.home / "ready-droid", 'echo "mise:$OTEL_SERVICE_NAME:$*"')
-        self.assert_ok(self.refresh())
-        result = self.run_launcher(droid, *args)
-        self.assert_ok(result)
-        self.assertEqual(result.stdout, "mise:factory-droid:daemon --remote-control\n")
-
-    @unittest.skipUnless(GENERATION, "requires a built activation package")
-    def test_generated_droid_executes_version_that_passed_its_launch_check(self):
-        droid = Path(GENERATION) / "home-files/.local/bin/droid"
-        install = self.installs / "npm-droid"
-        self.executable(
-            self.local / "mise",
-            'printf "%s/.local/share/mise/installs/npm-droid/latest/bin/droid\n" "$HOME"',
-        )
-        self.executable(install / "2/bin/droid", "echo unverified")
-        self.executable(
-            install / "1/bin/droid",
-            'if [ "$1" = --version ]; then\n'
-            '  ln -sfn 2 "$HOME/.local/share/mise/installs/npm-droid/latest"\n'
-            'else echo verified; fi',
-        )
-        (install / "latest").symlink_to("1")
-        result = self.run_launcher(droid, "daemon", "--remote-control")
-        self.assert_ok(result)
-        self.assertEqual(result.stdout, "verified\n")
-
-    @unittest.skipUnless(GENERATION, "requires a built activation package")
-    def test_generated_droid_recovers_from_a_broken_mise_upgrade(self):
-        droid = Path(GENERATION) / "home-files/.local/bin/droid"
-        install = self.installs / "npm-droid"
-        self.executable(
-            self.local / "mise",
-            '[ "${NO_SELECTION:-}" != 1 ] || exit 1\n'
-            'printf "%s/.local/share/mise/installs/npm-droid/latest/node_modules/.bin/droid\n" "$HOME"',
-        )
-        for version in ("1.9", "1.10"):
-            self.executable(
-                install / version / "node_modules/.bin/droid",
-                f'echo "{version}:$OTEL_SERVICE_NAME:$*"',
-            )
-        self.executable(install / "2/node_modules/.bin/droid", "exit 126")
-        (install / "latest").symlink_to("2")
-        for no_selection in ("0", "1"):
-            with self.subTest(no_selection=no_selection):
-                result = self.run_launcher(droid, "daemon", "--remote-control", NO_SELECTION=no_selection)
-                self.assert_ok(result)
-                self.assertEqual(result.stdout, "1.10:factory-droid:daemon --remote-control\n")
 
     @unittest.skipUnless(GENERATION, "requires a built activation package")
     def test_generated_cursor_agent_and_agent_share_telemetry_and_fallback(self):

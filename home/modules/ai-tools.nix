@@ -504,16 +504,15 @@
     ${execAgentCli "cursor-agent"}
   '';
 
+  # Droid is a plain npm global (~/.npm-global/bin/droid) that updates itself,
+  # so the wrapper only adds telemetry identity and execs it. mise and Home
+  # Manager never pin or upgrade it.
   droidEntrypoint = pkgs.writeShellScript "droid" ''
     set -euo pipefail
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="factory-droid"
-    ${resolveAgentCli "droid"}
-    ${checkAgentLaunch}
-    ${useRetainedAgent "npm-droid" [''"$version_dir/node_modules/.bin/droid"'' ''"$version_dir/bin/droid"'']}
-    ${useLegacyAgent [''"$HOME/.npm-global/bin/droid"'']}
-    ${execAgentCli "droid"}
+    exec "$HOME/.npm-global/bin/droid" "$@"
   '';
 
   # Keep the pnpm-managed OpenCode behind the same telemetry and Exa wrapper

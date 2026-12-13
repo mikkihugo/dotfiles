@@ -71,7 +71,6 @@ azure-cli = "latest"
 "github:openclaw/gogcli" = "latest"
 ollama = "latest"
 cursor-agent = "latest"
-"npm:droid" = "latest"
 # jcode: managed by CI deploy + auto-deploy timer (~/.jcode/server/jcode), not mise.
 
 [env]

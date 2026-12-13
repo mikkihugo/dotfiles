@@ -586,7 +586,8 @@ test("Droid Remote Control owns the daemon lifecycle on every host", async () =>
   assert.match(service, /systemd\.user\.services\.droid-remote-control/);
   assert.doesNotMatch(service, /lib\.mkIf/);
   assert.match(service, /ExecStart\s*=\s*"\$\{droidBin\} daemon --remote-control"/);
-  assert.match(service, /"%h\/\.local\/bin\/droid"/);
+  assert.match(service, /droidBin = "%h\/\.local\/bin\/droid"/);
+  assert.match(service, /npm install -g droid/);
   assert.match(service, /"%h\/\.factory\/computer\.json"/);
   // Factory never wakes an offline Remote Control computer, so the daemon
   // must come back after any exit, with a start limit against restart loops.

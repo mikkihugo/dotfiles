@@ -1,7 +1,7 @@
 """Behaviour of the Shared Agent Board enrolment and hook merge.
 
 Purpose: after activation every enrolled client (Codex, Claude, Factory,
-Cursor, Opencode, Kimi) reaches the one board through the bridge, and a job
+Cursor, Opencode, Kimi, Muse) reaches the one board through the bridge, and a job
 posts "started" and "finished" lifecycle messages. These checks fail when
 Cursor enrolment is not idempotent, when the adapter does not hand its
 arguments to the bridge, or when the hook merge duplicates, drops or follows
@@ -185,6 +185,45 @@ class ConfigureTest(unittest.TestCase):
         self.assertEqual(cursor["version"], 1)
         self.assertEqual(cursor["hooks"]["beforeSubmitPrompt"], [{"command": f"{self.hook} cursor started"}])
 
+    def muse_settings(self, **extra):
+        path = self.home / ".config/muse/settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"schema_version": 1, "contributor_mode_enabled": False, **extra}))
+        return path
+
+    def test_muse_gets_the_board_server_and_keeps_its_other_settings(self):
+        muse = self.muse_settings(mcpServers={"other": {"command": "x"}})
+        self.assertEqual(self.configure().returncode, 0)
+        first = muse.read_bytes()
+        self.assertEqual(self.configure().returncode, 0)
+        self.assertEqual(muse.read_bytes(), first)
+        data = json.loads(first)
+        self.assertIs(data["contributor_mode_enabled"], False)
+        self.assertEqual(data["schema_version"], 1)
+        self.assertEqual(data["mcpServers"]["other"], {"command": "x"})
+        self.assertEqual(data["mcpServers"]["shared_agent_board"], {
+            "command": sys.executable,
+            "args": [str(self.state / "adapter.py"), "--client", "muse", "--state-dir", str(self.state)],
+            "type": "stdio",
+        })
+        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "muse"))
+        self.assertEqual(json.loads((self.state / "participants.json").read_text())["clients"]["muse"], member)
+        self.assertIn('"muse"', (self.state / "adapter.py").read_text())
+
+    def test_muse_settings_are_not_created_when_muse_has_none(self):
+        self.assertEqual(self.configure().returncode, 0)
+        self.assertFalse((self.home / ".config/muse").exists())
+
+    def test_malformed_muse_settings_do_not_leave_partial_enrollment(self):
+        muse = self.muse_settings()
+        muse.write_text("{malformed")
+        participants = self.state / "participants.json"
+        before = participants.read_bytes()
+        self.assertNotEqual(self.configure().returncode, 0)
+        self.assertEqual(muse.read_text(), "{malformed")
+        self.assertEqual(participants.read_bytes(), before)
+        self.assertFalse((self.state / "adapter.py").exists())
+
     def test_symlinked_settings_are_refused_and_left_alone(self):
         target = self.home / "elsewhere.json"
         target.write_text("{}\n")
@@ -290,6 +329,11 @@ class BridgeSourceTest(unittest.TestCase):
         self.assertIn('"XDG_STATE_HOME"', source)
         self.assertIn('"HOME"', source)
 
+
+    def test_bridge_accepts_every_client_the_adapter_lists(self):
+        source = (BOARD_DIR / "src/main.rs").read_text()
+        for client in ("codex", "claude", "grok", "opencode", "factory", "cursor", "muse"):
+            self.assertIn(f'"{client}",', source)
 
     def test_bridge_is_built_from_the_committed_lock_without_ifd(self):
         activation = ACTIVATION.read_text()

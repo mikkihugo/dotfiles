@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enroll the Cursor client without changing the existing board or restarting it."""
+"""Enroll a client (Cursor by default, Muse too) without changing the existing board or restarting it."""
 
 import argparse
 from contextlib import closing
@@ -13,22 +13,23 @@ import uuid
 CLIENT = "cursor"
 
 
-def enroll(state):
-    """Publish the Cursor binding only after the stable member is in the registry."""
+def enroll(state, client=CLIENT):
+    """Publish a client binding only after the stable member is in the registry."""
     path = state / "participants.json"
     if path.is_symlink():
         raise ValueError(f"refusing to enroll through symlink: {path}")
     participants = json.loads(path.read_text())
     board = participants["board"]
-    member = str(uuid.uuid5(uuid.UUID(board), CLIENT))
-    member_path = f"/root/{CLIENT}"
-    existing = participants["clients"].get(CLIENT)
+    label = client.capitalize()
+    member = str(uuid.uuid5(uuid.UUID(board), client))
+    member_path = f"/root/{client}"
+    existing = participants["clients"].get(client)
     if existing is not None and existing != member:
-        raise ValueError("a different Cursor identity is already enrolled")
+        raise ValueError(f"a different {label} identity is already enrolled")
     # The board authorises a caller by its participant row in the board's own
     # registry (state_5.sqlite: a `threads` row under the board root plus a
     # `thread_spawn_edges` edge). participants.json only maps a client to that
-    # row, so enrolling Cursor needs the registry write; without it the bridge
+    # row, so enrolling a client needs the registry write; without it the bridge
     # would send a thread id the board does not know. The write is guarded:
     # it runs under BEGIN IMMEDIATE, refuses a registry whose root is not this
     # board, and publishes the binding only after the row is confirmed.
@@ -53,9 +54,9 @@ def enroll(state):
             (member_path,),
         ).fetchmany(2)
         if found != [(member, board)]:
-            raise ValueError("Cursor participant is not an unambiguous member of this board")
+            raise ValueError(f"{label} participant is not an unambiguous member of this board")
     if existing is None:
-        participants["clients"][CLIENT] = member
+        participants["clients"][client] = member
         with tempfile.NamedTemporaryFile(mode="w", dir=state, prefix=".participants-", delete=False) as pending:
             temporary = Path(pending.name)
             try:
@@ -66,7 +67,7 @@ def enroll(state):
                 os.replace(temporary, path)
             finally:
                 temporary.unlink(missing_ok=True)
-    print(f"Board {board}, Cursor participant {member} ({member_path})")
+    print(f"Board {board}, {label} participant {member} ({member_path})")
 
 
 def main():

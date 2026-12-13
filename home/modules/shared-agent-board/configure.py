@@ -69,6 +69,23 @@ def merged_hooks(path, client, cursor=False):
     return json.dumps(data, indent=2) + "\n"
 
 
+def merged_muse(path, adapter):
+    """Add only the board server to Muse settings; every other key is kept."""
+    check_destination(path)
+    data = json.loads(path.read_text())
+    if not isinstance(data, dict):
+        raise ValueError(f"not a JSON object: {path}")
+    servers = data.setdefault("mcpServers", {})
+    if not isinstance(servers, dict):
+        raise ValueError(f"mcpServers is not an object: {path}")
+    servers["shared_agent_board"] = {
+        "command": sys.executable,
+        "args": [str(adapter), "--client", "muse", "--state-dir", str(state)],
+        "type": "stdio",
+    }
+    return json.dumps(data, indent=2) + "\n"
+
+
 if state.is_dir() and (state / "participants.json").is_file():
     with (state / ".enrollment.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -82,15 +99,23 @@ if state.is_dir() and (state / "participants.json").is_file():
             )
         ]
         adapter_path = state / "adapter.py"
+        # Muse owns its settings file; merge only when Muse has created it.
+        muse_path = home / ".config/muse/settings.json"
+        muse_update = (
+            (muse_path, merged_muse(muse_path, adapter_path)) if muse_path.exists() else None
+        )
         check_destination(adapter_path)
         enroll(state)
+        enroll(state, "muse")
         # Keep the mutable board directory and its existing DB, token, and relay.
         adapter = (
             "import os, sys\n"
-            'CLIENTS = ("codex", "claude", "grok", "opencode", "factory", "cursor")\n'
+            'CLIENTS = ("codex", "claude", "grok", "opencode", "factory", "cursor", "muse")\n'
             'REMOTE_CLIENT = "codex_remote"\n'
             f"if __name__ == '__main__':\n    os.execv({str(bridge)!r}, [{str(bridge)!r}, *sys.argv[1:]])\n"
         )
         replace(adapter_path, adapter)
         for path, text in hook_updates:
             replace(path, text)
+        if muse_update is not None:
+            replace(*muse_update)

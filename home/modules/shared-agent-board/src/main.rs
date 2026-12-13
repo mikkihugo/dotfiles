@@ -101,6 +101,7 @@ async fn run() -> anyhow::Result<()> {
         "factory",
         "cursor",
         "kimi",
+        "muse",
         "codex_remote",
     ]
     .contains(&client.as_str())

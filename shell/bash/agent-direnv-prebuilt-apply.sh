@@ -38,10 +38,10 @@ _agent_direnv_prebuilt_dates_ok() {
 }
 
 # Lane-keyed CARGO_TARGET_DIR and direnv_layout_dir after a canonical dump applies
-# to a different checkout path (bind-in-publisher; see Engine ADR se-direnv-workspace-bind).
+# to a different checkout path (bind-in-publisher; see Engine ADR engine-direnv-workspace-bind).
 _agent_direnv_bind_engine_workspace() {
 	local root="$1"
-	local bind_script="$root/.nix/se-direnv-bind-workspace.sh"
+	local bind_script="$root/.nix/engine-direnv-bind-workspace.sh"
 	[ -f "$bind_script" ] || return 0
 	# shellcheck disable=SC1090
 	. "$bind_script" "$root"

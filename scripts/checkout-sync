@@ -48,7 +48,7 @@ def notify(path: Path, action: str):
     cmd = ["repo", "coord", "post", "--type", "blocker", "--recipient", "claude-fbe0939f",
            "--body", f"checkout-sync: {path} remains {action}; manual review required"]
     try:
-        subprocess.run(cmd, cwd=engine, env={**os.environ, "SE_SWARM_IDENTITY": os.environ.get("SE_SWARM_IDENTITY", "codex-01a14a62")},
+        subprocess.run(cmd, cwd=engine, env={**os.environ, "ENGINE_SWARM_IDENTITY": os.environ.get("ENGINE_SWARM_IDENTITY", "codex-01a14a62")},
                        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except OSError:
         pass

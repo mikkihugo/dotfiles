@@ -46,7 +46,7 @@
     cd -- "$root" || exit 1
     out=""
     for attempt in 1 2 3; do
-      out=$(env DIRENV_LOG_FORMAT= JCODE_DIRENV_LOCK_TIMEOUT_S=540 SE_DIRENV_LOCK_TIMEOUT_SECONDS=540 "${pkgs.direnv}/bin/direnv" export bash)
+      out=$(env DIRENV_LOG_FORMAT= JCODE_DIRENV_LOCK_TIMEOUT_S=540 ENGINE_DIRENV_LOCK_TIMEOUT_SECONDS=540 "${pkgs.direnv}/bin/direnv" export bash)
       [ -n "$out" ] && break
       sleep 45
     done

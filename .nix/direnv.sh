@@ -3,7 +3,7 @@
 # Consumer: .envrc — remote builds default (max-jobs from builders-nix-config.json).
 # Contract: Thin wrapper around nix/cache/org-nix-config.sh; data owner is Engine.
 
-_se_org_nix_activate() {
+_engine_org_nix_activate() {
   local root="${REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT:-${SINGULARITY_ENGINE_ROOT:-}}"
   if [[ -z "$root" || ! -f "$root/nix/cache/org-nix-config.sh" ]]; then
     for root in "${HOME}/code/singularity-engine" "/home/mhugo/code/singularity-engine"; do
@@ -28,4 +28,4 @@ _se_org_nix_activate() {
     REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$root" REPOSITORY_MANAGER_ORG_NIX_CONFIG_ROOT="$root" repository_manager_org_nix_config_activate || return $?
   fi
 }
-_se_org_nix_activate
+_engine_org_nix_activate

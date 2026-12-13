@@ -35,8 +35,8 @@ async function scan(files, baseline) {
 }
 
 function hookScan(files, baseline) {
-  const gitBin = process.env.SE_GIT_BIN;
-  assert.ok(gitBin?.startsWith("/"), "fixture requires the Nix-pinned SE_GIT_BIN");
+  const gitBin = process.env.ENGINE_GIT_BIN;
+  assert.ok(gitBin?.startsWith("/"), "fixture requires the Nix-pinned ENGINE_GIT_BIN");
   return spawnSync(
     "detect-secrets-hook",
     [

@@ -168,3 +168,26 @@ retain strict admission. See
 This repository does not ship a GPU worker Home Manager module. Do not
 propose embedding-worker / inference-fabric workloads on mikki-laptop
 (aarch64, no GPU).
+
+## Shared devbox and checks
+
+The devbox is shared by many agent sessions. Keep these rules.
+
+- **Hydra proves builds and checks.** Push, then read the `hydra/pr` status.
+  Never run a full `nix flake check` (with or without `--no-build`) or any
+  whole-flake or whole-host sweep on the devbox. Locally, check only the single
+  attribute you changed.
+- **Every local nix eval or build on the devbox goes through
+  `~/scratch/devbox-eval.sh <cmd>`.** It holds a devbox-wide 2-slot flock and
+  runs niced. Run only one at a time per lane, and cancel queued proof jobs that
+  Hydra already covers.
+- **Send bulk edits to free models first:** Muse (`muse exec`, run from a
+  scratch dir, never inside a read-only canonical checkout) or
+  `claude-9router -p`. The Claude agent reviews every diff and runs the gates.
+  Never put secrets in their prompts.
+- **Before any merge, check the full diff.** `git diff --name-status
+  origin/main...<head>` must list only in-scope files, and no touched file may
+  equal its blob from before a main commit of the last 2 days (#4594 reverted
+  #4576 and #4415 this way).
+- No cargo locally. No Python; use Go or shell. No `--no-verify`. No aliases
+  when renaming commands.

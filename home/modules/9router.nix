@@ -16,8 +16,9 @@
 # (flake input `ninerouter`, Hydra-built). That fork carries the local
 # Ollama Cloud, MiniMax, subscription-metadata and tunnel fixes in source, so
 # the npm-bundle patch scripts that used to run as ExecStartPre are gone.
-# Moving the `ninerouter` pin in flake.lock moves the running gateway; the
-# unit is not restarted by a switch (X-RestartIfChanged = false).
+# The input URL names a commit, so moving the gateway means editing that rev
+# in flake.nix and relocking; the unit is not restarted by a switch
+# (X-RestartIfChanged = false).
 # What tests should verify: the unit exists only on the devbox, helper scripts
 # are installed executable, ExecStart runs the pinned package, and the unit
 # has no tunnel start step.
@@ -98,7 +99,8 @@ in {
       };
       Service = {
         Type = "simple";
-        WorkingDirectory = "%h/.local/share/9router";
+        # "-": a missing directory must not stop the gateway (nothing here is managed).
+        WorkingDirectory = "-%h/.local/share/9router";
         Environment = [
           "PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"
           "NODE_ENV=production"

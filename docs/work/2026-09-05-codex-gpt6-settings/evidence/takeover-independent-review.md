@@ -23,6 +23,7 @@ No remaining concrete code findings in the reviewed settings, startup dispatch, 
 No Home Manager activation, live Codex runtime acceptance, publication or remote readback performed. Source-only settings match the supplied purpose contract; live config is expressly untouched. Full gate is being run by the owning worker. This review does not turn proposed Work Decision state into authorization.
 
 ## Reviewed byte bindings
+
 config/codex/config.toml sha256=fecfa69bcec6b1ae5e2a3ebc41dbcfcc61c5846b710fc27427fcb25fb3e6dce4
 config/codex/shared-preferences.toml sha256=175a662b64d81e9e196d2003f8385e2f4fbd312c3563096bf51ba1c7e8f2411c
 scripts/codex-preferences sha256=6204790c7c9771175c920623e8557ac969f236083c038eaa8a8f0c964c44547a

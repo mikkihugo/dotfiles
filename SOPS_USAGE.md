@@ -66,6 +66,7 @@ SOPS will automatically encrypt these files:
 ### `~/.dotfiles/secrets/api-keys.yaml`
 
 Contains:
+
 - LLM-MUX API key and base URL
 - Loaded automatically in bashrc
 - Exports: `$OPENAI_API_KEY`, `$ANTHROPIC_API_KEY`, etc.
@@ -73,11 +74,13 @@ Contains:
 ## Adding New Secrets
 
 1. Edit the encrypted file:
+
    ```bash
    sops ~/.dotfiles/secrets/api-keys.yaml
    ```
 
 2. Add your secrets in YAML format:
+
    ```yaml
    github:
      token: "ghp_..."
@@ -131,6 +134,7 @@ source ~/.dotfiles/shell/bash/bashrc
 ### Edit fails
 
 Make sure `$EDITOR` is set:
+
 ```bash
 export EDITOR=nano  # or vim, code, etc.
 ```
@@ -216,8 +220,6 @@ sf:
     MINIMAX_API_KEY: ...
     MISTRAL_API_KEY: ...
     OLLAMA_API_KEY: ...                  # provider "ollama-cloud"
-    OPENCODE_API_KEY: ...                # provider "opencode"
-    OPENCODE_GO_API_KEY: ...             # provider "opencode-go"
     OPENROUTER_API_KEY: ...              # OpenRouter key; sf policy restricts to :free models
     TAVILY_API_KEY: ...                  # consumed by sf search tools
     XIAOMI_API_KEY: ...
@@ -244,8 +246,6 @@ spend limit for `:free` models.
 look up the exact name there — for example:
 
 - provider `kimi-coding` → env var `KIMI_API_KEY` (NOT `KIMI_CODE_API_KEY`)
-- provider `opencode` → env var `OPENCODE_API_KEY`
-- provider `opencode-go` → env var `OPENCODE_GO_API_KEY`
 - provider `google` → env var `GEMINI_API_KEY`
 - models.dev provider `google` → env vars `GOOGLE_GENERATIVE_AI_API_KEY`,
   `GEMINI_API_KEY`; sf accepts both and prefers `GEMINI_API_KEY` if both are set

@@ -9,6 +9,7 @@ Scope: /srv/infra (operator-owned; agent cannot write this directly — this run
 Before this change, Grafana and Loki were operator-documented capability contracts in `mcp-fleet/shims/{grafana,loki}/instructions.md` and the Go implementations existed in `mcp-fleet/main.go` (`registerGrafana`, `registerLoki`) — but no `Deployment/mcp-fleet-grafana` or `Deployment/mcp-fleet-loki` existed in the cluster, and `centralcloud-mcp-gateway`'s `MCP_ROUTER_UPSTREAMS` did not list them. Result: `mcp_catalog_search(query="grafana")` and `mcp_catalog_search(query="loki")` returned nothing; agents had no MCP surface for Grafana alerts/dashboards/annotations or LogQL.
 
 After this change:
+
 - Two new Deployments (`loki-mcp`, `grafana-mcp`) in `centralcloud-mcp` namespace, each running the shared `centralcloud-mcp-fleet` image with a different `MCP_SHIM` env var.
 - Two Services exposing `:8000` (loki) and `:8000` (grafana) with path `/mcp`.
 - `MCP_ROUTER_UPSTREAMS` updated to include `loki` and `grafana` keys.
@@ -319,46 +320,57 @@ If not already provisioned:
 1. In Grafana UI (`https://grafana.admin.centralcloud.net/org/serviceaccounts`), create a service account with role `Viewer` + `Annotations Editor`.
 2. Mint an API key.
 3. Store in OpenBao:
-   ```
+
+   ```bash
    bao kv put kv/grafana-mcp api_key="glsa_xxxxxxxxxxxx"
    ```
+
 4. Confirm ExternalSecret syncs within 1h:
-   ```
+
+   ```bash
    kubectl -n centralcloud-mcp get externalsecret grafana-mcp-secret -o yaml
    kubectl -n centralcloud-mcp get secret grafana-mcp-secret -o jsonpath='{.data.api_key}' | base64 -d
    ```
+
    Should yield the token bytes (not empty).
 
 ## Verification (operator, post-deploy)
 
 1. **Pods ready**:
-   ```
+
+   ```bash
    kubectl -n centralcloud-mcp get pods -l 'app.kubernetes.io/name in (loki-mcp,grafana-mcp)'
    # expect: loki-mcp-xxx 1/1 Running, grafana-mcp-xxx 1/1 Running
    ```
 
 2. **Services have endpoints**:
-   ```
+
+   ```bash
    kubectl -n centralcloud-mcp get endpoints loki-mcp grafana-mcp
    # both should show at least one endpoint
    ```
 
 3. **Gateway configmap picks up the new upstreams** (after Flux reconcile + rollout):
-   ```
+
+   ```bash
    kubectl -n centralcloud-mcp exec deploy/centralcloud-mcp-gateway -- \
      sh -c 'echo "$MCP_ROUTER_UPSTREAMS" | tr , "\n" | grep -E "^(loki|grafana)="'
    ```
+
    Expect two lines, one each for `loki=...` and `grafana=...`.
 
 4. **Catalog surfaces the tools** (agent-side after Flux reconcile):
-   ```
+
+   ```bash
    mcp_catalog_search(query="grafana") | head -3
    mcp_catalog_search(query="loki")    | head -3
    ```
+
    Expect non-empty results listing the registered tools.
 
 5. **End-to-end smoke** (operator or agent with ccgw access):
-   ```
+
+   ```bash
    # Loki smoke
    curl -s -X POST http://centralcloud-mcp-gateway.centralcloud-mcp.svc:8000/mcp \
      -H 'Content-Type: application/json' \
@@ -369,6 +381,7 @@ If not already provisioned:
      -H 'Content-Type: application/json' \
      -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"grafana.list_datasources"}}' | jq
    ```
+
    Expect valid JSON-RPC responses with non-error results.
 
 ## Rollback

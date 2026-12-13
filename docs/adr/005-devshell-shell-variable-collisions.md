@@ -13,7 +13,7 @@ short, generic-word variable names in the calling shell.
 
 Measured in a clean environment (`env -i`, this repo's worktree):
 
-```
+```text
 name=nix-shell-env
 out=/home/mhugo/.dotfiles-worktrees/<wt>/outputs/out
 system=x86_64-linux

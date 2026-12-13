@@ -138,6 +138,44 @@ in {
       force = true;
     };
 
+    # Specialty roles. Each targets a model chosen for a measured specialty,
+    # not for general quality:
+    #   bug-hunter          Kimi K3.1 Pro       highest bug-finding recall
+    #   specialist-reviewer Amazon Ergo         largest gain from specialist lenses
+    #   security-specialist Mistral Large 4     exploitability and patching
+    #   hard-case-validator Qwen 4 Max          step-by-step contested verdicts
+    #   quick-reviewer      GLM-5.3 Flash       cheapest high-confidence second pass
+    #   long-horizon-executor LongCat 2.5       long multi-step execution in a repo
+    ".factory/droids/bug-hunter.md" = {
+      source = ../../config/factory/droids/bug-hunter.md;
+      force = true;
+    };
+
+    ".factory/droids/specialist-reviewer.md" = {
+      source = ../../config/factory/droids/specialist-reviewer.md;
+      force = true;
+    };
+
+    ".factory/droids/security-specialist.md" = {
+      source = ../../config/factory/droids/security-specialist.md;
+      force = true;
+    };
+
+    ".factory/droids/hard-case-validator.md" = {
+      source = ../../config/factory/droids/hard-case-validator.md;
+      force = true;
+    };
+
+    ".factory/droids/quick-reviewer.md" = {
+      source = ../../config/factory/droids/quick-reviewer.md;
+      force = true;
+    };
+
+    ".factory/droids/long-horizon-executor.md" = {
+      source = ../../config/factory/droids/long-horizon-executor.md;
+      force = true;
+    };
+
     ".local/share/applications/mynt-receipts.desktop" = {
       executable = true;
       force = true;

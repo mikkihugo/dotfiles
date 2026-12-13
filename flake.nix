@@ -16,12 +16,12 @@
 
   nixConfig = {
     extra-substituters = [
-      "https://cache.centralcloud.com/default"
+      "https://hydra.svc"
       "https://nix-community.cachix.org"
       "https://cache.numtide.com"
     ];
     extra-trusted-public-keys = [
-      "default:ESyvaQTiq681JA0iaH5tsQWS+R5qqJUVdVY1OXbi9to="
+      "hydra-cache-1:UcV4U/3FzNHzGdTvv22nEF4+j7MA9gCuzJxw1dkOgVs="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
     ];
@@ -91,6 +91,16 @@
       flake = false;
     };
 
+    # crate2nix 0.15.0, for Rust crates built from their own Cargo.lock with
+    # the upstream IFD helper (tools.nix `appliedCargoNix`). It is a
+    # source-only input: the flake output `lib.tools` is exactly this file
+    # called with pkgs.callPackage, and importing the source avoids locking
+    # crate2nix's own dev inputs. Nothing is committed as a Cargo.nix.
+    crate2nix = {
+      url = "github:nix-community/crate2nix/7c33e664668faecf7655fa53861d7a80c9e464a2"; # 0.15.0
+      flake = false;
+    };
+
     # Home Manager release branch follows the matching nixpkgs release.
     home-manager = {
       # master is release 26.11 (pre-branch); move to release-26.11 once it is cut.
@@ -134,6 +144,7 @@
     nixpkgs-unstable,
     nixpkgs-jujutsu,
     nixpkgs-direnv,
+    crate2nix,
     home-manager,
     sops-nix,
     flake-utils,
@@ -159,7 +170,7 @@
     # would replace Home Manager's extended lib and drop lib.hm).
     sourceOverlay = _final: prev: {lib = import ./nix/lib/source-lib.nix prev.lib;};
     specialArgs = {
-      inherit sops-nix llm-agents;
+      inherit sops-nix llm-agents crate2nix;
     };
 
     # Single nixpkgs per system, shared across the outputs below. Re-using
@@ -403,6 +414,28 @@
                 python source/tests/test_codex_instructions.py
                 touch "$out"
               '';
+            # Factory droid roles: every droid must name a model id that
+            # exists, must be linked by home/modules/files.nix, and must carry
+            # the shared Coordination rules. A droid pointing at an undefined
+            # id does not error; Droid falls back to the default model.
+            factory-droid-roles =
+              pkgs.runCommand "factory-droid-roles-test" {
+                nativeBuildInputs = [pkgs.python3];
+              } ''
+                cp -r ${./.} source
+                chmod -R u+w source
+                python source/tests/test_factory_droid_roles.py
+                touch "$out"
+              '';
+            shared-agent-board =
+              pkgs.runCommand "shared-agent-board-test" {
+                nativeBuildInputs = [pkgs.python3];
+              } ''
+                cp -r ${./.} source
+                chmod -R u+w source
+                python source/tests/test_shared_agent_board.py
+                touch "$out"
+              '';
             format =
               pkgs.runCommand "dotfiles-format-check-${sys}" {
                 src = lib.cleanSource ./.;
@@ -410,6 +443,19 @@
               } ''
                 cd "$src"
                 alejandra --check .
+                touch $out
+              '';
+            # Markdown structure: the same markdownlint-cli2 the lefthook
+            # pre-commit hook runs, over every tracked Markdown file. The
+            # rule set lives in .markdownlint-cli2.jsonc (root) and
+            # config/.markdownlint.jsonc (instruction fragments).
+            markdownlint =
+              pkgs.runCommand "dotfiles-markdownlint-check-${sys}" {
+                src = lib.cleanSource ./.;
+                buildInputs = [pkgs.markdownlint-cli2];
+              } ''
+                cd "$src"
+                markdownlint-cli2 "**/*.md"
                 touch $out
               '';
             statix-check =
@@ -526,6 +572,7 @@
           ssh-to-age # derive age public key from SSH ed25519 key
           shellcheck # lint shell scripts
           shfmt # format shell scripts
+          markdownlint-cli2 # Markdown structure linter (same gate as the flake check)
         ];
 
         shellHook = ''

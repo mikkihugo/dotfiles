@@ -24,6 +24,7 @@ Evidence is executable (test, command, metric, repro, live-state check, or
 state, command results, API behavior, or successful verification.
 
 ADR-0000 lifecycle:
+
 1. Capture bounded intent.
 2. Translate it into a PurposeContract/PDD.
 3. Research missing context and expose assumptions.

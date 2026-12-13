@@ -1,9 +1,10 @@
 # Model matrix
 
-Last updated: 2026-10-11 (claude-fbe0939f). Living file. Prices from models.dev cache 2026-09-27
-unless noted (d=1 stale/single-source). Operator decisions: GLM-5.3-Express = GLM-5.3-Flash;
+Last updated: 2026-12-10 (agent read of the live catalog and meters). Living file.
+Prices from models.dev cache 2026-09-27 unless noted (d=1 stale/single-source).
+Operator decisions: GLM-5.3-Express = GLM-5.3-Flash;
 Grok = 4.7 (not grok-build); all subscriptions usable by towers (no ToS gating);
-failover for the current towers stays MiniMax coding-plan ↔ backup until the role table below is applied.
+the droid role table below is the applied routing for the fourteen Factory droids.
 
 ## Model facts
 
@@ -34,6 +35,7 @@ Vendor-reported numbers are d=2. Sources disagree (DS V4.1-Flash: TB2.1 90.6 but
 Falsifier: our own bake-off (same tasks, pass rate per $) reorders it.
 
 ### Top models
+
 | # | Model | Evidence | Note |
 |---|---|---|---|
 | 1 | Claude Opus 5.5 | SWE-Pro 89.9 (vendor) | strongest coder; Claude Max / API |
@@ -46,6 +48,7 @@ Falsifier: our own bake-off (same tasks, pass rate per $) reorders it.
 | ? | DeepSeek V4-Pro, MiMo V2.6-Pro, Muse Spark 1.3, Gemini 3.8 Flash | little or no data | unranked |
 
 ### Flash tier
+
 | # | Model | Evidence | Note |
 |---|---|---|---|
 | 1 | GLM-5.3-Flash | AA 57 (≈ K3 at max!) | best flash; scouts, verify, even review |
@@ -82,12 +85,14 @@ There, blend tells you which quota to spend first.
 | F6 | MiMo V2.6-Flash | 0.14 / 0.28 / 0.003 | 0.055 | – | – | – | – | – | – |
 
 Token verbosity changes the real cost per task:
+
 - GLM-5.3 at max uses ~2.4× median tokens.
 - DS V4.1-Flash uses ~1.8× median.
 - K3 at low effort uses ~15× fewer tokens than at max, so K3-low costs ≈ GLM-5.3 per task for AA 47.
 - Grok 4.7 at xhigh is verbose. GPT-6 Astra is very lean, which partly offsets its high list price.
 
 Readout:
+
 - **Value leaders:** GLM-5.3-Flash and GPT-6 Luna, near-top scores at flash prices.
 - **Workhorse:** MiniMax M3, best SWE-Pro per $ among the tops.
 - **Best top for $:** GLM-5.3 (AA/$ 68), then Qwen3.8-Max.
@@ -112,6 +117,7 @@ List $/1M in/out is the cheapest common list price in the models.dev cache (2026
 S = scout / verify / compaction, M = worker, L = reviewer / research, XL = architect / hard bug.
 
 ### GLM (Z.ai)
+
 | Model | Config ids today | List $/1M | Ctx | Class | Note |
 |---|---|---|---|---|---|
 | GLM-5.3 | opencode-go, opencode, deepinfra, ollama-cloud, qwencloud | 0.9/4 (DI) – 1.4/4.4 | 1M | L | flagship; verbose at max |
@@ -121,6 +127,7 @@ S = scout / verify / compaction, M = worker, L = reviewer / research, XL = archi
 | GLM-5.2 | opencode-go, opencode, deepinfra, ollama-cloud, qwencloud | 0.75/2.4 | 1M | M | cheaper previous flagship |
 
 ### DeepSeek
+
 | Model | Config ids today | List $/1M | Ctx | Class | Note |
 |---|---|---|---|---|---|
 | V4.1-Flash | opencode-go, deepinfra, ollama-cloud, qwencloud | 0.2/0.6 | 1M | M | TB2.1 90.6 (d=2); verbose |
@@ -129,12 +136,14 @@ S = scout / verify / compaction, M = worker, L = reviewer / research, XL = archi
 | V4-Pro (0813) | opencode-go, opencode, deepinfra, ollama-cloud, qwencloud | 0.66/1.98 (ollama) – 1.3/2.6 | 1M | L | deep reasoning, high/max only |
 
 ### Xiaomi MiMo
+
 | Model | Config ids today | List $/1M | Ctx | Class | Note |
 |---|---|---|---|---|---|
 | MiMo-V2.6-Pro | opencode-go | 0.435/0.87 | 1M | M/L | cheap strong; xiaomi plan key 401 now |
 | MiMo-V2.6-Flash | opencode-go | 0.14/0.28 | 1M | S | compaction / scout |
 
 ### MiniMax
+
 | Model | Config ids today | List $/1M | Ctx | Class | Note |
 |---|---|---|---|---|---|
 | MiniMax-M3 | minimax-coding-plan, minimax-backup, opencode-go, opencode, deepinfra, ollama-cloud | 0.28/1.1 | 512k–1M | M | main worker on the flat plan |
@@ -142,6 +151,7 @@ S = scout / verify / compaction, M = worker, L = reviewer / research, XL = archi
 | MiniMax-M2.7 / M2.7-highspeed | minimax-coding-plan, minimax-backup, opencode-go, opencode, ollama-cloud | 0.25/1 | 200k | S/M | current subagent default; cheap bounded edits |
 
 ### Qwen
+
 | Model | Config ids today | List $/1M | Ctx | Class | Note |
 |---|---|---|---|---|---|
 | Qwen3.8-Max | qwencloud, opencode-go, deepinfra | 1.6–2/4.8–6 | 1M | L | TB2.1 86.6, SWE-Pro 67.7 (d=2); research / review |
@@ -201,6 +211,41 @@ join a reviewer-diversity trial against GLM-5.3 and K3-256k.
 
 ## Role → model (subscription first, by value; PAYG last)
 
+### Factory droid roles (the applied routing)
+
+Source of truth: `config/factory/droids/*.md` in this repo, installed to
+`~/.factory/droids/` by Home Manager (`home/modules/files.nix`).
+`tests/test_factory_droid_roles.py` fails the build when a droid names a
+model id that is not in `tests/factory_model_catalog.json`, is not linked by
+Home Manager, or drops the shared Coordination rules.
+
+Every id below is in the shared Factory 9Router catalog at revision 46, read
+from `~/.factory/org-managed-settings.cache.json` on 2026-12-10.
+
+| Droid | Model id | Subscription | Role |
+|---|---|---|---|
+| `worker` | `custom:9router-minimax-m3-1-flash` | MiniMax | Volume work and mission workers |
+| `repo-explorer` | `custom:9router-minimax-m3-1-flash` | MiniMax | Read-only location work |
+| `debugger` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Diagnosis where a wrong cause is expensive |
+| `release-readiness` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Final gate before land |
+| `scrutiny-feature-reviewer` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Feature review |
+| `security-reviewer` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Boundary, secret and routing review |
+| `mission-plan-validator` | `custom:9router-chatgpt-6-1-terra` | ChatGPT Pro | Plan contract check |
+| `user-testing-flow-validator` | `custom:9router-chatgpt-6-1-terra` | ChatGPT Pro | User-surface flow assertions |
+| `bug-hunter` | `custom:9router-kimi-k3-1-pro` | Kimi | Recall-first bug finder |
+| `specialist-reviewer` | `custom:9router-ergo` | Ollama Cloud | Multi-angle review |
+| `security-specialist` | `custom:9router-mistral-large-4` | Ollama Cloud | Exploitability and patching |
+| `hard-case-validator` | `custom:9router-qwen4-max` | opencode-go | Contested cases |
+| `quick-reviewer` | `custom:9router-glm-5-3-flash` | Ollama Cloud, then opencode-go | Cheap second pass over many files |
+| `long-horizon-executor` | `custom:9router-longcat-2-5` | opencode-go | Long multi-step execution in an existing repo |
+
+The routing matches the live quota shape of each subscription, read
+2026-12-10: MiniMax carries the volume, Ollama Cloud is the least used plan
+and takes the review roles, Kimi has room for the recall role, and
+opencode-go takes the two roles that reason longest.
+
+### Tower and mission roles
+
 | Role | Primary | Fallback 1 | Fallback 2 | Effort |
 |---|---|---|---|---|
 | Tower orchestrator | minimax-coding-plan/MiniMax-M3 | minimax-backup/MiniMax-M3 | kimi-code/k3-256k | medium |
@@ -233,6 +278,7 @@ d=3 (inferred from list prices + typical agent token use); falsifier: measured t
 
 Rough mission total without escalation: ~$1–3 list, of which the build stage (~70% of tokens) rides the MiniMax plan.
 Efficiency levers:
+
 - Spend tokens on small models (scouts, verify, compaction) and few tokens on frontier ones (plan, review).
 - Run K3 / Grok 4.7 / GLM-5.3 at low or high effort, not max/xhigh: K3 low uses ~15× fewer tokens for −10 AA points.
 - Diversity: builder, reviewer and architect come from 3 different vendors (MiniMax build → GLM/Kimi review → GPT/Grok architect).
@@ -240,6 +286,7 @@ Efficiency levers:
 - When the quota on one plan is spent, move that stage to the next plan in the same size class (see the role table above).
 
 ## Config deltas for `~/.kimi-code/config.toml` (not applied yet)
+
 - Providers: xai, zai (PAYG + coding plan), deepseek, openai, anthropic.
 - Volume-coder adds: Qwen3.8-Flash-Next, Qwen3.5-122B-A10B, Ling-3.0-Flash, Laguna-S-2.1, Mercury-2.5.
 - Diversity adds: a Gemini provider (Gemini 3.8 Flash, 3.5 Flash-Lite).

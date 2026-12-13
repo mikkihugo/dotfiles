@@ -17,8 +17,10 @@
 #   systemctl --user start droid-remote-control.service
 # After provider-key rotation, refresh both services with:
 #   systemctl --user restart droid-provider-config.service droid-remote-control.service
-# The launcher probes the selected and retained mise installs before npm-global Droid.
-# To pick up a newer CLI after a mise upgrade, restart the unit explicitly.
+# The unit runs Factory's native, self-updating droid directly: no npm, no mise.
+# A missing binary stops the unit (ConditionFileIsExecutable); install it with
+# droid-bootstrap. After `droid update`, restart the unit to pick up the new
+# version.
 {
   config,
   lib,
@@ -74,7 +76,9 @@
   };
   onDevbox = lib.toLower hostname == "cc-se-sto-devbox-01";
   onLauDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01";
-  lauDroid = "%h/.local/share/mise/installs/npm-droid/1.28.0/node_modules/.bin/droid";
+  # Factory's native, self-updating binary in a writable user directory. The
+  # path stays the same across `droid update`, so the unit survives an update.
+  nativeDroid = "%h/.local/share/factory-droid/bin/droid";
 in {
   systemd.user.services.droid-provider-config = lib.mkIf onDevbox {
     Unit = {
@@ -103,10 +107,8 @@ in {
         Requires = ["droid-provider-config.service"];
         # Registration is machine-local and account-facing, so dotfiles never
         # create or remove it. The service starts only after registration exists.
-        ConditionPathExists = [
-          "%h/.local/bin/droid"
-          "%h/.factory/computer.json"
-        ];
+        ConditionFileIsExecutable = nativeDroid;
+        ConditionPathExists = "%h/.factory/computer.json";
         # The start limit is the guard that makes Restart=always safe: a daemon
         # that cannot start stops after 5 attempts in 5 minutes instead of
         # looping forever.
@@ -118,7 +120,7 @@ in {
       };
       Service = {
         Type = "simple";
-        ExecStart = "%h/.local/bin/droid daemon --remote-control";
+        ExecStart = "${nativeDroid} daemon --remote-control";
         EnvironmentFile = "%h/.config/factory/droid.env";
         # Factory never wakes a Remote Control computer whose daemon is offline,
         # so the unit comes back after any exit, not only after a failure
@@ -132,7 +134,7 @@ in {
     (lib.mkIf onLauDevbox {
       Unit = {
         Description = "Factory Droid Remote Control daemon";
-        ConditionFileIsExecutable = lauDroid;
+        ConditionFileIsExecutable = nativeDroid;
         ConditionPathExists = "%h/.factory/computer.json";
         StartLimitIntervalSec = 300;
         StartLimitBurst = 5;
@@ -140,8 +142,7 @@ in {
       };
       Service = {
         Type = "simple";
-        # Use the tested version instead of the interactive wrapper's fallback.
-        ExecStart = "${lauDroid} daemon --remote-control";
+        ExecStart = "${nativeDroid} daemon --remote-control";
         Restart = "always";
         RestartSec = "5s";
         KillMode = "control-group";

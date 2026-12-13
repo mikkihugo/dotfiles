@@ -185,5 +185,6 @@
     lefthook # git hook runner (runs alejandra, statix, shellcheck, etc.)
     typos # spell checker for source files
     detect-secrets # scans for accidentally committed credentials
+    markdownlint-cli2 # Markdown structure linter (lefthook pre-commit + flake check)
   ];
 }

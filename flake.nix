@@ -270,7 +270,13 @@
               if builtins.elem hostname purposeToolHosts
               then singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default
               else null;
-            purposeSkills = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
+            # builtins.path copies only the skills subtree. Interpolating the input
+            # path directly kept the whole Engine source tree (about 390 MiB) in
+            # every closure through its string context.
+            purposeSkills = builtins.path {
+              path = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
+              name = "purpose-tool-skills";
+            };
             inherit hostname toolchain;
           };
         modules = [

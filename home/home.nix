@@ -84,6 +84,15 @@ in {
   sops.age.keyFile = "/home/mhugo/.config/sops/age/keys.txt";
   sops.defaultSopsFile = ../secrets/api-keys.yaml;
 
+  # The session locale is C.UTF-8 (localeEnvironment above), which glibc
+  # builds in. Home Manager otherwise ships the all-locales archive
+  # (glibc-locales, 222 MiB) through hm-session-vars.sh as LOCALE_ARCHIVE.
+  # Keep an English UTF-8 locale for tools that probe en_US.
+  i18n.glibcLocales = pkgs.glibcLocales.override {
+    allLocales = false;
+    locales = ["en_US.UTF-8/UTF-8"];
+  };
+
   home = {
     username = "mhugo";
     homeDirectory = "/home/mhugo";

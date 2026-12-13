@@ -241,6 +241,12 @@ Ask only when:
 
 Otherwise continue executing.
 
+For an optional question with a recommended choice, allow 60 seconds from
+when the question is sent. Continue independent work while waiting. If no
+answer arrives by the deadline, use the recommended choice and state the
+assumption. For required approval or input, keep dependent work pending
+until the user explicitly responds.
+
 ---
 
 ## Pre-existing issues

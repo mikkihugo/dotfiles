@@ -1,5 +1,7 @@
 # .dotfiles — Agent Guide
 
+Agents and developers share the repository development shell (dev shell). For noninteractive commands, use `direnv exec . <command>` from the checkout.
+
 NixOS/home-manager config for mikki-laptop and mikki-bunker. Read this
 before making non-trivial changes.
 

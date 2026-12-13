@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/check-agent-cli-path.sh"
-TOOLS = "claude copilot cursor-agent grok droid kimi gemini goose vtcode kilocode".split()
+TOOLS = "claude copilot grok droid kimi gemini goose vtcode kilocode".split()
 GENERATION = os.environ.get("AGENT_CLI_TEST_GENERATION")
 SERVICE_GENERATION = os.environ.get("AGENT_CLI_TEST_SERVICE_GENERATION")
 MANAGED_MISE = os.environ.get("AGENT_CLI_TEST_MISE")

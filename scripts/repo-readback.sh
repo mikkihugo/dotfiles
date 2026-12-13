@@ -22,6 +22,7 @@ DEPTH=${REPO_READBACK_DEPTH:-3}
 DIRTY_HOURS=${REPO_READBACK_DIRTY_HOURS:-24}
 OUT=${REPO_READBACK_OUT:-${XDG_STATE_HOME:-$HOME/.local/state}/repo-readback/latest.tsv}
 GIT_TIMEOUT=${REPO_READBACK_GIT_TIMEOUT:-120}
+BUDGET=${REPO_READBACK_BUDGET_S:-2400}
 
 export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
@@ -39,13 +40,15 @@ now=$(date +%s)
 {
 	[ -e "$HOME/.dotfiles/.git" ] && printf '%s\n' "$HOME/.dotfiles"
 	if [ -d "$ROOT" ]; then
-		find "$ROOT" -maxdepth "$DEPTH" \
+		find -H "$ROOT" -maxdepth "$DEPTH" \
 			\( -name node_modules -o -name target -o -name .direnv -o -name .cache \) -prune -o \
 			-name .git -prune -print 2>/dev/null | sed 's#/\.git$##'
 	fi
 } | sort -u >"$work/candidates"
 
 declare -A seen=()
+partial=0
+trap 'partial=1' TERM INT
 scanned=0 flagged=0
 n_unpushed=0 n_stash=0 n_dirty=0 n_noremote=0 n_github=0
 rows="$work/rows"
@@ -76,7 +79,7 @@ while IFS= read -r d; do
 		name=${key#remote.}
 		name=${name%.url}
 		nremotes=$((nremotes + 1))
-		clean=$(printf '%s' "$url" | sed -E 's#(https?://)[^/@]+@#\1#')
+		clean=$(printf '%s' "$url" | sed -E 's#(https?://)[^/]*@#\1#')
 		[ -n "$first_url" ] || first_url=$clean
 		[ "$name" != origin ] || origin_url=$clean
 		if printf '%s' "$url" | grep -Eqi 'github\.com[:/]'; then
@@ -116,6 +119,12 @@ while IFS= read -r d; do
 	first=1
 	for wt in "${wts[@]}"; do
 		[ -d "$wt" ] || continue
+		# Budget or SIGTERM: stop and report what was gathered.
+		if [ "$partial" -eq 1 ] || [ "$SECONDS" -ge "$BUDGET" ]; then
+			partial=1
+			break
+		fi
+		[ "$(git_ -C "$wt" rev-parse --is-bare-repository 2>/dev/null)" != true ] || continue
 		reasons=()
 		if [ "$first" -eq 1 ]; then
 			reasons=("${repo_reasons[@]}")
@@ -132,7 +141,7 @@ while IFS= read -r d; do
 				det=$(git_ -C "$wt" rev-list --count HEAD 2>/dev/null || echo 0)
 			fi
 			# Commits only a detached HEAD points at are invisible to --branches.
-			if [ "${det:-0}" -gt 0 ] && [ -z "$(git_ -C "$wt" branch --contains HEAD 2>/dev/null)" ]; then
+			if [ "${det:-0}" -gt 0 ] && [ -z "$(git_ -C "$wt" for-each-ref --contains HEAD --count=1 --format=x refs/heads 2>/dev/null)" ]; then
 				reasons+=(detached-unpushed)
 			fi
 		fi
@@ -143,7 +152,8 @@ while IFS= read -r d; do
 		# A timeout or failure must not read as "clean".
 		[ "$src" -eq 0 ] || reasons+=(status-failed)
 		if [ -s "$work/status" ]; then
-			tr '\0' '\n' <"$work/status" | grep -E '^.. ' >"$work/lines" || true
+			# NUL records; a rename/copy is followed by an extra record (old path) to skip.
+			awk -v RS='\0' 'skip{skip=0;next} {print; if (substr($0,1,1) ~ /[RC]/) skip=1}' <"$work/status" | grep -E '^.. ' >"$work/lines" || true
 			untracked=$(grep -c '^??' "$work/lines" || true)
 			dirty=$(($(grep -c . "$work/lines" || true) - untracked))
 			oldest=$(cut -c4- "$work/lines" | head -n 200 | tr '\n' '\0' |
@@ -170,6 +180,7 @@ while IFS= read -r d; do
 			"${unpushed:-0}" "${stashes:-0}" "$dirty" "$untracked" "$age_h" "$(tsv "$origin_url")" >>"$rows"
 	done
 	unset keep_remotes
+	[ "$partial" -eq 0 ] || break
 done <"$work/candidates"
 
 mkdir -p "$(dirname "$OUT")" || exit 1
@@ -178,5 +189,5 @@ mkdir -p "$(dirname "$OUT")" || exit 1
 	sort -t "$(printf '\t')" -k1,1 "$rows"
 } >"$OUT.tmp.$$" && mv -f -- "$OUT.tmp.$$" "$OUT" || exit 1
 
-printf 'repo-readback: repos=%s flagged=%s repos_with(unpushed=%s stash=%s no-remote=%s github=%s) checkouts_dirty_old=%s report=%s\n' \
-	"$scanned" "$flagged" "$n_unpushed" "$n_stash" "$n_noremote" "$n_github" "$n_dirty" "$OUT"
+printf 'repo-readback: partial=%s repos=%s flagged=%s repos_with(unpushed=%s stash=%s no-remote=%s github=%s) checkouts_dirty_old=%s report=%s\n' \
+	"$partial" "$scanned" "$flagged" "$n_unpushed" "$n_stash" "$n_noremote" "$n_github" "$n_dirty" "$OUT"

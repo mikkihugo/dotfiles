@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# merge-claude-worktree-hooks SETTINGS_JSON HOOK_COMMAND
+#
+# Register HOOK_COMMAND as Claude Code's WorktreeCreate and WorktreeRemove hook
+# in SETTINGS_JSON (~/.claude/settings.json), keeping every other key. Any
+# earlier entry that runs a `claude-worktree-hook` (for example from an older
+# store path) is replaced, so the merge is idempotent. Claude Code owns the file
+# (it also writes it), so it is rewritten atomically and never through a
+# symlink; a broken or symlinked file is left alone with a warning.
+set -euo pipefail
+
+settings="${1:?usage: merge-claude-worktree-hooks SETTINGS_JSON HOOK_COMMAND}"
+command_path="${2:?usage: merge-claude-worktree-hooks SETTINGS_JSON HOOK_COMMAND}"
+
+if [[ -L "$settings" ]]; then
+	echo "merge-claude-worktree-hooks: refusing to replace symlink $settings" >&2
+	exit 0
+fi
+mkdir -p "$(dirname "$settings")"
+if [[ ! -e "$settings" ]]; then
+	(umask 077 && printf '{}\n' >"$settings")
+fi
+
+tmp="$(mktemp "$settings.XXXXXX")"
+trap 'rm -f -- "$tmp"' EXIT
+if ! jq --arg c "$command_path" '
+  def mine: any((.hooks // [])[]; (.command // "") | contains("claude-worktree-hook"));
+  def entry($arg; $timeout): {hooks: [{type: "command", command: ($c + " " + $arg), timeout: $timeout}]};
+  .hooks = (.hooks // {})
+  | .hooks.WorktreeCreate = ((.hooks.WorktreeCreate // []) | map(select(mine | not))) + [entry("create"; 120)]
+  | .hooks.WorktreeRemove = ((.hooks.WorktreeRemove // []) | map(select(mine | not))) + [entry("remove"; 60)]
+' "$settings" >"$tmp"; then
+	echo "merge-claude-worktree-hooks: $settings is not valid JSON; left unchanged" >&2
+	exit 0
+fi
+if cmp -s "$tmp" "$settings"; then
+	exit 0
+fi
+chmod --reference="$settings" "$tmp"
+mv -f -- "$tmp" "$settings"

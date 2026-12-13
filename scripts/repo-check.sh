@@ -127,6 +127,7 @@ stage_python_unit_tests() {
 
 stage_bash_unit_tests() {
 	bash "$root/scripts/test-flake-source.sh"
+	bash "$root/scripts/test-claude-worktree-hook"
 	bash "$root/scripts/test-nix-gate-script-coverage.sh"
 	bash "$root/scripts/test-infra-guard-drift.sh"
 	bash "$root/scripts/test-sccache-profile-scope.sh"

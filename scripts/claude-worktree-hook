@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Claude Code WorktreeCreate / WorktreeRemove hook: keep Claude's worktrees in
+# the same `<repo>/.worktrees/` lane pool every other agent uses, instead of
+# `<repo>/.claude/worktrees/`.
+#
+#   claude-worktree-hook create   stdin: hook JSON; prints the worktree path
+#   claude-worktree-hook remove   stdin: hook JSON; removes only a clean,
+#                                 fully pushed worktree, otherwise refuses
+#
+# Contract (https://code.claude.com/docs/en/hooks#worktreecreate): the create
+# hook reads {"name", "cwd", "session_id", ...} on stdin and its LAST non-empty
+# stdout line is the worktree path; everything else must go to stderr. Any
+# non-zero exit fails creation. The remove hook reads {"worktree_path", ...};
+# non-zero exit fails removal while the directory still exists, and Claude Code
+# never falls back to git, so a refusal leaves the lane untouched.
+#
+# create: when the repository is enrolled for ergo and `ergo lane create`
+# works, the lane is created (and registered) by ergo, exactly like any other
+# agent's lane. Otherwise (not enrolled, ergo missing or refusing) it falls
+# back to `git worktree add <root>/.worktrees/<name> -b worktree-<name>` from
+# the default remote branch.
+#
+# remove: NEVER rm -rf. A worktree with uncommitted/untracked files or commits
+# not on any remote ref is refused (exit 1, directory kept). A clean one is
+# closed through `ergo lane close` when ergo registered it, else with a plain
+# `git worktree remove` (no --force).
+#
+# Env: ERGO_BIN overrides the ergo binary (default $HOME/.local/bin/ergo).
+set -euo pipefail
+
+die() {
+	printf 'claude-worktree-hook: %s\n' "$*" >&2
+	exit 1
+}
+note() { printf 'claude-worktree-hook: %s\n' "$*" >&2; }
+
+# The hook is spawned from inside a Claude session; never inherit a git
+# redirect that would point git at some other checkout.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
+export GIT_TERMINAL_PROMPT=0
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
+
+ergo_bin="${ERGO_BIN:-$HOME/.local/bin/ergo}"
+
+# main_root DIR: absolute path of the main checkout that owns DIR's repository.
+main_root() {
+	local common
+	common="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ||
+		die "not inside a git repository: $1"
+	case "$common" in
+	*/.git) printf '%s\n' "${common%/.git}" ;;
+	*) die "cannot derive the main checkout from git dir $common (bare repository?)" ;;
+	esac
+}
+
+ensure_excluded() {
+	local root="$1" exclude
+	exclude="$(git -C "$root" rev-parse --path-format=absolute --git-path info/exclude)"
+	mkdir -p "$(dirname "$exclude")"
+	grep -qxF '/.worktrees/' "$exclude" 2>/dev/null || printf '/.worktrees/\n' >>"$exclude"
+}
+
+default_base() {
+	local root="$1" ref
+	if ref="$(git -C "$root" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; then
+		printf '%s\n' "$ref"
+		return
+	fi
+	for ref in origin/main origin/master; do
+		if git -C "$root" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
+			printf '%s\n' "$ref"
+			return
+		fi
+	done
+	return 1
+}
+
+create() {
+	local input name session cwd root target
+	input="$(cat)"
+	name="$(jq -er '.name' <<<"$input")" || die "hook input has no .name"
+	cwd="$(jq -r '.cwd // empty' <<<"$input")"
+	session="$(jq -r '.session_id // empty' <<<"$input")"
+	name="$(printf '%s' "$name" | tr -c 'A-Za-z0-9._+-' '-')"
+	name="${name#"${name%%[!.-]*}"}"
+	[[ -n "$name" ]] || die "worktree name is empty after sanitising"
+	[[ -n "$cwd" ]] || cwd="$PWD"
+
+	root="$(main_root "$cwd")"
+	target="$root/.worktrees/$name"
+	ensure_excluded "$root"
+
+	# Reuse an existing worktree of this repository (same contract as
+	# `claude --worktree <name>` reopening one).
+	if [[ -e "$target" ]]; then
+		if [[ "$(main_root "$target" 2>/dev/null)" == "$root" ]] && [[ -f "$target/.git" ]]; then
+			printf '%s\n' "$target"
+			return
+		fi
+		die "$target exists but is not a worktree of $root"
+	fi
+
+	if [[ -f "$root/.purpose/repository-operator-target.v1.json" && -x "$ergo_bin" ]]; then
+		# Decide by what is on disk, not by ergo's exit code: it also exits
+		# non-zero for chatty coordination-bus notices after creating the lane.
+		(
+			cd "$root" &&
+				REPOSITORY_OPERATOR_BIN="$ergo_bin" \
+					CLAUDE_CODE_SESSION_ID="${CLAUDE_CODE_SESSION_ID:-${session:-claude-worktree-hook}}" \
+					"$ergo_bin" lane create "$name" \
+					--objective "Claude Code worktree $name" >&2
+		) || true
+		if [[ -f "$target/.git" ]] && git -C "$target" rev-parse --git-dir >/dev/null 2>&1; then
+			printf '%s\n' "$target"
+			return
+		fi
+		note "ergo lane create did not produce $target; falling back to git worktree add"
+	fi
+
+	local base
+	base="$(default_base "$root")" || die "no default remote branch (origin/HEAD, origin/main, origin/master) in $root"
+	timeout 5 git -C "$root" fetch --quiet origin "${base#origin/}" >&2 2>&1 || note "fetch of $base failed; using the cached ref"
+	mkdir -p "$root/.worktrees"
+	local branch="worktree-$name"
+	if git -C "$root" show-ref --verify --quiet "refs/heads/$branch"; then
+		git -C "$root" worktree add "$target" "$branch" >&2 2>&1 || die "git worktree add failed for existing branch $branch"
+	else
+		git -C "$root" worktree add "$target" -b "$branch" "$base" >&2 2>&1 || die "git worktree add failed"
+	fi
+	printf '%s\n' "$target"
+}
+
+remove() {
+	local input path root name state unpushed
+	input="$(cat)"
+	path="$(jq -er '.worktree_path' <<<"$input")" || die "hook input has no .worktree_path"
+	[[ "$path" == /* ]] || die "refusing relative worktree_path: $path"
+	[[ -d "$path" ]] || {
+		note "$path is already gone"
+		return 0
+	}
+	[[ "$(basename "$(dirname "$path")")" == .worktrees ]] ||
+		die "refusing to remove $path: not directly under a .worktrees directory"
+	[[ -f "$path/.git" ]] || die "refusing to remove $path: not a linked git worktree"
+	root="$(main_root "$path")"
+	[[ "$root" != "$path" ]] || die "refusing to remove the main checkout"
+	name="$(basename "$path")"
+
+	state="$(git -C "$path" status --porcelain --untracked-files=all 2>&1)" ||
+		die "cannot read the state of $path; keeping it: $state"
+	if [[ -n "$state" ]]; then
+		die "KEEPING $path: it has uncommitted or untracked work ($(wc -l <<<"$state") paths). Commit and push it, then remove the lane."
+	fi
+	unpushed="$(git -C "$path" rev-list --count HEAD --not --remotes 2>&1)" ||
+		die "cannot count unpushed commits in $path; keeping it: $unpushed"
+	if [[ "$unpushed" != 0 ]]; then
+		die "KEEPING $path: $unpushed commit(s) are not on any remote ref. Push them, then remove the lane."
+	fi
+
+	local branch
+	branch="$(git -C "$path" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+
+	if [[ -x "$ergo_bin" && -f "$root/.purpose/repository-operator-target.v1.json" ]]; then
+		(cd "$root" &&
+			REPOSITORY_OPERATOR_BIN="$ergo_bin" \
+				CLAUDE_CODE_SESSION_ID="${CLAUDE_CODE_SESSION_ID:-$(jq -r '.session_id // "claude-worktree-hook"' <<<"$input")}" \
+				"$ergo_bin" lane close "$name" >&2 2>&1) || true
+	fi
+	if [[ -d "$path" ]]; then
+		# Ignored files (.env, local config, build output) are invisible to
+		# `git status`; plain git removal would delete them. Keep the lane.
+		local ignored
+		ignored="$(git -C "$path" ls-files --others --ignored --exclude-standard --directory 2>/dev/null | head -n 5)"
+		if [[ -n "$ignored" ]]; then
+			die "KEEPING $path: it holds git-ignored files ($(tr '
+' ' ' <<<"$ignored")...). Copy them out, then remove the lane."
+		fi
+		git -C "$root" worktree remove "$path" >&2 2>&1 ||
+			die "KEEPING $path: git worktree remove refused"
+	fi
+	# Branch created by our own fallback; -d only deletes it when merged.
+	if [[ "$branch" == "worktree-$name" ]]; then
+		git -C "$root" branch -d "$branch" >&2 2>&1 || note "kept branch $branch (not merged)"
+	fi
+}
+
+case "${1:-}" in
+create) create ;;
+remove) remove ;;
+*) die "usage: claude-worktree-hook create|remove  (hook JSON on stdin)" ;;
+esac

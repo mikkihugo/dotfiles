@@ -42,6 +42,7 @@ in {
     ./modules/packages.nix
     ./modules/ast-grep.nix
     ./modules/repository-operator.nix
+    ./modules/ergo-serve.nix
     ./modules/claude-worktree-hook.nix
     ./modules/cargo-pgrx.nix
     ./modules/cargo-build-jobs.nix
@@ -51,7 +52,9 @@ in {
     ./modules/git.nix
     ./modules/stable-shell.nix
     ./modules/reap-abandoned-searches.nix
+    ./modules/repo-readback.nix
     ./modules/forgejo-token-file.nix
+    ./modules/kube.nix
     ./modules/opencode-otel-ingest.nix
     ./modules/files.nix
     ./modules/agent-instructions.nix
@@ -82,6 +85,15 @@ in {
   # Top-level SOPS key source so every managed host can decrypt its secrets.
   sops.age.keyFile = "/home/mhugo/.config/sops/age/keys.txt";
   sops.defaultSopsFile = ../secrets/api-keys.yaml;
+
+  # The session locale is C.UTF-8 (localeEnvironment above), which glibc
+  # builds in. Home Manager otherwise ships the all-locales archive
+  # (glibc-locales, 222 MiB) through hm-session-vars.sh as LOCALE_ARCHIVE.
+  # Keep an English UTF-8 locale for tools that probe en_US.
+  i18n.glibcLocales = pkgs.glibcLocales.override {
+    allLocales = false;
+    locales = ["en_US.UTF-8/UTF-8"];
+  };
 
   home = {
     username = "mhugo";
@@ -123,8 +135,8 @@ in {
         # /nix/store writes for flake-source coercion and fails on this
         # daemon-owned multi-user install (drwxrwxr-t root:nixbld).
         NIX_REMOTE = "daemon";
-        # This host is a k3s agent — local /etc/rancher/k3s/k3s.yaml points at
-        # 127.0.0.1:6443 which has no listener. Use ~/.kube/config.
+        # On the eu-0001 devbox kube.nix renders ~/.kube/config (server, CA and an exec
+        # plugin that gets an OpenBao client cert); it is not a hand-maintained file.
         KUBECONFIG = "$HOME/.kube/config";
         # Keep package caches in one user-scoped tree while preserving
         # ~/.cargo/bin for installed Cargo tools and rustup compatibility.

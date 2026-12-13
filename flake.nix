@@ -270,7 +270,13 @@
               if builtins.elem hostname purposeToolHosts
               then singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default
               else null;
-            purposeSkills = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
+            # builtins.path copies only the skills subtree. Interpolating the input
+            # path directly kept the whole Engine source tree (about 390 MiB) in
+            # every closure through its string context.
+            purposeSkills = builtins.path {
+              path = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
+              name = "purpose-tool-skills";
+            };
             inherit hostname toolchain;
           };
         modules = [
@@ -459,6 +465,16 @@
                 markdownlint-cli2 "**/*.md"
                 touch $out
               '';
+            # The retired singularity-engine abbreviation must not come back;
+            # cc-se-sto-* (site code) is allowed.
+            retired-engine-prefix =
+              pkgs.runCommand "dotfiles-retired-engine-prefix-${sys}" {
+                src = lib.cleanSource ./.;
+                nativeBuildInputs = with pkgs; [bash coreutils findutils gnugrep gnused];
+              } ''
+                bash ${./scripts/check-retired-engine-prefix.sh} "$src"
+                touch $out
+              '';
             statix-check =
               pkgs.runCommand "dotfiles-statix-check-${sys}" {
                 src = lib.cleanSource ./.;
@@ -581,7 +597,7 @@
           export PATH="$DOTFILES_ROOT/bin:$PATH"
           # Contract tests scope this immutable Git path to child processes
           # that need native Git while keeping the agent-facing facade intact.
-          export SE_GIT_BIN="${maintenance-pkgs.git}/bin/git"
+          export ENGINE_GIT_BIN="${maintenance-pkgs.git}/bin/git"
           export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
           mkdir -p "$(dirname "$SOPS_AGE_KEY_FILE")"
 

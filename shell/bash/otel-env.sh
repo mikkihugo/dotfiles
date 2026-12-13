@@ -9,6 +9,11 @@
 #
 # Consumers: claude, codex, cursor-agent, droid/factory, kimi, qoder, goose,
 # and any other process that honors OTEL_EXPORTER_OTLP_*.
+#
+# Excluded:
+# - muse: excluded; it rejects non-Meta OTLP destinations and must not receive
+#   our credentials. The muse() wrapper at the end of this file runs it with
+#   every OTEL_* variable plus OTEL_INGEST_USER/OTEL_INGEST_PASSWORD unset.
 
 _cc_otel_resolve() {
 	local name="$1"
@@ -138,3 +143,24 @@ _cc_otel_env_load() {
 
 _cc_otel_env_load
 unset -f _cc_otel_env_load _cc_otel_resolve
+
+# muse (Meta Muse Code CLI) only accepts Meta's own telemetry destination: it
+# prints "telemetry export DISABLED" when it sees ours, and our Basic-auth
+# header / ingest password must not be handed to a third-party tool anyway.
+# Run it in a subshell with every OTEL_* variable and the ingest credentials
+# unset. Works in bash and zsh; only variable names are listed, never values.
+muse() {
+	(
+		for _cc_otel_var in $(
+			if [ -n "${BASH_VERSION:-}" ]; then
+				compgen -e
+			else
+				env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'
+			fi | grep '^OTEL_'
+		) OTEL_INGEST_USER OTEL_INGEST_PASSWORD; do
+			unset "$_cc_otel_var"
+		done
+		unset _cc_otel_var
+		command muse "$@"
+	)
+}

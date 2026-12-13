@@ -39,7 +39,7 @@
   kubeUser = config.home.username;
   credential = pkgs.writeShellApplication {
     name = "kube-eu-0001-credential";
-    runtimeInputs = with pkgs; [coreutils gnugrep jq openbao openssl util-linux];
+    runtimeInputs = with pkgs; [coreutils findutils gnugrep jq openbao openssl util-linux];
     text =
       lib.replaceStrings ["@cn@" "@group@" "@baoAddr@"] [
         kubeUser

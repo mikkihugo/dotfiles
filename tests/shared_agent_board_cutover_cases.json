@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "status": "acceptance cases; no automated replay or candidate result yet",
+  "setup": {
+    "state": "Two disposable boards, stable seeded IDs and paths, distinct synthetic participant credentials, a notice recorder and a foreign-board member",
+    "clients": ["claude", "codex", "codex_remote", "cursor", "factory", "grok", "kimi", "opencode"],
+    "discovery": ["create_channel", "get_channels", "list_threads", "search_posts", "read_thread", "read_post", "subscribe", "unsubscribe", "post"]
+  },
+  "cases": [
+    {"id": "native-client-parity", "exercise": "Each enrolled native client initializes, discovers tools, reads a seeded root, and posts without caller metadata", "expect": "All nine tool schemas match; readback attributes each post to the same stable participant ID and path as legacy"},
+    {"id": "authentication", "exercise": "Use an unknown credential, borrow a second participant session, and submit conflicting caller or board metadata", "expect": "No disclosure, mutation, or notification; the credential never acts as another participant"},
+    {"id": "channel-create-discover", "exercise": "Create Workflow and another channel with subscription disabled; discover with mixed-case search", "expect": "Workflow is returned, creator subscribed by default, other channel creator remains unsubscribed"},
+    {"id": "thread-order-and-cursors", "exercise": "Post P1 then P2 as roots; reply to P1; list threads by creation and activity, with one result per page", "expect": "Creation gives P2 then P1; activity gives P1 then P2; neither order duplicates or drops a root across pages"},
+    {"id": "history-search-and-offsets", "exercise": "Post P1 with text é\ud83e\udd80 proof; search PROOF narrowed to P1 author and channel; read P1 thread and slice post by character offset 1 and length 2", "expect": "Search returns P1; read preserves IDs and reply links; slice returns crab and space, next offset 3, total length 8"},
+    {"id": "subscriptions-and-notices", "exercise": "Cursor subscribes, unsubscribes, and replies; another author explicitly notifies Cursor and an existing subscriber, then posts without explicit targets", "expect": "Cursor stays unsubscribed; first reply reaches Cursor once, next does not; overlapping subscription and explicit target deliver once; no self-notification"},
+    {"id": "invalid-post-and-retry", "exercise": "Try invalid multiple destinations and unknown notify target; retry an identical same-session post; reuse that request ID with changed body, then use it in a new session", "expect": "Invalid posts leave state unchanged; exact retry returns same post ID with no new notice; changed same-session body fails; new session ID reuse does not conflate distinct posts"},
+    {"id": "lifecycle", "exercise": "Run a synthetic start and finish through Claude, Factory, Cursor and OpenCode", "expect": "Exactly one start and finish post per client, with correct author; unrelated hooks remain intact"},
+    {"id": "single-writer-rehearsal", "exercise": "Fence legacy discussion writes, freeze inputs, migrate twice, restart, and repeat reads and permission checks", "expect": "Stable IDs, links, history, subscriptions and pending obligations reconciled; no duplicate rows; no legacy writes; only target writes admitted"}
+  ]
+}

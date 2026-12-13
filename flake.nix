@@ -103,8 +103,7 @@
 
     # Home Manager release branch follows the matching nixpkgs release.
     home-manager = {
-      # master is release 26.11 (pre-branch); move to release-26.11 once it is cut.
-      url = "github:nix-community/home-manager";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -382,6 +381,7 @@
                 ''}
                 touch "$out"
               '';
+            direnv-source-pool = import ./nix/lib/source-pool-audit.nix {inherit pkgs;};
             agent-direnv-queue =
               pkgs.runCommand "dotfiles-agent-direnv-queue" {
                 nativeBuildInputs = with pkgs; [bash coreutils findutils gawk gnugrep gnused nodejs_26 python3 ripgrep util-linux zsh];

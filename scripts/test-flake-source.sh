@@ -23,6 +23,7 @@ cp -- "$root"/nix/lib/*.nix "$repo/nix/lib/"
 cp -- "$root/scripts/lib/flake-source.sh" "$repo/scripts/lib/"
 sed -i 's/exceptions = \[\];/exceptions = ["nested\/target" "keep\/.npmrc"];/' "$repo/nix/lib/source-policy.nix"
 grep -Fq '"keep/.npmrc"' "$repo/nix/lib/source-policy.nix" || fail 'fixture could not register its exceptions'
+sed -i '/hiddenInputs = \[/a\    ".gitignore" ".env.example"' "$repo/nix/lib/source-policy.nix"
 helper="$repo/scripts/lib/flake-source.sh"
 
 one_ref() {
@@ -71,12 +72,39 @@ mkdir -p "$checkout/secrets"
 printf '{ outputs = _: {}; }\n' >"$checkout/flake.nix"
 printf '.env.*\n!.env.example\nage-keys.txt\nlocal.yaml\n' >"$checkout/.gitignore"
 touch "$checkout/.env.example" "$checkout/secrets/api.age"
+printf 'clean tracked\n' >"$checkout/tracked.txt"
 git -C "$checkout" init -q
 commit() { git -C "$checkout" -c user.name=fixture -c user.email=fixture@example.invalid commit -qm "$1"; }
-git -C "$checkout" add flake.nix .gitignore .env.example secrets/api.age
+git -C "$checkout" add flake.nix .gitignore .env.example secrets/api.age tracked.txt
 commit fixture
+mkdir -p "$checkout/.worktrees/lane"
+truncate -s 8388608 "$checkout/.worktrees/lane/untracked-sentinel"
 git_ref="git+file://$tmp/git%20checkout"
 [[ "$(one_ref "$checkout")" == "$git_ref" ]] || fail 'Git checkout did not use git+file'
+clean_source="$(DOTFILES_TEST_REF="$git_ref" nix --extra-experimental-features 'nix-command flakes' eval --offline --impure --raw --expr '(builtins.getFlake (builtins.getEnv "DOTFILES_TEST_REF")).outPath')" ||
+  fail 'cannot resolve clean Git checkout source'
+[[ ! -e "$clean_source/.worktrees" ]] || fail 'clean Git snapshot admitted the workspace pool'
+grep -Fxq 'clean tracked' "$clean_source/tracked.txt" || fail 'clean Git snapshot lost tracked bytes'
+printf 'dirty tracked\n' >"$checkout/tracked.txt"
+git_source="$(DOTFILES_TEST_REF="$git_ref" nix --extra-experimental-features 'nix-command flakes' eval --offline --impure --raw --expr '(builtins.getFlake (builtins.getEnv "DOTFILES_TEST_REF")).outPath')" ||
+  fail 'cannot resolve Git checkout source'
+[[ ! -e "$git_source/.worktrees" ]] || fail 'Git snapshot admitted the workspace pool'
+grep -Fxq 'dirty tracked' "$git_source/tracked.txt" || fail 'Git snapshot lost tracked dirty bytes'
+# A tracked hidden path requires the filtered route even for clean Git.
+mkdir -p "$checkout/.factory" "$checkout/nested/.claude" "$checkout/.nix"
+touch "$checkout/.factory/state" "$checkout/nested/.claude/state" "$checkout/.opaque" "$checkout/.envrc" "$checkout/.nix/direnv.sh" "$checkout/.nix/scratch"
+git -C "$checkout" add .factory nested .opaque .envrc .nix
+projected="$(one_ref "$checkout")"
+[[ "$projected" == path:/nix/store/* ]] || fail 'tracked hidden inputs bypassed projection'
+projected="${projected#path:}"
+[[ ! -e "$projected/.factory" && ! -e "$projected/nested/.claude" && ! -e "$projected/.opaque" && ! -e "$projected/.nix/scratch" ]] || fail 'hidden inputs copied'
+[[ -f "$projected/.envrc" && -f "$projected/.nix/direnv.sh" ]] || fail 'declared hidden inputs missing'
+git -C "$checkout" reset -q -- .factory nested .opaque .envrc .nix
+# A force-staged lane entry is refused before git+file can copy it.
+printf 'staged lane data\n' >"$checkout/.worktrees/lane/staged.txt"
+git -C "$checkout" add -f .worktrees/lane/staged.txt
+refuses .worktrees "$checkout"
+git -C "$checkout" rm -q --cached .worktrees/lane/staged.txt
 # A new secret staged with git add would be copied by git+file: refuse it.
 touch "$checkout/.env"
 git -C "$checkout" add .env
@@ -167,9 +195,17 @@ git -C "$checkout" merge --abort
 # jj-colocated: the filter.
 mkdir "$checkout/.jj"
 touch "$checkout/.env.local" "$checkout/age-keys.txt" "$checkout/local.yaml" "$checkout/new.nix"
+printf 'clean tracked\n' >"$checkout/tracked.txt"
+clean_ref="$(one_ref "$checkout")"
+[[ ! -e "${clean_ref#path:}/.worktrees" ]] || fail 'clean jj snapshot admitted the workspace pool'
+grep -Fxq 'clean tracked' "${clean_ref#path:}/tracked.txt" || fail 'clean jj snapshot lost tracked bytes'
+printf 'dirty tracked\n' >"$checkout/tracked.txt"
 ref="$(one_ref "$checkout")"
+[[ "$ref" != "$clean_ref" ]] || fail 'jj snapshot did not change after a tracked edit'
 out="${ref#path:}"
 [[ "$ref" == path:/nix/store/* ]] || fail "colocated jj used its Git index: $ref"
+[[ ! -e "$out/.worktrees" ]] || fail 'jj snapshot admitted the workspace pool'
+grep -Fxq 'dirty tracked' "$out/tracked.txt" || fail 'jj snapshot lost tracked dirty bytes'
 [[ -f "$out/.env.example" && -f "$out/secrets/api.age" && -f "$out/new.nix" ]] || fail 'committed or new source lost'
 [[ ! -e "$out/.env.local" && ! -e "$out/age-keys.txt" && ! -e "$out/.jj" ]] || fail 'ignored secret or .jj entered the store'
 [[ ! -e "$out/local.yaml" ]] || fail 'ignored file matching no secret pattern entered the store'

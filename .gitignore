@@ -95,3 +95,6 @@ result
 
 # Cargo build output of the shared-agent-board bridge
 **/target/
+
+# Local Claude agent state
+.claude/

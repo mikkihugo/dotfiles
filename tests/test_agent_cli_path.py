@@ -781,8 +781,8 @@ class NativeDroidSourceTest(unittest.TestCase):
         source = (ROOT / "home/modules/droid-remote-control.nix").read_text()
         self.assertIn('nativeDroid = "%h/.local/share/factory-droid/bin/droid";', source)
         starts = re.findall(r'^\s*ExecStart = "(.*daemon.*)";$', source, re.M)
-        self.assertEqual(["${nativeDroid} daemon --remote-control"] * 2, starts)
-        self.assertEqual(2, source.count("ConditionFileIsExecutable = nativeDroid;"))
+        self.assertEqual(["${nativeDroid} daemon --remote-control"], starts)
+        self.assertEqual(1, source.count("ConditionFileIsExecutable = nativeDroid;"))
         self.assertNotIn(".local/bin/droid", source)
 
     def test_activation_installs_droid_only_when_missing(self):

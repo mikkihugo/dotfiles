@@ -544,20 +544,30 @@
     # shellcheck source=/dev/null
     [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
     export OTEL_SERVICE_NAME="factory-droid"
-    ${checkAgentLaunch}
-    # Native droid is the standard and updates itself in place, so the path is
+    export PATH="$PATH:${pkgs.coreutils}/bin"
+    # Native droid is standalone and updates itself in place, so the path is
     # stable across updates. There is deliberately no npm or mise fallback.
-    agent_bin=
     native_droid="$HOME/.local/share/factory-droid/bin/droid"
-    if agent_launches "$native_droid"; then
-      agent_bin="$native_droid"
+    if [ -f "$native_droid" ] && [ -x "$native_droid" ] && [ ! "$native_droid" -ef "$0" ] &&
+      ${pkgs.coreutils}/bin/timeout -k 1 5 "$native_droid" --version >/dev/null 2>&1; then
+      exec "$native_droid" "$@"
     fi
-    if [ -z "$agent_bin" ]; then
-      echo "droid: the native Factory droid is missing or does not launch: $native_droid" >&2
-      echo "droid: there is no npm fallback. Install it with: ${droidBootstrap}/bin/droid-bootstrap" >&2
-      exit 127
+    echo "droid: the native Factory droid is missing or does not launch: $native_droid" >&2
+    echo "droid: there is no npm fallback. Install it with: ${droidBootstrap}/bin/droid-bootstrap" >&2
+    exit 127
+  '';
+
+  ensureDroid = lib.hm.dag.entryAfter ["linkGeneration"] ''
+    if [ -z "''${DRY_RUN:-}" ]; then
+      native_droid="$HOME/.local/share/factory-droid/bin/droid"
+      if [ ! -x "$native_droid" ] ||
+        ! ${pkgs.coreutils}/bin/timeout -k 1 5 "$native_droid" --version >/dev/null 2>&1; then
+        if ! ${pkgs.coreutils}/bin/timeout -k 2 120 ${droidBootstrap}/bin/droid-bootstrap; then
+          echo "ensureDroid: native droid install failed or timed out; run droid-bootstrap manually" >&2
+        fi
+      fi
+      unset native_droid
     fi
-    exec "$agent_bin" "$@"
   '';
 
   # Keep the pnpm-managed OpenCode behind the same telemetry and Exa wrapper
@@ -1150,5 +1160,6 @@ in {
         source = ../../config/copilot/bin/9router-sync-copilot-providers;
       };
     };
+    activation.ensureDroid = ensureDroid;
   };
 }

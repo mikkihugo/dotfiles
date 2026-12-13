@@ -781,16 +781,19 @@ class NativeDroidSourceTest(unittest.TestCase):
         source = (ROOT / "home/modules/droid-remote-control.nix").read_text()
         self.assertIn('nativeDroid = "%h/.local/share/factory-droid/bin/droid";', source)
         starts = re.findall(r'^\s*ExecStart = "(.*daemon.*)";$', source, re.M)
-        self.assertEqual(["${nativeDroid} daemon --remote-control"] * 2, starts)
-        self.assertEqual(2, source.count("ConditionFileIsExecutable = nativeDroid;"))
+        self.assertEqual(["${nativeDroid} daemon --remote-control"], starts)
+        self.assertEqual(1, source.count("ConditionFileIsExecutable = nativeDroid;"))
         self.assertNotIn(".local/bin/droid", source)
 
-    def test_bootstrap_is_run_by_hand_never_by_activation(self):
-        activation = (ROOT / "home/modules/activation.nix").read_text()
-        self.assertNotIn("droid-bootstrap", activation)
-        self.assertNotIn("droidBootstrap", activation)
+    def test_activation_installs_droid_only_when_missing(self):
         ai_tools = (ROOT / "home/modules/ai-tools.nix").read_text()
-        self.assertNotRegex(ai_tools, r"home\.activation[^\n]*[\s\S]{0,400}droidBootstrap")
+        self.assertIn("activation.ensureDroid = ensureDroid;", ai_tools)
+        match = re.search(r"ensureDroid = lib\.hm\.dag\.entryAfter[^\n]*\n(.*?)\n  '';", ai_tools, re.S)
+        self.assertIsNotNone(match)
+        body = match[1]
+        self.assertIn("if [ ! -x \"$native_droid\" ]", body)
+        self.assertIn("droidBootstrap", body)
+        self.assertNotIn("droid update", body)
 
 
 if __name__ == "__main__":

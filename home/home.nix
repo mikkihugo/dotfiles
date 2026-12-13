@@ -42,6 +42,7 @@ in {
     ./modules/packages.nix
     ./modules/ast-grep.nix
     ./modules/repository-operator.nix
+    ./modules/claude-worktree-hook.nix
     ./modules/cargo-pgrx.nix
     ./modules/cargo-build-jobs.nix
     ./modules/cargo-subcommand-proxies.nix

@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Contract: scripts/claude-worktree-hook puts Claude Code worktrees in
+# <repo>/.worktrees/<name> (the shared lane pool), prints the path as the last
+# stdout line, and its remove half NEVER deletes a worktree that has
+# uncommitted, untracked or unpushed work.
+#
+# Falsifier: change `remove` to `rm -rf` the path, or drop the dirty/unpushed
+# guards; the "kept" assertions below must fail.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+hook="$root/scripts/claude-worktree-hook"
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+export ERGO_BIN="$tmp/no-such-ergo" HOME="$tmp/home" GIT_CONFIG_GLOBAL="$tmp/gitconfig"
+mkdir -p "$HOME"
+git config --global user.email t@example.invalid
+git config --global user.name test
+git config --global init.defaultBranch main
+
+failures=0
+ok() { printf 'ok: %s\n' "$*"; }
+fail() {
+	printf 'FAIL: %s\n' "$*" >&2
+	failures=$((failures + 1))
+}
+check() { # check DESC CMD...
+	local desc="$1"
+	shift
+	if "$@"; then ok "$desc"; else fail "$desc"; fi
+}
+
+git init -q --bare "$tmp/remote.git"
+git clone -q "$tmp/remote.git" "$tmp/repo" 2>/dev/null
+git -C "$tmp/repo" commit -q --allow-empty -m init
+git -C "$tmp/repo" push -q origin main
+git -C "$tmp/repo" remote set-head origin main >/dev/null
+
+json_create() { jq -nc --arg n "$1" --arg c "$tmp/repo" '{hook_event_name:"WorktreeCreate",name:$n,cwd:$c,session_id:"s1"}'; }
+json_remove() { jq -nc --arg p "$1" '{hook_event_name:"WorktreeRemove",worktree_path:$p,cwd:"/"}'; }
+refused() { ! "$hook" remove <<<"$(json_remove "$1")" 2>/dev/null; }
+
+# create: path lands in <root>/.worktrees/<name>; last stdout line is the path.
+out="$(json_create feature-a | "$hook" create 2>"$tmp/err")" || {
+	cat "$tmp/err" >&2
+	fail "create exited non-zero"
+}
+path="$(printf '%s\n' "$out" | awk 'NF' | tail -n1)"
+check "create prints <root>/.worktrees/<name>" test "$path" = "$tmp/repo/.worktrees/feature-a"
+check "worktree is a linked checkout" test -f "$path/.git"
+check "worktree is on branch worktree-feature-a" test "$(git -C "$path" branch --show-current)" = worktree-feature-a
+check "worktree starts at the remote default branch" test "$(git -C "$path" rev-parse HEAD)" = "$(git -C "$tmp/remote.git" rev-parse main)"
+check ".worktrees is excluded from the main checkout" test -z "$(git -C "$tmp/repo" status --porcelain)"
+check "create again reuses the worktree" test "$(json_create feature-a | "$hook" create 2>/dev/null | tail -n1)" = "$path"
+
+# create from inside a lane resolves the SAME main root (no nested pool).
+inner="$(jq -nc --arg c "$path" '{name:"feature-b",cwd:$c,session_id:"s1"}' | "$hook" create 2>/dev/null | tail -n1)"
+check "create from inside a lane stays in the main pool" test "$inner" = "$tmp/repo/.worktrees/feature-b"
+
+# name sanitising: no path traversal.
+if json_create '../evil' | "$hook" create >/dev/null 2>&1; then
+	check "traversal name stays inside .worktrees" test ! -e "$tmp/evil"
+fi
+check "no escape directory created" test ! -e "$tmp/repo/evil"
+
+# remove: dirty -> refused, directory kept.
+echo x >"$path/untracked.txt"
+check "remove refuses untracked work" refused "$path"
+check "dirty worktree kept" test -f "$path/untracked.txt"
+rm "$path/untracked.txt"
+
+# remove: unpushed commit -> refused, directory kept.
+git -C "$path" commit -q --allow-empty -m wip
+check "remove refuses unpushed commits" refused "$path"
+check "unpushed worktree kept" test -d "$path"
+git -C "$path" push -q origin HEAD:refs/heads/worktree-feature-a
+
+# remove: path outside .worktrees -> refused.
+check "remove refuses the main checkout" refused "$tmp/repo"
+check "main checkout kept" test -d "$tmp/repo/.git"
+
+# remove: clean and pushed -> removed.
+"$hook" remove <<<"$(json_remove "$path")" 2>/dev/null || fail "remove of a clean pushed worktree exited non-zero"
+check "clean pushed worktree removed" test ! -e "$path"
+check "git forgot the worktree" test -z "$(git -C "$tmp/repo" worktree list --porcelain | grep -F "$path" || true)"
+
+# remove of an already-gone path is a no-op success.
+check "remove of a missing path succeeds" "$hook" remove <<<"$(json_remove "$path")"
+
+# settings merge: keeps other keys, idempotent, replaces a stale store path.
+merge="$root/scripts/merge-claude-worktree-hooks"
+settings="$tmp/claude/settings.json"
+mkdir -p "$tmp/claude"
+printf '{"model":"x","hooks":{"Stop":[{"hooks":[{"type":"command","command":"keep-me"}]}],"WorktreeCreate":[{"hooks":[{"type":"command","command":"/nix/store/old/bin/claude-worktree-hook create"}]},{"hooks":[{"type":"command","command":"other-hook"}]}]}}\n' >"$settings"
+"$merge" "$settings" /home/u/.local/bin/claude-worktree-hook
+cp "$settings" "$tmp/first.json"
+"$merge" "$settings" /home/u/.local/bin/claude-worktree-hook
+check "merge is idempotent" cmp -s "$settings" "$tmp/first.json"
+check "merge keeps unrelated keys and hooks" jq -e '.model == "x" and (.hooks.Stop | length) == 1' "$settings" >/dev/null
+check "merge replaces the stale entry and keeps foreign ones" jq -e '[.hooks.WorktreeCreate[].hooks[].command] == ["other-hook", "/home/u/.local/bin/claude-worktree-hook create"]' "$settings" >/dev/null
+check "merge registers the remove hook" jq -e '.hooks.WorktreeRemove[0].hooks[0].command == "/home/u/.local/bin/claude-worktree-hook remove"' "$settings" >/dev/null
+printf 'not json' >"$tmp/claude/broken.json"
+"$merge" "$tmp/claude/broken.json" /x/claude-worktree-hook 2>/dev/null
+check "merge leaves broken JSON untouched" test "$(cat "$tmp/claude/broken.json")" = "not json"
+if ((failures > 0)); then
+	printf 'claude-worktree-hook: %d failure(s)\n' "$failures" >&2
+	exit 1
+fi
+printf 'PASS: claude-worktree-hook\n'

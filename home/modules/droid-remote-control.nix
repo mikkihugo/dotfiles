@@ -9,14 +9,15 @@
 #
 # Runtime checks:
 #   systemctl --user status droid-remote-control.service
-# Registration is machine-local (`droid computer register`); the unit starts
+# Registration is machine-local and done by the operator; the unit starts
 # only once ~/.factory/computer.json exists. Survive logout with:
-#   sudo loginctl enable-linger "$USER"
+#   loginctl enable-linger "$USER"   (home-manager attempts this itself)
 # The Lausanne devbox runs the writable standalone Droid installation; every
 # other host (including WSL) uses the managed ~/.local/bin/droid entrypoint.
 # Restart the unit after a Droid update once active work drains.
 {
   lib,
+  pkgs,
   hostname ? "",
   ...
 }: let
@@ -26,6 +27,16 @@
     then standaloneDroid
     else "%h/.local/bin/droid";
 in {
+  # Linger keeps the user manager (and this daemon) alive after logout. Home
+  # Manager runs unprivileged, so this relies on logind letting a user enable
+  # linger for themselves; it is best-effort and never fails activation.
+  home.activation.enableDroidLinger = lib.hm.dag.entryAfter ["writeBoundary"] ''
+    if [ -z "''${DRY_RUN:-}" ] && [ "$(${pkgs.systemd}/bin/loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != "yes" ]; then
+      ${pkgs.systemd}/bin/loginctl enable-linger "$USER" 2>/dev/null \
+        || echo "droid: could not enable linger; run: sudo loginctl enable-linger $USER" >&2
+    fi
+  '';
+
   systemd.user.services.droid-remote-control = {
     Unit = {
       Description = "Factory Droid Remote Control daemon";

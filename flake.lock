@@ -337,6 +337,25 @@
         "type": "github"
       }
     },
+    "ninerouter": {
+      "inputs": {
+        "nixpkgs": "nixpkgs_2"
+      },
+      "locked": {
+        "lastModified": 1797148992,
+        "narHash": "sha256-TTqprL8eNCWg85fnODLVRxcVE3K24bcQ0T1qSJJfK70=",
+        "owner": "mikkihugo",
+        "repo": "9router",
+        "rev": "041334db0e0eeabebad19e4e54f338979705dfac",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mikkihugo",
+        "repo": "9router",
+        "rev": "041334db0e0eeabebad19e4e54f338979705dfac",
+        "type": "github"
+      }
+    },
     "nix2container": {
       "inputs": {
         "nixpkgs": [
@@ -508,6 +527,22 @@
     },
     "nixpkgs_3": {
       "locked": {
+        "lastModified": 1796208495,
+        "narHash": "sha256-G8xrdE/SekvMGFcFUBT6yRhWtfuewfq9tCb70HiSy3k=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ddb397fda8b255035d717e1d2b9170f57a8edfc7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ddb397fda8b255035d717e1d2b9170f57a8edfc7",
+        "type": "github"
+      }
+    },
+    "nixpkgs_4": {
+      "locked": {
         "lastModified": 1795745122,
         "narHash": "sha256-Gja9/QSid9d+cZFxkfouWo1V75Sm04sSFXQ9ZpwERXs=",
         "owner": "NixOS",
@@ -528,7 +563,8 @@
         "flake-utils": "flake-utils",
         "home-manager": "home-manager",
         "llm-agents": "llm-agents",
-        "nixpkgs": "nixpkgs_2",
+        "ninerouter": "ninerouter",
+        "nixpkgs": "nixpkgs_3",
         "nixpkgs-direnv": "nixpkgs-direnv",
         "nixpkgs-engine-rust": "nixpkgs-engine-rust",
         "nixpkgs-go": "nixpkgs-go",
@@ -550,7 +586,7 @@
         "kimi-code-src": "kimi-code-src",
         "lefthook": "lefthook",
         "nix2container": "nix2container",
-        "nixpkgs": "nixpkgs_3",
+        "nixpkgs": "nixpkgs_4",
         "nixpkgs-jujutsu": "nixpkgs-jujutsu_2",
         "systems": "systems_4",
         "treefmt-nix": "treefmt-nix_3"

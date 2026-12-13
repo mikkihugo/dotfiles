@@ -134,6 +134,16 @@
     singularity-engine = {
       url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine";
     };
+
+    # ninerouter: the 9router gateway fork (upstream decolua/9router plus the
+    # local Ollama Cloud, MiniMax, subscription and tunnel fixes), consumed
+    # only for its standalone package (`packages.x86_64-linux.default`, Hydra
+    # job `gateway`). Home Manager runs it as 9router.service on
+    # cc-fr-lau-devbox-01. Pinned to a commit of branch sync/upstream-v0.6.1-plus-20261213.
+    # Intentionally NOT following our nixpkgs: the fork's fixed-output Bun
+    # dependency hash is computed with the fork's own pinned bun, and moving
+    # nixpkgs under it could change that output.
+    ninerouter.url = "github:mikkihugo/9router/041334db0e0eeabebad19e4e54f338979705dfac";
   };
 
   outputs = {
@@ -149,6 +159,7 @@
     flake-utils,
     llm-agents,
     singularity-engine,
+    ninerouter,
     ...
   }: let
     # Semantic release asserted independently of the nixpkgs source revision.
@@ -266,6 +277,8 @@
           // {
             targetSystem = sys;
             ergo = singularity-engine.packages.${sys}.ergo;
+            # Only x86_64-linux is packaged; 9router.nix asserts it on the devbox.
+            ninerouter = ninerouter.packages.${sys}.default or null;
             purposeTool =
               if builtins.elem hostname purposeToolHosts
               then singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default

@@ -2,42 +2,39 @@
 #
 # Purpose: Run the user's 9router gateway (OpenAI-compatible router with
 # combos and provider failover) under Home Manager instead of an ad hoc
-# process, with the Ollama catalog and MiniMax patches applied at every
-# start.
+# process.
 # Consumer: jcode, opencode, crush, droid, openclaw, Copilot wrappers and the
 # operator on cc-fr-lau-devbox-01, all via http://127.0.0.1:20128/v1; and
 # claude-9router, which runs Claude Code on 9router models (MiniMax-M4 by
 # default) with the token read at run time from ~/.config/claude-9router/env.
-# Contract: the unit binds loopback only (run.sh passes --host 127.0.0.1) and
-# never starts the built-in tunnel; an external address, if wanted, is a
-# separate cloudflared service. State lives outside this repo: ~/.9router
+# Contract: the unit binds loopback only (HOSTNAME=127.0.0.1) and Home
+# Manager never starts a tunnel. State lives outside this repo: ~/.9router
 # (SQLite: provider logins, API keys, combos) and ~/.config/9router/env
 # (0600: JWT_SECRET, INITIAL_PASSWORD, API_KEY_SECRET, MACHINE_ID_SALT).
 # Neither is managed or overwritten here; both are covered by the home backup.
-# The gateway itself is the npm package, installed by hand and pinned to the
-# version below (0.5.116 and 0.5.123 miss a webpack chunk, so settings fail):
-#   npm install -g --prefix ~/.npm-global 9router@0.5.119
+# The gateway is the standalone package of the fork github.com/mikkihugo/9router
+# (flake input `ninerouter`, Hydra-built). That fork carries the local
+# Ollama Cloud, MiniMax, subscription-metadata and tunnel fixes in source, so
+# the npm-bundle patch scripts that used to run as ExecStartPre are gone.
+# Moving the `ninerouter` pin in flake.lock moves the running gateway; the
+# unit is not restarted by a switch (X-RestartIfChanged = false).
 # What tests should verify: the unit exists only on the devbox, helper scripts
-# are installed executable, and the unit has no tunnel start step.
+# are installed executable, ExecStart runs the pinned package, and the unit
+# has no tunnel start step.
 # Runtime checks:
 #   systemctl --user status 9router.service
-#   curl -s http://127.0.0.1:20128/v1/models | head -c 200
-# Retire the Ollama patch when an upstream release carries decolua/9router#5566.
-# Retire the MiniMax patch when an upstream release lists MiniMax-M4 with
-# its own capabilities, forwards the thinking effort of M4 and M3.1-Flash, and
+#   curl -s http://127.0.0.1:20128/api/health
 {
   lib,
+  pkgs,
   hostname ? "",
+  ninerouter ? null,
   ...
 }: let
   onDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01";
   helperScripts = [
-    "9router-ollama-cloud-patch"
     "9router-headroom-autostart"
-    "9router-minimax-patch"
     "9router-refresh-autostart"
-    "9router-refresh-log-patch"
-    "9router-refresh-startup-patch"
     "claude-9router"
   ];
   helperFiles = builtins.listToAttrs (map (name: {
@@ -45,22 +42,34 @@
       value = {
         source = ../../config/9router/bin + "/${name}";
         executable = true;
-        # The patch helpers replace identical hand-installed copies on the first
+        # The helpers replace identical hand-installed copies on the first
         # switch; claude-9router has no earlier copy at this path.
         force = true;
       };
     })
     helperScripts);
+  # ~/.config/9router/env is exported into the gateway environment, as the
+  # previous run.sh did; it can override the loopback defaults below.
+  launcher = pkgs.writeShellScript "9router-launch" ''
+    set -euo pipefail
+    set -a
+    # shellcheck source=/dev/null
+    source "$HOME/.config/9router/env"
+    set +a
+    exec ${ninerouter}/bin/9router-standalone "$@"
+  '';
 in {
   config = lib.mkIf onDevbox {
+    assertions = [
+      {
+        assertion = ninerouter != null;
+        message = "9router.nix: the ninerouter package is not available for this system.";
+      }
+    ];
+
     home.file =
       helperFiles
       // {
-        ".local/share/9router/run.sh" = {
-          source = ../../config/9router/run.sh;
-          executable = true;
-          force = true;
-        };
         # Declared combos and custom models, applied by 9router-seed.service.
         ".local/bin/9router-seed" = {
           source = ../../scripts/9router-seed;
@@ -93,15 +102,10 @@ in {
         Environment = [
           "PATH=%h/.local/bin:%h/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"
           "NODE_ENV=production"
+          "HOSTNAME=127.0.0.1"
+          "PORT=20128"
         ];
-        # run.sh sources ~/.config/9router/env (0600) and starts the gateway on loopback.
-        ExecStartPre = [
-          "-%h/.local/bin/9router-ollama-cloud-patch"
-          "-%h/.local/bin/9router-minimax-patch"
-          "-%h/.local/bin/9router-refresh-log-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/chunks"
-          "-%h/.local/bin/9router-refresh-startup-patch %h/.npm-global/lib/node_modules/9router/app/.next-cli-build/server/app/api/settings/route.js"
-        ];
-        ExecStart = "/usr/bin/env bash %h/.local/share/9router/run.sh";
+        ExecStart = "${launcher}";
         # The gateway spawns Headroom only on an explicit API call, so start
         # it through the gateway's own API after every start.
         ExecStartPost = [

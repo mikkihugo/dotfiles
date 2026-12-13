@@ -1,12 +1,14 @@
 # New Machine Setup with SOPS-Integrated Dotfiles
 
 ## Prerequisites
+
 - SSH key copied to new machine (same key you use everywhere: `~/.ssh/id_ed25519`)
 - Git configured with your credentials
 
 ## Installation Process
 
 ### 1. Install Nix (if not already installed)
+
 ```bash
 curl -L https://nixos.org/nix/install | sh -s -- --daemon
 # Source nix or restart shell
@@ -14,12 +16,14 @@ source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 ```
 
 ### 2. Clone Your Dotfiles
+
 ```bash
 git clone git@github.com:mikkihugo/dotfiles.git ~/.dotfiles
 cd ~/.dotfiles
 ```
 
 ### 3. Set Up SOPS Decryption Key
+
 ```bash
 # Generate your private age key from SSH key
 ssh-to-age -private-key -i ~/.ssh/id_ed25519 > ~/.config/sops/age/keys.txt
@@ -30,6 +34,7 @@ sops -d secrets/api-keys.yaml
 ```
 
 ### 4. Authorize the Machine Key
+
 ```bash
 # Get the public recipient for this machine
 ssh-to-age -i ~/.ssh/id_ed25519.pub
@@ -39,6 +44,7 @@ ssh-to-age -i ~/.ssh/id_ed25519.pub
 ```
 
 ### 5. Install Dotfiles
+
 ```bash
 # Runs bootstrap: sudoers NOPASSWD setup, SOPS preflight, home-manager,
 # tailscale install + headscale join, and selected per-machine services.
@@ -52,6 +58,7 @@ ssh-to-age -i ~/.ssh/id_ed25519.pub
 ```
 
 ### 6. (Windows host only) Install Tailscale on the Windows side too
+
 ```powershell
 # In PowerShell on the Windows host (not in WSL)
 winget install -e --id tailscale.tailscale
@@ -60,10 +67,12 @@ tailscale up --login-server=https://vpn.hugo.dk
 #   sops -d secrets/api-keys.yaml | grep authkey
 # to skip the browser auth flow.
 ```
+
 Without this step, your Windows browser cannot reach tailnet-only services.
 WSL has its own tailnet identity, but Windows traffic is separate.
 
 ### 7. Verify Installation
+
 ```bash
 # Start new shell - should have all environment variables
 bash -l
@@ -86,14 +95,17 @@ gh auth status
 ## Differences from Current Setup
 
 **Before (plaintext env sync):**
+
 - Clone dotfiles → Run install → wait for external sync → manual token fixes
 
 **After (SOPS-based):**
+
 - Clone dotfiles → authorize machine recipient → run install → secrets work immediately
 
 ## Troubleshooting
 
 **Secrets not loading?**
+
 ```bash
 # Check SOPS key exists
 ls -la ~/.config/sops/age/keys.txt
@@ -106,6 +118,7 @@ grep -A 5 "SOPS-managed" ~/.dotfiles/shell/shared/env.sh
 ```
 
 **Missing tools?**
+
 ```bash
 # Make sure you're in nix develop shell
 nix develop

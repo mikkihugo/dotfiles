@@ -475,6 +475,19 @@
                 alejandra --check .
                 touch $out
               '';
+            # Markdown structure: the same markdownlint-cli2 the lefthook
+            # pre-commit hook runs, over every tracked Markdown file. The
+            # rule set lives in .markdownlint-cli2.jsonc (root) and
+            # config/.markdownlint.jsonc (instruction fragments).
+            markdownlint =
+              pkgs.runCommand "dotfiles-markdownlint-check-${sys}" {
+                src = lib.cleanSource ./.;
+                buildInputs = [pkgs.markdownlint-cli2];
+              } ''
+                cd "$src"
+                markdownlint-cli2 "**/*.md"
+                touch $out
+              '';
             statix-check =
               pkgs.runCommand "dotfiles-statix-check-${sys}" {
                 src = lib.cleanSource ./.;
@@ -598,6 +611,7 @@
           ssh-to-age # derive age public key from SSH ed25519 key
           shellcheck # lint shell scripts
           shfmt # format shell scripts
+          markdownlint-cli2 # Markdown structure linter (same gate as the flake check)
         ];
 
         shellHook = ''

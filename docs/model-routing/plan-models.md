@@ -5,6 +5,7 @@ Descriptions come from model-matrix.md. Prices are list prices for reference (d=
 Size class: S = scout / verify / compaction, M = worker, L = reviewer / research, XL = architect / hard bug.
 
 ## Kimi Code plan (`managed:kimi-code`): 4 models
+
 | Alias | Ctx | Description | Class |
 |---|---|---|---|
 | k3 | 1M | Kimi K3, Moonshot's frontier model, always thinking. AA 57 at max effort / 47 at low; low effort uses ~15× fewer tokens. Best for long-context review and hard bugs. Run at high, not max (config default is max). | XL |
@@ -13,6 +14,7 @@ Size class: S = scout / verify / compaction, M = worker, L = reviewer / research
 | kimi-for-coding-highspeed | 262k | **K2.7 Code Highspeed**, a faster previous-gen coder. Quick edits. | M |
 
 ## MiniMax Token Plan (`minimax-coding-plan`): 8 models, plus `minimax-backup`: 3 models
+
 | Alias | Ctx | Description | Class |
 |---|---|---|---|
 | MiniMax-M3 | 1M | Main worker and tower orchestrator. SWE-Pro 59 / TB2.1 66 (vendor). Flat plan, ~20× value. | M |
@@ -22,6 +24,7 @@ Size class: S = scout / verify / compaction, M = worker, L = reviewer / research
 | backup: MiniMax-M3, M3-400k, M2.7 | 1M / 1M / 200k | The same models on the second key, a separate quota pool. Failover target. | M |
 
 ## Ollama Cloud (`ollama-cloud`): 17 models
+
 | Alias | Ctx | Description | Class |
 |---|---|---|---|
 | glm-5.3 | 1M | Z.ai flagship, always thinking. AA 60, TB2.1 88 (d=2); verbose at max. Reviewer / research. | L |
@@ -40,6 +43,7 @@ Size class: S = scout / verify / compaction, M = worker, L = reviewer / research
 Quota note: the Ollama weekly allowance was 0% left until 2026-10-12 00:00Z when read.
 
 ## Qwen Token Plan (`qwencloud`): 14 models
+
 | Alias | Ctx | Description | Class |
 |---|---|---|---|
 | qwen3.8-max | 1M | Alibaba flagship. TB2.1 86.6, SWE-Pro 67.7 (d=2). Research / reviewer. | L |
@@ -52,13 +56,17 @@ Quota note: the Ollama weekly allowance was 0% left until 2026-10-12 00:00Z when
 | wan2.7-image / image-pro | 8k | Image generation, not for coding. | — |
 
 ## Z.ai GLM Coding plan: **not configured**
+
 No `zai` provider exists in the kimi config, so the plan is paid but unused. To add it:
+
 - **Provider:** `zai-coding-plan`, base `https://api.z.ai/api/coding/paas/v4` (OpenAI-compatible).
 - **Models:** glm-5.3, glm-5.3-flash, glm-5.3-highspeed (the plan's fast GLM-5.3).
 - **Use:** an extra GLM pool for reviewer (5.3) and scouts (5.3-flash).
 
 ## Same model, several pools
+
 Use these for failover chains, so one exhausted quota never stops a role:
+
 - **GLM-5.3:** ollama-cloud, qwencloud, (z.ai once added), opencode-go, deepinfra
 - **DeepSeek V4.1-Flash:** ollama-cloud, qwencloud, opencode-go, deepinfra
 - **K3:** kimi-code, ollama-cloud, opencode-go, deepinfra

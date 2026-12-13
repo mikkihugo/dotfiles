@@ -66,6 +66,7 @@ SOPS will automatically encrypt these files:
 ### `~/.dotfiles/secrets/api-keys.yaml`
 
 Contains:
+
 - LLM-MUX API key and base URL
 - Loaded automatically in bashrc
 - Exports: `$OPENAI_API_KEY`, `$ANTHROPIC_API_KEY`, etc.
@@ -73,11 +74,13 @@ Contains:
 ## Adding New Secrets
 
 1. Edit the encrypted file:
+
    ```bash
    sops ~/.dotfiles/secrets/api-keys.yaml
    ```
 
 2. Add your secrets in YAML format:
+
    ```yaml
    github:
      token: "ghp_..."
@@ -131,6 +134,7 @@ source ~/.dotfiles/shell/bash/bashrc
 ### Edit fails
 
 Make sure `$EDITOR` is set:
+
 ```bash
 export EDITOR=nano  # or vim, code, etc.
 ```

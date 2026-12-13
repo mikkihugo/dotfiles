@@ -82,6 +82,7 @@ Claude orchestrates; delegated agents execute. Delegate >3 files, complex logic,
 - **Subagent models: Haiku and Sonnet by default, Opus only when needed.** Always set `model` and `effort`: `haiku`/low for lookups and mechanical searches; `sonnet`/medium for research and triage, `sonnet`/high for reviews and code; `opus`/high only for hard design or high-stakes review where a cheaper model failed, with the reason in the brief; `xhigh`/`max` only when the user asks.
 
 **Extra review for bigger decisions:**
+
 - Small (single file): none. Medium (multi-file, bounded refactor): one partner (for) and one combatant (against). Big (architecture, irreversible drops, schema cuts, consolidation): an architect checks the axis first, then a partner and two or more combatants.
 - Prefer combatants from a different model lineage than the author; rerun unusable output on a different lineage.
 

@@ -59,6 +59,7 @@ For the two things `bao` doesn't do for you:
 `install.sh` → `bootstrap/steps/*.sh` → home-manager.
 
 Current gaps:
+
 - First-run machine setup still handles sudo/role.
 - First-run age-key fetch: currently SOPS-decrypts `personal-servers-ssh.yaml`
   in activation.nix. Migrate to `bao kv get kv/mhugo/age_private_key` once

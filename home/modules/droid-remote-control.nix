@@ -1,142 +1,53 @@
-# Factory Droid Remote Control: one managed daemon and provider-env owner.
+# Factory Droid Remote Control: one managed daemon on every host.
 #
 # Purpose: Manage the Factory Droid Remote Control daemon lifecycle through
 # the dotfiles Home Manager profile instead of an ad hoc foreground process.
-# Consumer: Factory Remote Control clients and the operator on
-# cc-se-sto-devbox-01.
+# Consumer: Factory Remote Control clients and the operator.
 # Contract: docs/work/2026-10-27-droid-remote-control/purpose.contract.json
-# fields purpose, consumer, contract, failure_boundary, and invariants.
-# What tests should verify: contract ownership, the managed Droid command,
-# registration conditions, ordered SOPS-backed provider-env rendering,
-# environment injection, and restart after any daemon exit.
+# What tests should verify: the managed Droid command, registration
+# conditions, and restart after any daemon exit.
 #
 # Runtime checks:
 #   systemctl --user status droid-remote-control.service
-#   python3 docs/work/2026-10-27-droid-remote-control/evidence/check-runtime.py
-# After first registration, start the daemon with:
-#   systemctl --user start droid-remote-control.service
-# After provider-key rotation, refresh both services with:
-#   systemctl --user restart droid-provider-config.service droid-remote-control.service
-# The launcher probes the selected and retained mise installs before npm-global Droid.
-# To pick up a newer CLI after a mise upgrade, restart the unit explicitly.
+# Registration is machine-local (`droid computer register`); the unit starts
+# only once ~/.factory/computer.json exists. Survive logout with:
+#   sudo loginctl enable-linger "$USER"
+# The Lausanne devbox runs the writable standalone Droid installation; every
+# other host (including WSL) uses the managed ~/.local/bin/droid entrypoint.
+# Restart the unit after a Droid update once active work drains.
 {
-  config,
   lib,
-  pkgs,
   hostname ? "",
   ...
 }: let
-  homeDir = config.home.homeDirectory;
-  providerEnv = "${homeDir}/.config/factory/droid.env";
-  renderProviderEnv = pkgs.writeShellApplication {
-    name = "render-droid-provider-env";
-    runtimeInputs = [pkgs.coreutils];
-    text = ''
-      target="${providerEnv}"
-      install -d -m 700 "$(dirname "$target")"
-
-      temporary="$target.tmp.$$"
-      cleanup() {
-        if [ -n "$temporary" ]; then
-          rm -f -- "$temporary"
-        fi
-      }
-      trap cleanup EXIT
-
-      render_provider_env() {
-        key="$1"
-        secret_file="$2"
-        if [ ! -s "$secret_file" ]; then
-          echo "Droid provider secret is missing: $secret_file" >&2
-          return 1
-        fi
-        secret="$(cat "$secret_file")"
-        printf '%s=%s\n' "$key" "$secret"
-        unset secret
-      }
-
-      umask 077
-      {
-        render_provider_env \
-          "MINIMAX_API_KEY" \
-          "${config.sops.secrets.minimax_api_key.path}"
-        render_provider_env \
-          "KIMI_API_KEY" \
-          "${config.sops.secrets.kimi_api_key.path}"
-        render_provider_env \
-          "OLLAMA_API_KEY" \
-          "${config.sops.secrets.ollama_api_key.path}"
-      } > "$temporary"
-      chmod 600 "$temporary"
-      mv -f "$temporary" "$target"
-      temporary=""
-    '';
-  };
-  # Autostart on every host except the WSL workstation, which has no
-  # supervised systemd user session for a long-running daemon.
-  isWsl = lib.toLower hostname == "mikki-bunker-wsl";
-  enabled = !isWsl;
-  # Only the Stockholm devbox renders SOPS-backed provider credentials.
-  hasProviderEnv = lib.toLower hostname == "cc-se-sto-devbox-01";
-  # The Lausanne devbox runs the writable standalone installation; every other
-  # host uses the Home Manager managed entrypoint (ai-tools.nix).
   standaloneDroid = "%h/.local/share/factory-droid/bin/droid";
   droidBin =
     if lib.toLower hostname == "cc-fr-lau-devbox-01"
     then standaloneDroid
     else "%h/.local/bin/droid";
 in {
-  systemd.user.services.droid-provider-config = lib.mkIf (enabled && hasProviderEnv) {
+  systemd.user.services.droid-remote-control = {
     Unit = {
-      Description = "Render Factory Droid provider credentials";
-      Requires = ["sops-nix.service"];
-      After = ["sops-nix.service"];
-      Before = ["droid-remote-control.service"];
+      Description = "Factory Droid Remote Control daemon";
+      ConditionFileIsExecutable = droidBin;
+      ConditionPathExists = [droidBin "%h/.factory/computer.json"];
+      # The start limit makes Restart=always safe: a daemon that cannot start
+      # stops after 5 attempts in 5 minutes instead of looping forever.
+      StartLimitIntervalSec = 300;
+      StartLimitBurst = 5;
+      # sd-switch leaves a changed unit running instead of restarting it.
+      X-RestartIfChanged = false;
     };
     Service = {
-      Type = "oneshot";
-      ExecStart = "${renderProviderEnv}/bin/render-droid-provider-env";
-      UMask = "0077";
-      RemainAfterExit = true;
+      Type = "simple";
+      ExecStart = "${droidBin} daemon --remote-control";
+      # Factory never wakes a Remote Control computer whose daemon is offline,
+      # so the unit comes back after any exit, not only after a failure
+      # (https://docs.factory.com/remote-control.md).
+      Restart = "always";
+      RestartSec = "5s";
+      KillMode = "control-group";
     };
-    Install.WantedBy = ["default.target"];
-  };
-
-  systemd.user.services.droid-remote-control = lib.mkIf enabled {
-    Unit = lib.mkMerge [
-      {
-        Description = "Factory Droid Remote Control daemon";
-        # Registration is machine-local and account-facing, so dotfiles never
-        # create or remove it. The service starts only after registration exists.
-        ConditionFileIsExecutable = droidBin;
-        ConditionPathExists = [droidBin "%h/.factory/computer.json"];
-        # The start limit makes Restart=always safe: a daemon that cannot start
-        # stops after 5 attempts in 5 minutes instead of looping forever.
-        StartLimitIntervalSec = 300;
-        StartLimitBurst = 5;
-        # sd-switch leaves a changed unit running instead of restarting it.
-        X-RestartIfChanged = false;
-      }
-      (lib.mkIf hasProviderEnv {
-        After = ["default.target" "droid-provider-config.service"];
-        Requires = ["droid-provider-config.service"];
-      })
-    ];
-    Service = lib.mkMerge [
-      {
-        Type = "simple";
-        ExecStart = "${droidBin} daemon --remote-control";
-        # Factory never wakes a Remote Control computer whose daemon is offline,
-        # so the unit comes back after any exit, not only after a failure
-        # (https://docs.factory.com/remote-control.md).
-        Restart = "always";
-        RestartSec = "5s";
-        KillMode = "control-group";
-      }
-      (lib.mkIf hasProviderEnv {
-        EnvironmentFile = "%h/.config/factory/droid.env";
-      })
-    ];
     Install.WantedBy = ["default.target"];
   };
 }

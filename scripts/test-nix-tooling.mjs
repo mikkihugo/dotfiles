@@ -578,51 +578,23 @@ test("Codex daemon lifecycle is not managed by Home Manager", async () => {
   assert.doesNotMatch(home, /\.\/modules\/codex-thread-gc\.nix/);
 });
 
-test("Droid Remote Control owns the daemon lifecycle and provider environment", async () => {
+test("Droid Remote Control owns the daemon lifecycle on every host", async () => {
   const home = await source("home/home.nix");
   assert.match(home, /\.\/modules\/droid-remote-control\.nix/);
 
   const service = await source("home/modules/droid-remote-control.nix");
-  assert.match(service, /lib\.toLower hostname == "cc-se-sto-devbox-01"/);
   assert.match(service, /systemd\.user\.services\.droid-remote-control/);
-  assert.match(service, /systemd\.user\.services\.droid-provider-config/);
-  assert.match(
-    service,
-    /ExecStart\s*=\s*"%h\/\.local\/bin\/droid daemon --remote-control"/,
-  );
-  assert.match(service, /ConditionPathExists\s*=\s*\[/);
+  assert.doesNotMatch(service, /lib\.mkIf/);
+  assert.match(service, /ExecStart\s*=\s*"\$\{droidBin\} daemon --remote-control"/);
   assert.match(service, /"%h\/\.local\/bin\/droid"/);
   assert.match(service, /"%h\/\.factory\/computer\.json"/);
-  // The daemon must come back after any exit, not only after a failure:
-  // Factory never wakes an offline Remote Control computer.
+  // Factory never wakes an offline Remote Control computer, so the daemon
+  // must come back after any exit, with a start limit against restart loops.
   assert.match(service, /Restart\s*=\s*"always"/);
   assert.match(service, /RestartSec\s*=\s*"5s"/);
-  // The start limit is what makes Restart=always safe against a restart loop.
   assert.match(service, /StartLimitIntervalSec\s*=\s*300/);
   assert.match(service, /StartLimitBurst\s*=\s*5/);
   assert.match(service, /WantedBy\s*=\s*\["default\.target"\]/);
-  assert.match(service, /Requires\s*=\s*\["sops-nix\.service"\]/);
-  assert.match(service, /After\s*=\s*\["sops-nix\.service"\]/);
-  assert.match(service, /Before\s*=\s*\["droid-remote-control\.service"\]/);
-  assert.match(service, /Requires\s*=\s*\["droid-provider-config\.service"\]/);
-  assert.match(
-    service,
-    /After\s*=\s*\[\s*"default\.target"\s*"droid-provider-config\.service"\s*\]/,
-  );
-  assert.match(
-    service,
-    /EnvironmentFile\s*=\s*"%h\/\.config\/factory\/droid\.env"/,
-  );
-  for (const key of ["MINIMAX_API_KEY", "KIMI_API_KEY", "OLLAMA_API_KEY"]) {
-    assert.match(service, new RegExp(key));
-  }
-  assert.match(service, /config\.sops\.secrets\.minimax_api_key\.path/);
-  assert.match(service, /config\.sops\.secrets\.kimi_api_key\.path/);
-  assert.match(service, /config\.sops\.secrets\.ollama_api_key\.path/);
-  assert.doesNotMatch(
-    service,
-    /(?:MINIMAX|KIMI|OLLAMA)_API_KEY\s*=\s*["'][A-Za-z0-9_-]{16,}["']/,
-  );
   assert.doesNotMatch(service, /computer register|computer remove/);
 });
 

@@ -125,8 +125,8 @@ in {
         # /nix/store writes for flake-source coercion and fails on this
         # daemon-owned multi-user install (drwxrwxr-t root:nixbld).
         NIX_REMOTE = "daemon";
-        # On the eu-0001 devbox kube.nix renders ~/.kube/config (server, CA and client
-        # certificate paths for eu-0001); it is not a hand-maintained file.
+        # On the eu-0001 devbox kube.nix renders ~/.kube/config (server, CA and an exec
+        # plugin that gets an OpenBao client cert); it is not a hand-maintained file.
         KUBECONFIG = "$HOME/.kube/config";
         # Keep package caches in one user-scoped tree while preserving
         # ~/.cargo/bin for installed Cargo tools and rustup compatibility.

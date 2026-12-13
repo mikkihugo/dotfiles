@@ -560,7 +560,7 @@ test("mise is managed by mise without a flake bump; no auto-update timer", async
   // copy needs its own PATH entry ahead of it (activation linkManagedMise).
   assert.match(updater, /\.local\/share\/mise\/installs\/mise\/latest\/bin\/mise/);
   assert.match(updater, /\.local\/bin\/mise/);
-  assert.match(updater, /home\.activation\.linkManagedMise/);
+  assert.match(updater, /linkManagedMise\s*=\s*\n?\s*lib\.hm\.dag/);
   // The PATH entry must be a symlink to the managed binary, not a wrapper
   // script: mise points its shim farm at the mise it finds on PATH, and a
   // script there breaks argv[0] dispatch for every other tool.

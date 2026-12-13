@@ -126,7 +126,7 @@ else
 	while IFS= read -r ref; do
 		[[ -n "$ref" ]] || continue
 		if [[ -d "$root/$ref" ]]; then
-			# Directory interpolation (e.g. ./borg/): any change under it.
+			# Directory interpolation (e.g. ./some-dir/): any change under it.
 			if grep -q "^$ref/" <<<"$dirty_rel"; then
 				fixture_match="$ref/"
 				break

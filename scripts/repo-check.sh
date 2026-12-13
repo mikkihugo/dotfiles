@@ -74,7 +74,7 @@ nix_gate_needs_build() {
 	while IFS= read -r ref; do
 		[[ -n "$ref" ]] || continue
 		if [[ -d "$root/$ref" ]]; then
-			# Directory interpolation (e.g. `./borg/`): any change under it.
+			# Directory interpolation (e.g. `./some-dir/`): any change under it.
 			grep -q "^$ref/" <<<"$changed" && return 0
 		else
 			grep -Fxq "$ref" <<<"$changed" && return 0

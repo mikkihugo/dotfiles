@@ -227,7 +227,10 @@ if [[ -n "$committed_file" ]]; then
 fi
 
 if [[ "$git_ref" == true ]]; then
-  [[ "$(filter_eval check)" == ok ]] || die "secret rule refused the Git index under $root"
+  route="$(filter_eval check)" || die "source policy refused the Git index under $root"
+  case "$route" in ok) ;; copy) git_ref=false ;; *) die "unknown source policy result";; esac
+fi
+if [[ "$git_ref" == true ]]; then
   # Encode bytes that are not URL-safe so the path cannot be parsed as syntax.
   LC_ALL=C
   url_path=""

@@ -103,6 +103,8 @@ in {
       # zsh and other home-manager packages. Nothing else puts this on PATH
       # here (no /etc/profile.d/nix.sh), so `zsh` is not found from bash.
       "$HOME/.nix-profile/bin"
+      # Agent shells can inherit the daemon profile marker without its PATH.
+      "/nix/var/nix/profiles/default/bin"
       # pnpm global bin — opencode (pnpm-managed, so `opencode upgrade` can
       # detect its install method and self-upgrade). pnpm itself is nixpkgs (pnpm_12 12.9.0).
       "$HOME/.local/share/pnpm/bin"

@@ -597,8 +597,12 @@
     # and holds the OTLP delegate (opencode-otel-ingest.nix), so it
     # carries no cmd-shim-target marker and the lookup always missed.
     pnpm_opencode=""
-    pnpm_root="$(pnpm root -g 2>/dev/null || true)"
-    if [ -n "$pnpm_root" ]; then
+    pnpm_root="$(PATH="$PATH:''${PNPM_HOME:-$HOME/.local/share/pnpm}" pnpm root -g 2>/dev/null || true)"
+    # pnpm root -g can return the global node_modules directory itself.
+    if [ -n "$pnpm_root" ] && [ -x "$pnpm_root/@opencode/cli/bin/opencode.exe" ]; then
+      pnpm_opencode="$pnpm_root/@opencode/cli/bin/opencode.exe"
+    fi
+    if [ -z "$pnpm_opencode" ] && [ -n "$pnpm_root" ]; then
       for cand in "$pnpm_root"/*/node_modules/@opencode/cli/bin/opencode.exe; do
         if [ -x "$cand" ]; then
           pnpm_opencode="$cand"

@@ -1,9 +1,11 @@
 # Model matrix
 
-Last updated: 2026-10-11 (claude-fbe0939f). Living file. Prices from models.dev cache 2026-09-27
-unless noted (d=1 stale/single-source). Operator decisions: GLM-5.3-Express = GLM-5.3-Flash;
+Last updated: 2026-12-10 (agent read of the live catalog and meters). Living file.
+Prices from models.dev cache 2026-09-27 unless noted (d=1 stale/single-source).
+Operator decisions: GLM-5.3-Express = GLM-5.3-Flash;
 Grok = 4.7 (not grok-build); all subscriptions usable by towers (no ToS gating);
-failover for the current towers stays MiniMax coding-plan ↔ backup until the role table below is applied.
+the droid role table below is the applied routing for the fourteen Factory droids.
+
 
 ## Model facts
 
@@ -201,6 +203,41 @@ join a reviewer-diversity trial against GLM-5.3 and K3-256k.
 
 ## Role → model (subscription first, by value; PAYG last)
 
+### Factory droid roles (the applied routing)
+
+Source of truth: `config/factory/droids/*.md` in this repo, installed to
+`~/.factory/droids/` by Home Manager (`home/modules/files.nix`).
+`tests/test_factory_droid_roles.py` fails the build when a droid names a
+model id that is not in `tests/factory_model_catalog.json`, is not linked by
+Home Manager, or drops the shared Coordination rules.
+
+Every id below is in the shared Factory 9Router catalog at revision 46, read
+from `~/.factory/org-managed-settings.cache.json` on 2026-12-10.
+
+| Droid | Model id | Subscription | Role |
+|---|---|---|---|
+| `worker` | `custom:9router-minimax-m3-1-flash` | MiniMax | Volume work and mission workers |
+| `repo-explorer` | `custom:9router-minimax-m3-1-flash` | MiniMax | Read-only location work |
+| `debugger` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Diagnosis where a wrong cause is expensive |
+| `release-readiness` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Final gate before land |
+| `scrutiny-feature-reviewer` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Feature review |
+| `security-reviewer` | `custom:9router-chatgpt-6-2-sol` | ChatGPT Pro | Boundary, secret and routing review |
+| `mission-plan-validator` | `custom:9router-chatgpt-6-1-terra` | ChatGPT Pro | Plan contract check |
+| `user-testing-flow-validator` | `custom:9router-chatgpt-6-1-terra` | ChatGPT Pro | User-surface flow assertions |
+| `bug-hunter` | `custom:9router-kimi-k3-1-pro` | Kimi | Recall-first bug finder |
+| `specialist-reviewer` | `custom:9router-ergo` | Ollama Cloud | Multi-angle review |
+| `security-specialist` | `custom:9router-mistral-large-4` | Ollama Cloud | Exploitability and patching |
+| `hard-case-validator` | `custom:9router-qwen4-max` | opencode-go | Contested cases |
+| `quick-reviewer` | `custom:9router-glm-5-3-flash` | Ollama Cloud, then opencode-go | Cheap second pass over many files |
+| `long-horizon-executor` | `custom:9router-longcat-2-5` | opencode-go | Long multi-step execution in an existing repo |
+
+The routing matches the live quota shape of each subscription, read
+2026-12-10: MiniMax carries the volume, Ollama Cloud is the least used plan
+and takes the review roles, Kimi has room for the recall role, and
+opencode-go takes the two roles that reason longest.
+
+### Tower and mission roles
+
 | Role | Primary | Fallback 1 | Fallback 2 | Effort |
 |---|---|---|---|---|
 | Tower orchestrator | minimax-coding-plan/MiniMax-M3 | minimax-backup/MiniMax-M3 | kimi-code/k3-256k | medium |
@@ -214,6 +251,7 @@ join a reviewer-diversity trial against GLM-5.3 and K3-256k.
 | Compaction | opencode-go/gpt-6-luna | qwencloud/qwen3.8-flash (thinking off) | minimax M3.1-Flash | low |
 | Interactive pairing | kimi-code/kimi-for-coding (K2.8) | Claude Max (Opus 5.5) | qwencloud/qwen3.8-max | high |
 | Big refactor / hard bug | Claude Max Opus 5.5 | codex GPT-6 Astra | kimi-code/k3 (1M) | high, max only on retry |
+
 
 ## Slicing a mission across models (cost per stage)
 

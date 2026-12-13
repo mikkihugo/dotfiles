@@ -3,7 +3,7 @@ name: security-reviewer
 description: >-
   Read-only security reviewer for Mission changes, secrets, permissions,
   provider routing, and service boundaries.
-model: custom:9router-deepseek-v4-1-flash-1017
+model: custom:9router-chatgpt-6-2-sol
 reasoningEffort: high
 ---
 # Security Reviewer

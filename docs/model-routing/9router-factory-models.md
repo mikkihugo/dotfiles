@@ -154,8 +154,11 @@ Source of truth: `~/.dotfiles/config/factory/droids/*.md`, installed to
 `~/.factory/droids/` by Home Manager (`home/modules/files.nix`) and, on this
 host, by direct copy because the active handoff forbids `hms`.
 `tests/test_factory_droid_roles.py` in the dotfiles repo fails the build when
-a droid names an undefined model id, is not linked by Home Manager, or drops
-the shared Coordination rules.
+a droid names a model id that is not in
+`tests/factory_model_catalog.json`, is not linked by Home Manager, or drops
+the shared Coordination rules. The catalog fixture carries the catalog
+revision and the date it was read, so an old list is visible rather than
+silent.
 
 Role files were added on 2026-12-10. Every model id below was confirmed live
 on that date by `droid doctor --checks custom-models` (all passed).
@@ -164,12 +167,12 @@ on that date by `droid doctor --checks custom-models` (all passed).
 |---|---|---|---|
 | `worker` | `custom:9router-minimax-m3-1-flash` | `minimax/` | Volume work and mission workers. M3.1 Flash is the cheapest tier with an acceptable pass rate. |
 | `repo-explorer` | `custom:9router-minimax-m3-1-flash` | `minimax/` | Read-only location work, same volume tier. |
-| `debugger` | `custom:chatgpt-gpt-6-2-sol` | `cx/` | Diagnosis where a wrong cause is expensive. |
-| `release-readiness` | `custom:chatgpt-gpt-6-2-sol` | `cx/` | Final gate before land; misses here ship. |
-| `scrutiny-feature-reviewer` | `custom:chatgpt-gpt-6-2-sol` | `cx/` | Feature review. GPT-6.1 Sol had the highest precision in the Kodus PR-review benchmark (92.8%). |
-| `security-reviewer` | `custom:chatgpt-gpt-6-2-sol` | `cx/` | Boundary, secret, and routing review. |
-| `mission-plan-validator` | `custom:chatgpt-gpt-6-1-terra` | `cx/` | Plan contract check; cheaper Sol-tier sibling. |
-| `user-testing-flow-validator` | `custom:chatgpt-gpt-6-1-terra` | `cx/` | User-surface flow assertions. |
+| `debugger` | `custom:9router-chatgpt-6-2-sol` | `cx/` | Diagnosis where a wrong cause is expensive. |
+| `release-readiness` | `custom:9router-chatgpt-6-2-sol` | `cx/` | Final gate before land; misses here ship. |
+| `scrutiny-feature-reviewer` | `custom:9router-chatgpt-6-2-sol` | `cx/` | Feature review. GPT-6.1 Sol had the highest precision in the Kodus PR-review benchmark (92.8%). |
+| `security-reviewer` | `custom:9router-chatgpt-6-2-sol` | `cx/` | Boundary, secret, and routing review. |
+| `mission-plan-validator` | `custom:9router-chatgpt-6-1-terra` | `cx/` | Plan contract check; cheaper Sol-tier sibling. |
+| `user-testing-flow-validator` | `custom:9router-chatgpt-6-1-terra` | `cx/` | User-surface flow assertions. |
 | `bug-hunter` | `custom:9router-kimi-k3-1-pro` | `kimi/` | Recall-first bug finder. Kimi K3.1 Pro found 53.8% of confirmed bugs in the Kodus benchmark, the only lead holding up inside the confidence interval. Expect more false positives than the Sol reviewers. |
 | `specialist-reviewer` | `custom:9router-ergo` | `ollama/` | Multi-angle review. Amazon Ergo gained the most recall from specialist lenses (31.8% to 47.0%) of any model in that benchmark, at the highest cost per PR. |
 | `security-specialist` | `custom:9router-mistral-large-4` | `ollama/` | Exploitability and patching. Mistral reports 82% on vulnerability reproduce-and-patch and 93% on Cybench, and does not refuse the task the way Opus 5.5 and GPT-6 Astra do. |

@@ -3,7 +3,7 @@ name: mission-plan-validator
 description: >-
   Read-only validator for Mission plans before implementation. Checks purpose,
   scope, dependencies, evidence, falsifiers, and rollback boundaries.
-model: custom:9router-deepseek-v4-1-flash-1017
+model: custom:9router-chatgpt-6-1-terra
 reasoningEffort: high
 ---
 # Mission Plan Validator

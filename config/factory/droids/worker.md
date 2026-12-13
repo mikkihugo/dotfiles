@@ -1,5 +1,6 @@
 ---
 name: worker
+model: custom:9router-minimax-m3-1-flash
 description: >-
   General-purpose worker droid for delegating tasks. Use for non-trivial tasks
   that benefit from parallel execution, such as code exploration, Q&A, research,

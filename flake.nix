@@ -128,8 +128,8 @@
 
     # singularity-engine: consumed ONLY for the repository-operator ELF
     # (`packages.ergo`), re-exported below as `packages.<system>.ergo`. One
-    # derivation, built once in Engine; the host `ergo` launcher resolves
-    # this attribute when a checkout ships no launcher. Do NOT use this input
+    # derivation, built once in Engine, and installed by Home Manager as
+    # `~/.local/bin/ergo` with no launcher in between. Do NOT use this input
     # for anything else —
     # evaluation cost and lock churn stay bounded to the operator.
     singularity-engine = {
@@ -183,35 +183,6 @@
         inherit system;
         config.allowUnfree = true;
         overlays = [sourceOverlay];
-      };
-
-    # The host `ergo` entry point.
-    #
-    # A small Go launcher that resolves the operator for the CALLER's
-    # repository and execs it. Go because permanent tooling is Go; the
-    # program uses only the standard library, so there is no vendor blob to
-    # hash and no go2nix plugin to load — when it grows a dependency it moves
-    # to go2nix with the rest of the fleet.
-    #
-    # The launcher is NOT the operator: the home profile closure stays free
-    # of singularity-engine.packages.ergo, so `hms` does not have to realize
-    # a full Rust operator build before it can activate.
-    ergoLauncher = sys:
-      (pkgsFor sys).buildGoModule {
-        pname = "ergo-launcher";
-        version = "0.1.0";
-        src = ./tools/ergo-launcher;
-        # The repository pins Go 1.27 (home/lib/toolchain.nix); a second
-        # Go version in the closure would drift from that pin.
-        go = (pkgsFor sys).go_1_27;
-        vendorHash = null;
-        # The launcher test is the runnable check: it runs inside this
-        # build and through `nix flake check`.
-        doCheck = true;
-        meta = {
-          description = "Host entry point for the repository operator";
-          mainProgram = "ergo-launcher";
-        };
       };
 
     # Add a host only once it can substitute the Engine Hydra job
@@ -301,7 +272,6 @@
               then singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default
               else null;
             purposeSkills = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
-            ergoLauncher = ergoLauncher sys;
             inherit hostname toolchain;
           };
         modules = [
@@ -523,9 +493,6 @@
                 test "$version" = 3.11.0
                 printf '%s\n' "$version" > "$out"
               '';
-            # The host `ergo` launcher, with its test suite: `nix flake check`
-            # builds it, and that build runs `go test ./...`.
-            ergo-launcher = ergoLauncher sys;
           }
           // lib.optionalAttrs (sys == "x86_64-linux") {
             session-path = let
@@ -582,15 +549,9 @@
       packages = {
         home-manager = home-manager.packages.${sys}.home-manager;
 
-        # The host `ergo` launcher: the entry point Home Manager installs at
-        # ~/.local/bin/ergo. Exposed so it can be built and run on its own.
-        ergo-launcher = ergoLauncher sys;
-
         # Engine's repository operator `ergo`, re-exported as-is under the
         # standard packages.<system> shape so `nix build .#ergo` resolves it
-        # in one evaluation. Cwd selects the repository root; the host `ergo`
-        # launcher resolves this attribute when a checkout ships no launcher
-        # of its own.
+        # in one evaluation. Home Manager installs it as `~/.local/bin/ergo`.
         ergo = singularity-engine.packages.${sys}.ergo;
       };
 

@@ -11,6 +11,11 @@ shellcheck | shfmt) ;;
 	;;
 esac
 
+command -v "$mode" >/dev/null 2>&1 || {
+	echo "hook: $mode is not on PATH; skipped (hydra/pr is the gate)" >&2
+	exit 0
+}
+
 files=()
 for file in "$@"; do
 	[ -f "$file" ] || continue

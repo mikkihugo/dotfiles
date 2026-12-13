@@ -15,6 +15,15 @@ set -uo pipefail
 # BASH_ENV can load direnv into every non-interactive bash; a hook must not.
 unset BASH_ENV
 export DIRENV_DISABLE=1
+# A hook inherits GIT_DIR and friends from git. No tool may act on the
+# repository they name; only the index of an in-progress commit is kept so
+# `gitleaks git --staged` still reads the staged content.
+for _v in $(compgen -e); do
+	case "$_v" in
+	GIT_INDEX_FILE) ;;
+	GIT_*) unset "$_v" ;;
+	esac
+done
 tool="${1:?usage: hook-tool.sh <tool> [args...]}"
 shift
 if ! command -v "$tool" >/dev/null 2>&1; then
@@ -22,7 +31,11 @@ if ! command -v "$tool" >/dev/null 2>&1; then
 	exit 0
 fi
 rc=0
-timeout "${HOOK_TOOL_TIMEOUT_SEC:-8}" "$tool" "$@" || rc=$?
+if command -v timeout >/dev/null 2>&1; then
+	timeout -k 2 "${HOOK_TOOL_TIMEOUT_SEC:-8}" "$tool" "$@" || rc=$?
+else
+	"$tool" "$@" || rc=$?
+fi
 if [ "$rc" -eq 124 ]; then
 	echo "hook: $tool did not finish in ${HOOK_TOOL_TIMEOUT_SEC:-8}s; skipped (hydra/pr is the gate)" >&2
 	exit 0

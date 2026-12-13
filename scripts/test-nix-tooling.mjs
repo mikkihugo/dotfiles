@@ -99,7 +99,7 @@ test("Home Manager carries no borg/borgmatic backup module", async () => {
     /\.\/modules\/git-auto-backup\.nix/,
     "legacy mutating git snapshots stay retired",
   );
-  const files = spawnSync("git", ["ls-files", "home"], {
+  const files = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "home"], {
     cwd: contractRoot,
     encoding: "utf8",
   });
@@ -111,7 +111,7 @@ test("Home Manager carries no borg/borgmatic backup module", async () => {
     "home-emergency-backup.nix must stay deleted",
   );
   for (const path of paths) {
-    const text = await source(path).catch(() => "");
+    const text = await source(path);
     assert.doesNotMatch(text, /borg/i, `${path} must not reference borg/borgmatic`);
   }
 });

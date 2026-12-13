@@ -93,8 +93,8 @@ elif printf '%s\n' "$all_referenced" | grep -Fxq "config/code/AGENTS.md"; then
 else
 	echo "ok   reference derivation distinguishes referenced from unreferenced config files"
 fi
-# Directory interpolation: home/modules references ./borg/ as a directory;
-# the gate must cover changes under it.
+# Directory interpolation (historically home/modules/borg/, now gone): the gate
+# must cover changes under any interpolated directory, or pass when none exists.
 if ! printf '%s\n' "$all_referenced" | grep -qx "home/modules/borg"; then
 	if [[ ! -d "$root/home/modules/borg" ]]; then
 		echo "ok   no directory interpolation present (borg reference gone)"

@@ -102,6 +102,9 @@ worktree_job() {
 				staged_done=1
 			fi
 		fi
+		# Stat the index before status: status may rewrite it (now), and it is
+		# the only timestamp available for deletion-only changes.
+		idx_m=$(stat -c %Y -- "$(git_ -C "$wt" rev-parse --path-format=absolute --git-path index 2>/dev/null)" 2>/dev/null || echo "$RRB_NOW")
 		if [ "$staged_done" -eq 0 ]; then
 			git_ -C "$wt" status --porcelain=v1 -z --untracked-files=normal >"$tmp/status" 2>/dev/null
 			src=$?
@@ -116,7 +119,7 @@ worktree_job() {
 					(cd "$wt" && xargs -0 -r stat -c %Y -- 2>/dev/null) | sort -n | head -n 1)
 				if [ -z "$oldest" ]; then
 					# Only deletions: use the index as the best available timestamp.
-					oldest=$(stat -c %Y -- "$(git_ -C "$wt" rev-parse --path-format=absolute --git-path index 2>/dev/null)" 2>/dev/null || echo "$RRB_NOW")
+					oldest=$idx_m
 				fi
 				age_h=$(((RRB_NOW - oldest) / 3600))
 				[ "$age_h" -lt "$DIRTY_HOURS" ] || reasons+=(dirty-old)
@@ -164,6 +167,12 @@ deadline=$((now + BUDGET))
 	fi
 } | sort -u >"$work/candidates"
 
+# A repo we could not even inspect (timeout, ownership, corruption) must not
+# vanish from the report.
+unreadable() {
+	partial=1
+	printf '%s\trepo\trepo-unreadable\t-\t0\t0\t0\t0\t0\t-\n' "$(tsv "$1")" >"$(mktemp "$work/out/row.XXXXXX")"
+}
 declare -A seen=()
 partial=0
 # SIGTERM/INT: stop the pool, keep what was gathered.
@@ -182,16 +191,22 @@ while IFS= read -r d; do
 	[ -d "$d" ] || continue
 	# Submodules are owned by their superproject.
 	[ -z "$(git_ -C "$d" rev-parse --show-superproject-working-tree 2>/dev/null)" ] || continue
-	common=$(git_ -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
-	[ -n "$common" ] || continue
-	common=$(realpath -e -- "$common" 2>/dev/null) || continue
+	# shellcheck disable=SC2015 # C is the failure path for any of A, B, C
+	common=$(git_ -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && [ -n "$common" ] && common=$(realpath -e -- "$common" 2>/dev/null) || {
+		unreadable "$d"
+		continue
+	}
 	[ -z "${seen[$common]:-}" ] || continue
 	seen[$common]=1
 	scanned=$((scanned + 1))
 
 	# Worktree list: first entry is the main checkout (or the bare repo, which
 	# the awk drops, so bare repos never reach the worker).
-	mapfile -t wts < <(git_ -C "$d" worktree list --porcelain 2>/dev/null |
+	wl=$(git_ -C "$d" worktree list --porcelain 2>/dev/null) || {
+		unreadable "$d"
+		continue
+	}
+	mapfile -t wts < <(printf '%s\n' "$wl" |
 		awk '/^worktree /{p=substr($0,10)} /^bare$/{p=""} /^prunable/{p=""} /^$/{if(p!=""){print p;p=""}} END{if(p!="")print p}')
 	if [ "${#wts[@]}" -eq 0 ]; then
 		[ "$(git_ -C "$d" rev-parse --is-bare-repository 2>/dev/null)" != true ] || continue
@@ -288,6 +303,7 @@ compgen -G "$work/run/*" >/dev/null && partial=1
 
 mkdir -p "$(dirname "$OUT")" || exit 1
 cat "$work"/out/row.* >"$work/rows" 2>/dev/null || : >"$work/rows"
+[ "$partial" -eq 0 ] || printf '(scan incomplete)\tmeta\tpartial\t-\t0\t0\t0\t0\t0\t-\n' >>"$work/rows"
 flagged=$(grep -c . "$work/rows" || true)
 n_dirty=$(awk -F'\t' 'index(","$3",", ",dirty-old,")' "$work/rows" | grep -c . || true)
 {

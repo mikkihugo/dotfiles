@@ -21,6 +21,10 @@
 # expiry. The credential never enters git or the Nix store, and the plugin
 # fails closed when OpenBao is unreachable or the token is missing or expired.
 #
+# ~/.kube/config is a read-only symlink into the Nix store: `kubectl config
+# set-*`/`use-context` fail on this host, and scripts/fetch-kubeconfig (legacy
+# rigel k3s) must be given another path (`fetch-kubeconfig ~/.kube/rigel`).
+#
 # Consumer: kubectl, flux and helm on cc-fr-lau-devbox-01 (agents, operators).
 # Falsifier: after `hms` and the infra owner steps, `kubectl auth whoami` does
 # not show the group centralcloud:eu-0001-operators, ~/.kube/config contains

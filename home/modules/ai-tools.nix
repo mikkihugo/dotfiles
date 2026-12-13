@@ -485,25 +485,6 @@
     exec "$code_bin" "$@"
   '';
 
-  # The Cursor installer and IDE can still call either .local/bin alias.
-  cursorAgentEntrypoint = pkgs.writeShellScript "cursor-agent" ''
-    set -euo pipefail
-    # shellcheck source=/dev/null
-    [ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"
-    export OTEL_SERVICE_NAME="cursor-agent"
-    ${resolveAgentCli "cursor-agent"}
-    ${checkAgentLaunch}
-    if [ -z "$agent_bin" ]; then
-      agent_bin="$(
-        ls -1dt "$HOME"/.local/share/cursor-agent/versions/*/cursor-agent 2>/dev/null | head -n 1 || true
-      )"
-      if [ ! -x "$agent_bin" ] || [ "$agent_bin" -ef "$0" ]; then
-        agent_bin="${llm-pkgs.cursor-agent}/bin/cursor-agent"
-      fi
-    fi
-    ${execAgentCli "cursor-agent"}
-  '';
-
   # Explicit, one-time install of Factory's native droid. Factory's own
   # installer does the download and checksum check; this only points it at the
   # self-updating directory instead of ~/.local/bin, where the Nix launcher
@@ -629,7 +610,6 @@
     builtins.mapAttrs (name: _: simpleAgentEntrypoint name) agentCli.tools
     // {
       copilot = copilotEntrypoint;
-      cursor-agent = cursorAgentEntrypoint;
       droid = droidEntrypoint;
       goose = "${gooseGatewayWrapper}/bin/goose";
       grok = grokEntrypoint;
@@ -1073,23 +1053,6 @@ in {
           set -euo pipefail
           exec "$HOME/.local/bin/qodercli" "$@"
         '';
-      };
-
-      # Cursor Agent CLI — OTEL env; cursor-agent and agent share one wrapper.
-      ".local/bin/cursor-agent" = {
-        executable = true;
-        force = true;
-        source = cursorAgentEntrypoint;
-      };
-
-      # Cursor `agent` entrypoint (IDE / remote agent). Upstream installer
-      # symlinks this to the versioned binary and never sources bashrc — so
-      # long-lived sessions inherit no OTEL_*. Shadow that symlink with the
-      # same OTEL loader and binary resolution as cursor-agent.
-      ".local/bin/agent" = {
-        executable = true;
-        force = true;
-        source = cursorAgentEntrypoint;
       };
 
       # Keep the daemon and direct users on the same managed launcher.

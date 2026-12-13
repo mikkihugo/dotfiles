@@ -6,7 +6,6 @@
   # name the native path themselves.
   tools = {
     copilot = "copilot";
-    cursor-agent = "cursor-agent";
     goose = "github:aaif-goose/goose";
     kilocode = "npm:@kilocode/cli";
     vtcode = "github:vinhnx/vtcode";

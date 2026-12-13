@@ -6,7 +6,17 @@
   pkgs,
   toolchain,
   ...
-}: {
+}: let
+  # A rarely-run tool whose closure dwarfs its use: diffoscope pulls rpm,
+  # fontforge and a dozen Python libraries
+  # (about 1 GiB closure). The commands stay on PATH, but the package is only
+  # realised on first use through the `nixpkgs` registry entry, instead of
+  # shipping in every generation. `nix shell` fails loudly when offline.
+  lazyNixpkgsTool = name: attr:
+    pkgs.writeShellScriptBin name ''
+      exec nix shell "nixpkgs#${attr}" --command ${name} "$@"
+    '';
+in {
   home.packages = with pkgs; [
     # Networking — resilient remote shell and DNS diagnostics.
     tmux # multiplexed shells (HM config in modules/tmux.nix; jc/jcode-ui use it too)
@@ -77,7 +87,7 @@
     colordiff # colorized diff(1)
     ydiff # side-by-side terminal diff viewer
     dyff # semantic YAML/JSON diff (k8s manifests)
-    diffoscopeMinimal # in-depth diff of archives, binaries, store paths
+    (lazyNixpkgsTool "diffoscope" "diffoscopeMinimal") # in-depth diff of archives, binaries, store paths; on-demand (~1 GiB closure otherwise)
 
     # Terminal images: Windows Terminal Preview renders sixel, and tmux 3.6
     # (built --enable-sixel) passes it through over SSH.

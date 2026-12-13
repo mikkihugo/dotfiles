@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fail on the retired singularity-engine abbreviation (the two-letter prefix
-# followed by _ or -, any case). Use engine_/engine-/ENGINE_ instead.
+# followed by _ or -, lower or upper case). Use engine_/engine-/ENGINE_ instead.
 # Allowed: cc-se-sto-* (Stockholm site code) and the digest-bound historical
 # evidence under docs/work/.
 set -euo pipefail

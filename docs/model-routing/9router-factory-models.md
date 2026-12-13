@@ -150,15 +150,11 @@ Both devbox Auto trials used the Claude Opus 5.5 BYOK route at medium effort. Th
 
 ## Droid role assignments
 
-Source of truth: `~/.dotfiles/config/factory/droids/*.md`, installed to
-`~/.factory/droids/` by Home Manager (`home/modules/files.nix`) and, on this
-host, by direct copy because the active handoff forbids `hms`.
-`tests/test_factory_droid_roles.py` in the dotfiles repo fails the build when
-a droid names a model id that is not in
-`tests/factory_model_catalog.json`, is not linked by Home Manager, or drops
-the shared Coordination rules. The catalog fixture carries the catalog
-revision and the date it was read, so an old list is visible rather than
-silent.
+Source of truth: `plugins/centralcloud-droids/droids/` in the private plugin
+marketplace repo `mhugo/factory-droids` (plugin `centralcloud-droids`,
+marketplace `centralcloud-factory`), enabled for every machine by Factory org
+settings. That repo's droid contract test fails when a droid names an unknown
+model id or drops the shared Coordination rules.
 
 Role files were added on 2026-12-10. Every model id below was confirmed live
 on that date by `droid doctor --checks custom-models` (all passed).

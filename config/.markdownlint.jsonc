@@ -12,8 +12,6 @@
 //          not a document outline.
 //   MD026  config/claude/CLAUDE.md ends its first heading with a full stop.
 //          Removing it edits an instruction file for a cosmetic rule.
-//   MD029  config/factory/droids/*.md number their steps 1., 2., 3. so the
-//          agent can refer to a step by number.
 //   MD040  config/copilot/agents/task-prompts.md fences are prompt bodies;
 //          a language tag would be copied into the prompt.
 //
@@ -29,6 +27,5 @@
   "MD004": false,
   "MD025": false,
   "MD026": false,
-  "MD029": false,
   "MD040": false
 }

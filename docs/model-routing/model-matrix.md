@@ -213,11 +213,10 @@ join a reviewer-diversity trial against GLM-5.3 and K3-256k.
 
 ### Factory droid roles (the applied routing)
 
-Source of truth: `config/factory/droids/*.md` in this repo, installed to
-`~/.factory/droids/` by Home Manager (`home/modules/files.nix`).
-`tests/test_factory_droid_roles.py` fails the build when a droid names a
-model id that is not in `tests/factory_model_catalog.json`, is not linked by
-Home Manager, or drops the shared Coordination rules.
+Source of truth: `plugins/centralcloud-droids/droids/` in the private plugin
+marketplace repo `mhugo/factory-droids` (plugin `centralcloud-droids`,
+marketplace `centralcloud-factory`). That repo's droid contract test fails when
+a droid names an unknown model id or drops the shared Coordination rules.
 
 Every id below is in the shared Factory 9Router catalog at revision 46, read
 from `~/.factory/org-managed-settings.cache.json` on 2026-12-10.

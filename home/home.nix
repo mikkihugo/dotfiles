@@ -52,6 +52,7 @@ in {
     ./modules/stable-shell.nix
     ./modules/reap-abandoned-searches.nix
     ./modules/forgejo-token-file.nix
+    ./modules/kube.nix
     ./modules/home-emergency-backup.nix
     ./modules/opencode-otel-ingest.nix
     ./modules/files.nix
@@ -124,8 +125,8 @@ in {
         # /nix/store writes for flake-source coercion and fails on this
         # daemon-owned multi-user install (drwxrwxr-t root:nixbld).
         NIX_REMOTE = "daemon";
-        # This host is a k3s agent — local /etc/rancher/k3s/k3s.yaml points at
-        # 127.0.0.1:6443 which has no listener. Use ~/.kube/config.
+        # On the eu-0001 devbox kube.nix renders ~/.kube/config (server, CA and client
+        # certificate paths for eu-0001); it is not a hand-maintained file.
         KUBECONFIG = "$HOME/.kube/config";
         # Keep package caches in one user-scoped tree while preserving
         # ~/.cargo/bin for installed Cargo tools and rustup compatibility.

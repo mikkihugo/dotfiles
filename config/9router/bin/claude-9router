@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# claude-9router: Claude Code on MiniMax, Kimi and Qwen models through the local
+# 9router gateway (127.0.0.1:20128).
+#
+# Default model: MiniMax-M4. Pick another with the usual --model flag:
+#   claude-9router -p "<task>"                 # MiniMax-M4
+#   claude-9router --model haiku -p "<task>"   # MiniMax-M3.1-Flash (fast)
+#   claude-9router --model opus -p "<task>"    # kimi-k3.1-pro
+#   claude-9router --model fable -p "<task>"   # qwen4-max
+# A raw 9router combo name works as --model too.
+#
+# The gateway token is read at run time from ~/.config/claude-9router/env
+# (0600, not managed here) and never enters the repo or the Nix store.
+# Every alias maps to a 9router model; background work uses the haiku alias,
+# and subagents follow the aliases because no subagent model is pinned.
+# Sessions started this way have no Remote Control and no cross-machine
+# messaging: those need a direct Anthropic login.
+set -euo pipefail
+
+readonly CLAUDE_9ROUTER_ENV_FILE="${HOME}/.config/claude-9router/env"
+readonly NINE_ROUTER_BASE_URL="http://127.0.0.1:20128"
+readonly DEFAULT_MODEL="MiniMax-M4"
+readonly FAST_MODEL="MiniMax-M3.1-Flash"
+readonly FABLE_MODEL="qwen4-max"
+readonly OPUS_MODEL="kimi-k3.1-pro"
+
+if [[ ! -r "${CLAUDE_9ROUTER_ENV_FILE}" ]]; then
+	echo "claude-9router: ${CLAUDE_9ROUTER_ENV_FILE} is missing or unreadable; it must define the 9router token" >&2
+	exit 1
+fi
+# Remote Control and other parent sessions export Anthropic credentials and
+# model pins; inherited, they override the 9router token (401) or pin a
+# Claude model. Drop them before the env file sets the 9router token.
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_CUSTOM_HEADERS \
+	CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SUBAGENT_MODEL_FORCE CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL
+# shellcheck source=/dev/null
+. "${CLAUDE_9ROUTER_ENV_FILE}"
+
+export ANTHROPIC_BASE_URL="${NINE_ROUTER_BASE_URL}"
+export ANTHROPIC_MODEL="${DEFAULT_MODEL}"
+export ANTHROPIC_DEFAULT_OPUS_MODEL="${OPUS_MODEL}"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="${DEFAULT_MODEL}"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="${FAST_MODEL}"
+export ANTHROPIC_DEFAULT_FABLE_MODEL="${FABLE_MODEL}"
+
+exec claude "$@"

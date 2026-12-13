@@ -22,7 +22,7 @@
 #
 # remove: NEVER rm -rf. A worktree with uncommitted/untracked files or commits
 # not on any remote ref is refused (exit 1, directory kept). A clean one is
-# closed through `ergo lane close` when ergo registered it, else with a plain
+# closed through `ergo lanes delete --force` when ergo registered it, else with a plain
 # `git worktree remove` (no --force).
 #
 # Env: ERGO_BIN overrides the ergo binary (default $HOME/.local/bin/ergo).
@@ -164,7 +164,7 @@ remove() {
 		(cd "$root" &&
 			REPOSITORY_OPERATOR_BIN="$ergo_bin" \
 				CLAUDE_CODE_SESSION_ID="${CLAUDE_CODE_SESSION_ID:-$(jq -r '.session_id // "claude-worktree-hook"' <<<"$input")}" \
-				"$ergo_bin" lane close "$name" >&2 2>&1) || true
+				"$ergo_bin" lanes delete "$name" --force >&2 2>&1) || true
 	fi
 	if [[ -d "$path" ]]; then
 		# Ignored files (.env, local config, build output) are invisible to

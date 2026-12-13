@@ -678,15 +678,15 @@ test("dotfiles activation uses the selected provider and preserves callback fail
   });
   for (const preferredShim of [false, true]) {
     if (preferredShim) await writeFile(engineShim, "org2nix_activate() { return 91; }\n");
-    for (const callback of ["repository_operator", "repository_manager"]) {
-      await writeFile(provider, `${callback}_org_nix_config_activate() { [[ "$REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT" == "$EXPECTED_ROOT" ]] || return 72; ${callback === "repository_manager" ? '[[ "$REPOSITORY_MANAGER_ORG_NIX_CONFIG_ROOT" == "$EXPECTED_ROOT" ]] || return 73;' : ""} export NIX_CONFIG=fixture; }\n`);
+    for (const callback of ["repository_operator", "engine"]) {
+      await writeFile(provider, `${callback}_org_nix_config_activate() { [[ "$REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT" == "$EXPECTED_ROOT" ]] || return 72; ${callback === "engine" ? '[[ "$ENGINE_ORG_NIX_CONFIG_ROOT" == "$EXPECTED_ROOT" ]] || return 73;' : ""} export NIX_CONFIG=fixture; }\n`);
       for (const script of [".nix/direnv.sh", "scripts/org2nix.sh"]) {
-        const result = run(script, `EXPECTED_ROOT="$REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT"; export EXPECTED_ROOT; ${script.startsWith("scripts/") ? "org2nix_activate;" : ""} [[ "$NIX_CONFIG" == fixture* && -z "\${REPOSITORY_MANAGER_ORG_NIX_CONFIG_ROOT:-}" ]]`);
+        const result = run(script, `EXPECTED_ROOT="$REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT"; export EXPECTED_ROOT; ${script.startsWith("scripts/") ? "org2nix_activate;" : ""} [[ "$NIX_CONFIG" == fixture* && -z "\${ENGINE_ORG_NIX_CONFIG_ROOT:-}" ]]`);
         assert.equal(result.status, 0, result.stderr);
       }
     }
   }
-  await writeFile(provider, "repository_operator_org_nix_config_activate() { return 37; }\nrepository_manager_org_nix_config_activate() { return 0; }\n");
+  await writeFile(provider, "repository_operator_org_nix_config_activate() { return 37; }\nengine_org_nix_config_activate() { return 0; }\n");
   for (const script of [".nix/direnv.sh", "scripts/org2nix.sh"]) {
     const failed = run(script, script.startsWith("scripts/") ? "org2nix_activate" : "true");
     assert.equal(failed.status, 37, failed.stderr);
@@ -703,7 +703,7 @@ test("dotfiles activation resolves the owner function under zsh as well as bash"
   const provider = join(cache, "org-nix-config.sh");
   const hasZsh = spawnSync("zsh", ["--version"], { encoding: "utf8" }).status === 0;
   const shells = hasZsh ? ["bash", "zsh"] : ["bash"];
-  for (const callback of ["repository_operator", "repository_manager"]) {
+  for (const callback of ["repository_operator", "engine"]) {
     await writeFile(provider, `${callback}_org_nix_config_activate() { export NIX_CONFIG=fixture; }\n`);
     for (const shell of shells) {
       const result = spawnSync(shell, ["-c", `source "$1" || exit $?; [[ "$NIX_CONFIG" == fixture* ]]`, shell, join(contractRoot, ".nix/direnv.sh")], {

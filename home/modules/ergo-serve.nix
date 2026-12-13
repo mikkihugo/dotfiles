@@ -14,8 +14,8 @@
 #   path, never hardcoded. The unit is a no-op when the checkout is missing.
 #   Devbox hosts get this unit from infra (NixOS user unit of the same name),
 #   so the option defaults to off there; enabling both would clash.
-# Falsifier: REPOSITORY_MANAGER_BUILD_STATE_DIR differs from what
-#   `direnv exec <checkout> printenv REPOSITORY_MANAGER_BUILD_STATE_DIR`
+# Falsifier: REPOSITORY_OPERATOR_BUILD_STATE_DIR differs from what
+#   `direnv exec <checkout> printenv REPOSITORY_OPERATOR_BUILD_STATE_DIR`
 #   prints on the host, or the unit exists on cc-fr-lau-devbox-01 or
 #   cc-se-sto-devbox-01.
 {
@@ -75,8 +75,8 @@ in {
           "SINGULARITY_ENGINE_ROOT=${cfg.engineRoot}"
           "XDG_CACHE_HOME=${cacheHome}"
           "XDG_STATE_HOME=${stateHome}"
-          "REPOSITORY_MANAGER_BUILD_STATE_DIR=${stateHome}/singularity-engine/workspaces/${label}-${short cfg.engineRoot}/${scope}"
-          "REPOSITORY_MANAGER_BUILD_CACHE_DIR=${cacheHome}/singularity-engine/shared/${scope}/ergo-serve"
+          "REPOSITORY_OPERATOR_BUILD_STATE_DIR=${stateHome}/singularity-engine/workspaces/${label}-${short cfg.engineRoot}/${scope}"
+          "REPOSITORY_OPERATOR_BUILD_CACHE_DIR=${cacheHome}/singularity-engine/shared/${scope}/ergo-serve"
           # Same package as ~/.local/bin/ergo, then the Home Manager and Nix
           # profiles, then the host tools the daemon's children use.
           "PATH=${lib.concatStringsSep ":" [

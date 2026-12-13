@@ -54,7 +54,7 @@ Terse. No preamble, no post-summary, no filler ("Certainly!", "Great question", 
 
 File >1000: extract one boundary in same change or `TODO(refactor): <boundary>`. Workflow classes = pure orchestration. Override: `.claude/standards.json`; sync `ruff.toml`/`pyrightconfig.json` when changing thresholds.
 
-## Code
+## Code (Python; Go/Rust: see "Go · Rust · Nix · APIs")
 
 - Constants at module level; no inline literals.
 - `except (SpecificError,) as exc:` — never bare `except:` or silent pass.
@@ -65,15 +65,24 @@ File >1000: extract one boundary in same change or `TODO(refactor): <boundary>`.
 - No silent fallbacks returning empty/None when primary path is broken.
 - Define interface (protocol/ABC, signatures, docstring) before implementation.
 
-## Types · Imports
+## Types · Imports (Python)
 
 - All public functions fully typed. `X | None` not `Optional[X]`. `list[str]` not `List[str]`. No unannotated `Any`.
 - Public APIs return dataclasses, TypedDict, or Pydantic — not raw `dict`.
 - Imports: stdlib → third-party → first-party. Absolute only. No star imports.
 
-## Docstrings
+## Docstrings (Python; Go: godoc, Rust: rustdoc, see below)
 
 Every public function, class, module. One-liner OK for trivial. Embed in module docstring — never a separate `.md` file. Google-style: `Args:` / `Returns:` / `Raises:`. Types in signature only. Class/service `##` headings: `Responsibilities` · `Dependencies` · `Key Scenarios` · `Contract` · `Concurrency` · `Side effects` · `Errors` · `Invariants` · `Shapes`. Non-obvious "why" inline or in module docstring.
+
+## Go · Rust · Nix · APIs
+
+- Go: Google Go Style Guide + Effective Go. godoc comment on every exported identifier, starting with its name. Wrap errors with `%w`; never discard returned errors. Typed constants/enums for reasons and states; no bare string literals in logic. Table tests.
+- Rust: Rust API Guidelines. rustdoc on every public item, with `# Errors`/`# Panics` sections where relevant. `thiserror` in libraries, `anyhow` only in binaries. No `unwrap`/`expect` outside tests. Newtypes/enums over stringly types.
+- Naming: Google style per language on top of the Naming section. Go MixedCaps, no stutter (`suspend.SuspendThing`); Rust snake_case/UpperCamelCase.
+- APIs: Google AIP for resource-oriented APIs: resource names AIP-122, standard methods AIP-131–136, errors AIP-193, field behavior AIP-203, compatibility AIP-180. Repo AGENTS.md may point to a pinned standards corpus.
+- Packaging: new Go packages build with go2nix, new Rust crates with crate2nix. Existing `buildGoModule`/crane builds move over as each repo's pilot proves out; do not hand-convert a working build in an unrelated change. Builds/tests run in Hydra.
+- Repo AGENTS.md overrides only with an explicit, named deviation.
 
 ## Tests
 
@@ -98,7 +107,10 @@ Claude orchestrates; delegated agents execute. Delegate: >3 files, complex logic
 
 - **Coding goes to Codex** under the team rule "Offload coding to Codex": `codex:codex-rescue`, `gpt-6.1-terra` for bounded work, `gpt-6.2-sol` at high effort for hard or architectural work, never `gpt-6.2-astra`. Check IDs with `codex debug models`; do not trust model names from memory or old notes.
 - **Claude owns** architecture, decomposition, review, the quality gate and every outward action (push, PR, merge, host/cluster change). Codex owns implementation.
-- **Claude subagent models: Haiku and Sonnet by default, Opus only when needed.** Always set `model` on the Agent tool; never let a subagent inherit Opus. `haiku` for lookups, greps, listings, status checks and mechanical read-only searches; `sonnet` for multi-step research, rescue searches, triage and reviews; `opus` only for hard design, architecture or adversarial review where a cheaper model failed or the stakes are high, with the reason in the brief. Set `effort` with the model: `low` for haiku lookups, `medium` for sonnet research and triage, `high` for sonnet reviews and opus work; `xhigh`/`max` only when the user asks.
+- **Fresh agent or fork.** A fresh subagent (`subagent_type` omitted or named) starts empty: it knows only the brief, so the brief must carry every path, decision and constraint. A fork (`subagent_type: "fork"`) inherits this session's full context and runs on the session's model (the `model` override is ignored), in the background, keeping its tool output out of the parent's context. Use a fork when the brief would mostly re-explain the conversation: a side task deep in an investigation, a draft that must follow decisions already made here, or parallel work on the same evidence. Use a fresh agent for independent review (a fork shares your framing and blind spots, so it is never the adversarial reviewer), for cheap Haiku/Sonnet lookups, and when a clean, narrow brief is the point. Forks cost the full context per call; do not fork for a one-line lookup.
+- **Every coding brief** (Codex or Claude subagent) names the standards (Go · Rust · Nix · APIs, Naming, Tests), the gates for the language (Quality), the doubt scale, and "local commit only".
+- **Adversarial review of every coding result.** Before Claude reviews or pushes, a separate adversarial subagent (Sonnet is fine, effort high) that did not write the code tries to refute it: correctness, the standards above, missing tests (tests must fail with the change reverted), security. Prefer a different lineage from the author (Codex-authored → Claude reviewer; Claude-authored → Codex or a fresh Claude). Its findings are evidence to check, not verdicts; it does not replace the non-author MERGE review on the PR.
+- **Claude subagent models: Haiku and Sonnet by default, Opus only when needed.** Always set `model` on the Agent tool; never let a subagent inherit Opus. `haiku` for lookups, greps, listings, status checks and mechanical read-only searches; `sonnet` for multi-step research, rescue searches, triage, reviews and the adversarial review of coding results; `opus` only for hard design or architecture, or adversarial review of high-stakes changes, where a cheaper model failed or the stakes are high, with the reason in the brief. Set `effort` with the model: `low` for haiku lookups, `medium` for sonnet research and triage, `high` for sonnet reviews and opus work; `xhigh`/`max` only when the user asks.
 
 **Extra review for bigger decisions:**
 - Small (single-file, local refactor): no extra review.
@@ -120,6 +132,10 @@ Claude orchestrates; delegated agents execute. Delegate: >3 files, complex logic
 6. Verify before done. Read changed files, run quality. Fix issues.
 7. Commit when the task is complete and quality passes. If commit fails: fix, don't skip hooks. Fix pre-existing ruff/pyright/LSP issues in touched files; follow the chain if a fix requires other files.
 
+## Compact Instructions
+
+When compacting, keep verbatim: open task IDs and their state; exact PR numbers, head SHAs and review comment IDs; decisions waiting on the user; standing constraints (freezes, no-push/no-host-change rules, read-only sources); running background agents and what each will report; promised follow-ups to other sessions. Drop tool output already recorded in files, the task list or PLAN.md. After compaction a SessionStart hook (matcher `compact`) re-prints the nearest PLAN.md tail: run TaskList and reconcile before acting.
+
 ## When to ask
 
 Timing of unanswered questions follows **Team rules** above (60s, then act on the recommendation, except destructive/irreversible or user-yes changes).
@@ -128,4 +144,9 @@ Default: act. Ask only when answer changes approach AND can't be inferred from c
 
 ## Quality
 
-Before commit: `ruff check --fix . && ruff format . && pyright`. All warnings are errors.
+Before commit, per language. All warnings are errors.
+
+- Python: `ruff check --fix . && ruff format . && pyright`.
+- Go: `gofmt`, `go vet`, `golangci-lint` (repo config/baseline). Run in Hydra, not by hand on hosts.
+- Rust: `rustfmt`, `clippy -D warnings`, `RUSTDOCFLAGS="-D missing_docs" cargo doc`. Run in Hydra.
+- Nix: the repo's pinned formatter/linters (`alejandra`/`deadnix`/`statix` where configured).

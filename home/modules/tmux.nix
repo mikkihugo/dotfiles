@@ -98,12 +98,13 @@ in {
       runtimeInputs = [pkgs.tmux pkgs.gawk pkgs.coreutils pkgs.getent];
       text = ''
         # tmux-resume — one tmux session per terminal tab, recoverable after a drop.
+        # Fields are tab-separated so an empty @owner cannot shift columns.
         # Sessions it creates are named mikki-N and tagged with the session option
         # @owner=mikki. It only ever resumes sessions carrying that tag, never
         # agent/worker sessions that share the default tmux server.
         owner=mikki
-        detached_session="$(tmux list-sessions -F '#{session_attached} #{session_created} #{@owner} #{session_name}' 2>/dev/null \
-          | awk -v o="$owner" '$1 == 0 && $3 == o' | sort -k2,2n | head -n1 | cut -d' ' -f4- || true)"
+        detached_session="$(tmux list-sessions -F $'#{session_attached}	#{session_created}	#{@owner}	#{session_name}' 2>/dev/null \
+          | awk -F'	' -v o="$owner" '$1 == 0 && $3 == o' | sort -t$'	' -k2,2n | head -n1 | cut -f4- || true)"
         if [ -n "$detached_session" ]; then
           exec tmux attach-session -t "=$detached_session"
         fi

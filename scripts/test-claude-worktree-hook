@@ -75,6 +75,13 @@ check "remove refuses unpushed commits" refused "$path"
 check "unpushed worktree kept" test -d "$path"
 git -C "$path" push -q origin HEAD:refs/heads/worktree-feature-a
 
+# remove: ignored files -> refused (git status does not show them).
+echo secret >"$path/.env"
+echo '.env' >>"$tmp/repo/.git/info/exclude"
+check "remove refuses git-ignored files" refused "$path"
+check "ignored file kept" test -f "$path/.env"
+rm "$path/.env"
+
 # remove: path outside .worktrees -> refused.
 check "remove refuses the main checkout" refused "$tmp/repo"
 check "main checkout kept" test -d "$tmp/repo/.git"

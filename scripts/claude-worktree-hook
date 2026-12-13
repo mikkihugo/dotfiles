@@ -167,6 +167,14 @@ remove() {
 				"$ergo_bin" lane close "$name" >&2 2>&1) || true
 	fi
 	if [[ -d "$path" ]]; then
+		# Ignored files (.env, local config, build output) are invisible to
+		# `git status`; plain git removal would delete them. Keep the lane.
+		local ignored
+		ignored="$(git -C "$path" ls-files --others --ignored --exclude-standard --directory 2>/dev/null | head -n 5)"
+		if [[ -n "$ignored" ]]; then
+			die "KEEPING $path: it holds git-ignored files ($(tr '
+' ' ' <<<"$ignored")...). Copy them out, then remove the lane."
+		fi
 		git -C "$root" worktree remove "$path" >&2 2>&1 ||
 			die "KEEPING $path: git worktree remove refused"
 	fi

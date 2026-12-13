@@ -89,21 +89,30 @@ in {
   # One tmux session per terminal tab, recoverable after a network drop.
   # In the Windows Terminal 1.25+ SSH profile, use the remote command
   # `TERM=ms-terminal tmux-resume` to opt in to extended-key negotiation.
+  # Agent and worker sessions share the default tmux server, so tmux-resume
+  # only resumes sessions it created itself (session option @owner), see
+  # docs/evidence/tmux-windows-terminal.md.
   home.packages = [
     (pkgs.writeShellApplication {
       name = "tmux-resume";
-      runtimeInputs = [pkgs.tmux pkgs.gawk pkgs.coreutils];
+      runtimeInputs = [pkgs.tmux pkgs.gawk pkgs.coreutils pkgs.getent];
       text = ''
         # tmux-resume — one tmux session per terminal tab, recoverable after a drop.
-        # Attaches the oldest detached session if any exists (a tab that lost its
-        # network); otherwise starts a new session. N tabs therefore get N independent
-        # sessions, and each reconnecting tab picks up one orphaned session.
-        detached_session="$(tmux list-sessions -F '#{session_attached} #{session_created} #{session_name}' 2>/dev/null \
-          | awk '$1 == 0' | sort -k2,2n | head -n1 | cut -d' ' -f3- || true)"
+        # Sessions it creates are named mikki-N and tagged with the session option
+        # @owner=mikki. It only ever resumes sessions carrying that tag, never
+        # agent/worker sessions that share the default tmux server.
+        owner=mikki
+        detached_session="$(tmux list-sessions -F '#{session_attached} #{session_created} #{@owner} #{session_name}' 2>/dev/null \
+          | awk -v o="$owner" '$1 == 0 && $3 == o' | sort -k2,2n | head -n1 | cut -d' ' -f4- || true)"
         if [ -n "$detached_session" ]; then
           exec tmux attach-session -t "=$detached_session"
         fi
-        exec tmux new-session
+        n=1
+        while tmux has-session -t "=$owner-$n" 2>/dev/null; do n=$((n + 1)); done
+        # A worker may have exported a sandbox HOME; start the server-side
+        # session with the account's real home directory.
+        exec env HOME="$(getent passwd "$(id -un)" | cut -d: -f6)" \
+          tmux new-session -s "$owner-$n" \; set-option @owner "$owner"
       '';
     })
   ];

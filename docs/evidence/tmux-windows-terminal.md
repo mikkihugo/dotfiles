@@ -26,3 +26,21 @@ been verified here. The check does not simulate a terminal or prove key input.
 Non-goals: changing the Windows Terminal profile or deploying a home profile.
 Assumption (doubt 2): Windows Terminal supports the default modifyOtherKeys
 negotiation sufficiently for Shift+Enter; the live scenario above falsifies it.
+
+## Session ownership: `@owner` tag
+
+Why: `tmux-resume` used to attach the oldest detached session of any kind.
+Agent and worker processes create sessions on the same default tmux server
+(a Cursor worker did so with `HOME` set to its sandbox under
+`~/.local/share/grok-worker-jcode/cursor-worker/homes/`), so a Windows
+Terminal tab could land in a worker session.
+
+How: sessions that `tmux-resume` creates are named `mikki-N` and carry the
+session option `@owner=mikki`. It resumes only detached sessions carrying that
+tag, oldest first, and otherwise creates the next free `mikki-N`. A new
+session starts with `HOME` set from the passwd entry, not an inherited sandbox
+`HOME`. Untagged sessions, including any created before this change, are never
+resumed; attach them by name with `tmux attach -t <name>`.
+
+Inspect: `tmux ls -F '#{session_name} #{@owner}'` lists each session with its
+owner tag (empty for untagged sessions).

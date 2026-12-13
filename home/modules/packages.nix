@@ -7,8 +7,8 @@
   toolchain,
   ...
 }: let
-  # Rarely-run tools whose closures dwarf their use: bfg pulls a full JDK
-  # (573 MiB) and diffoscope pulls rpm, fontforge and a dozen Python libraries
+  # A rarely-run tool whose closure dwarfs its use: diffoscope pulls rpm,
+  # fontforge and a dozen Python libraries
   # (about 1 GiB closure). The commands stay on PATH, but the package is only
   # realised on first use through the `nixpkgs` registry entry, instead of
   # shipping in every generation. `nix shell` fails loudly when offline.
@@ -71,7 +71,7 @@ in {
     git-absorb # fold fixups into the right earlier commits
     git-branchless # smartlog + restack for stacked branches
     git-filter-repo # history rewriting (large files, leaked secrets)
-    (lazyNixpkgsTool "bfg" "bfg-repo-cleaner") # fast large-blob / secret purge from history; on-demand (full JDK otherwise)
+    bfg-repo-cleaner # fast large-blob / secret purge from history (`bfg`)
     kondo # clean build artifacts (target/, node_modules, ...) across project trees
     gita # status/fetch across many repos at once
 

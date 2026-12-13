@@ -9,8 +9,9 @@ import test from "node:test";
 // removed 2026-09-11 (commit head ffcb4629). They belonged to the operator tier
 // (`/srv/infra/clusters/default/...` and `/srv/infra/hosts/_shared/...`),
 // not Home Manager; tests that asserted their home-manager-side contracts moved
-// with them. The borgmatic test below still asserts the negative —
-// `home/home.nix` does NOT import git-auto-backup.nix — which is the remaining
+// with them. home-emergency-backup.nix (borg/borgmatic) was removed 2026-12-13;
+// the negative test below asserts it stays gone and that
+// `home/home.nix` does NOT import git-auto-backup.nix — the remaining
 // ~/.dotfiles↔/srv/infra boundary contract.
 
 const contractRoot = resolve(process.env.DOTFILES_CONTRACT_ROOT ?? ".");
@@ -89,125 +90,30 @@ test("Home Manager raises the systemd user-manager nofile limit", async () => {
   );
 });
 
-test("Home Manager activation does not launch emergency backup jobs", async () => {
-  const backup = await source("home/modules/home-emergency-backup.nix");
-  assert.match(backup, /X-SwitchMethod\s*=\s*"keep-old"/);
-});
-
-test("mutable home sweeps serialize and report bounded lock failures", async () => {
-  const emergencyBackup = await source("home/modules/home-emergency-backup.nix");
-  assert.match(emergencyBackup, /home-mutable-workspace-sweep\.lock/);
-  assert.match(emergencyBackup, /flock --exclusive --wait/);
-  assert.doesNotMatch(
-    emergencyBackup,
-    /--wait\s+\d+[hms]/,
-    "flock --wait only accepts integer seconds; time suffixes like 12h are invalid and silently break service startup",
-  );
-  assert.match(emergencyBackup, /mutable sweep lock unavailable/);
-});
-test("home emergency backup ssh command keeps long uploads alive on Hetzner Storage Box", async () => {
-
-  const emergencyBackup = await source("home/modules/home-emergency-backup.nix");
-  // The ssh command must include an SSH keepalive so a 9GB emergency backup
-  // doesn't idle-disconnect from the Storage Box mid-upload. Without it the
-  // borg create run dies around 28min wall time with "Connection closed by
-  // remote host" (observed 2026-09-04 → 2026-09-05).
-  assert.match(
-    emergencyBackup,
-    /-o\s+ServerAliveInterval=\d+/,
-    "sshCommand must include -o ServerAliveInterval=<seconds>",
-  );
-  assert.match(
-    emergencyBackup,
-    /-o\s+ServerAliveCountMax=\d+/,
-    "sshCommand must include -o ServerAliveCountMax=<count>",
-  );
-  // The ssh command variable itself must wrap those flags; a one-off copy in
-  // a different location is not the same contract.
-  assert.match(
-    emergencyBackup,
-    /sshCommand\s*=\s*"[^"]*-o\s+ServerAliveInterval/m,
-  );
-});
-test("home emergency backup ssh command never shares an ssh connection with sibling jobs", async () => {
-  const emergencyBackup = await source("home/modules/home-emergency-backup.nix");
-  // home-emergency-backup-* and hot-source-* use this sshCommand against the
-  // same Storage Box accounts, and ~/.ssh/config's `Host *` enables
-  // ControlMaster auto + ControlPersist. A shared master lets one job's exit
-  // tear down the sibling's session: fsn1 failed 13/13 runs 2026-09-11 →
-  // 2026-09-22 with "Connection closed by remote host", each within 0-134s of
-  // a same-account hot-source cycle boundary.
-  assert.match(
-    emergencyBackup,
-    /sshCommand\s*=\s*"[^"]*-o\s+ControlMaster=no[^"]*-o\s+ControlPath=none/m,
-    "sshCommand must disable ssh connection sharing (ControlMaster=no, ControlPath=none)",
-  );
-});
-
-
-test("borgmatic worktree backup remains; hot-source timers and jobs are gone", async () => {
-  const backup = await source("home/modules/home-emergency-backup.nix");
+test("Home Manager carries no borg/borgmatic backup module", async () => {
+  // Contabo does host backups; Home Manager must not schedule or package borg.
   const home = await source("home/home.nix");
-
-  assert.match(home, /\.\/modules\/home-emergency-backup\.nix/);
-  // Per-workspace cache directories under ~/.local/{share,state}/singularity-engine
-  // workspaces must be excluded. On 2026-09-04 the home emergency backup failed
-  // because mode 0700 mix/hex/rebar3 dirs inside durable-lease-recover-recovery-*
-  // paths rejected traversal with EACCES and borgmatic aborted with exit status 80.
-  assert.match(
-    backup,
-    /workspaces\/\*\/root-\*\/(?:mix|hex|rebar3|erlang|python|node|direnv)/,
-    "singularity-engine per-workspace cache dirs must be excluded",
-  );
+  assert.doesNotMatch(home, /\.\/modules\/home-emergency-backup\.nix/);
   assert.doesNotMatch(
     home,
     /\.\/modules\/git-auto-backup\.nix/,
-    "legacy mutating git snapshots must be retired when Borgmatic is enabled",
+    "legacy mutating git snapshots stay retired",
   );
-  for (const root of [".dotfiles", ".dotfiles-worktrees", "code", "workspaces", "backups"]) {
-    assert.match(backup, new RegExp(`\\$\\{homeDir\\}\\/${root.replaceAll(".", "\\.")}`));
+  const files = spawnSync("git", ["ls-files", "home"], {
+    cwd: contractRoot,
+    encoding: "utf8",
+  });
+  assert.equal(files.status, 0, files.stderr);
+  const paths = files.stdout.split("\n").filter(Boolean);
+  assert.ok(paths.length > 0, "git ls-files home returned nothing");
+  assert.ok(
+    !paths.includes("home/modules/home-emergency-backup.nix"),
+    "home-emergency-backup.nix must stay deleted",
+  );
+  for (const path of paths) {
+    const text = await source(path).catch(() => "");
+    assert.doesNotMatch(text, /borg/i, `${path} must not reference borg/borgmatic`);
   }
-  assert.match(backup, /"\/srv\/infra"/);
-  // 2026-10-31: hot-source hel1/fsn1 systemd jobs removed (disk saturation).
-  assert.doesNotMatch(backup, /hotSourceRunner|hotSourceTimersEnabled|hotConfigPath/);
-  assert.doesNotMatch(backup, /nameValuePair "hot-source-\$\{name\}"/);
-  // No live borgmatic.d/hot-source-*.yaml config publication (retire may still rm orphans).
-  assert.doesNotMatch(backup, /nameValuePair "borgmatic\.d\/hot-source-/);
-  assert.match(backup, /retireHotSourceBackup/);
-  assert.match(backup, /worktreeRoot = "\$\{homeDir\}\/code\/worktrees"/);
-  assert.match(backup, /worktrees-hel1 = \{/);
-  assert.match(backup, /worktrees-fsn1 = \{/);
-  assert.match(backup, /OnCalendar\s*=\s*"\*-\*-\* 02:30:00"/);
-  assert.match(backup, /OnCalendar\s*=\s*"\*-\*-\* 03:30:00"/);
-  assert.match(backup, /worktreeRunner = name: borgRunner "worktrees-\$\{name\}" \(worktreeConfigPath name\) "--wait 21600"/);
-  assert.match(backup, /match_archives = "sh:\$\{backupHost\}-worktrees-\$\{name\}-\*"/);
-  // the daily whole-home emergency backup must not walk the lane worktrees either
-  assert.match(backup, /"\$\{homeDir\}\/\.cache"\n(?:\s*#.*\n)*\s*"\$\{homeDir\}\/code\/worktrees"/);
-  assert.match(backup, /Type\s*=\s*"exec"/);
-  assert.match(backup, /Nice\s*=\s*19/);
-  assert.match(backup, /IOSchedulingClass\s*=\s*"idle"/);
-  assert.match(backup, /lock="\$XDG_RUNTIME_DIR\/borgmatic-worktrees\.lock"/);
-  assert.match(backup, /flock \$\{lockMode\} -E 75 "\$lock"/);
-  assert.match(backup, /borgmatic[^\n]*create/);
-  assert.match(backup, /borg_hot_source_passphrase/);
-  assert.match(backup, /BORG_PASSPHRASE/);
-  assert.match(backup, /repo-info[\s\S]*repo-create --encryption repokey/);
-  assert.doesNotMatch(backup, /repo-create --encryption none/);
-  assert.match(backup, /create prune compact/);
-  assert.match(backup, /make_parent_directories\s*=\s*true/);
-  assert.match(backup, /unsafe_skip_path_validation_before_create\s*=\s*true/);
-  assert.doesNotMatch(backup, /GIT_INDEX_FILE|git\s+add|update-ref|refs\/backup/);
-  for (const excluded of ["**/target", "**/.target", "**/node_modules", "**/.direnv"]) {
-    assert.match(
-      backup,
-      new RegExp(excluded.replaceAll(".", "\\.").replaceAll("*", "\\*").replaceAll("/", "\\/")),
-    );
-  }
-  // .cache uses a regex exclude (not **/ glob) so a source root under .cache is kept.
-  assert.match(backup, /re:\(\^\|\/\)\\\\\.cache\$/);
-  // Home emergency backup must skip both Cargo target spellings too.
-  assert.match(backup, /\$\{homeDir\}\/\*\*\/target/);
-  assert.match(backup, /\$\{homeDir\}\/\*\*\/\.target/);
 });
 
 test("Home Manager gives every managed agent client a deterministic UTF-8 locale", async () => {
@@ -822,8 +728,8 @@ test("Claude Code remains native-installer-owned outside Home Manager", async ()
 // verdict, and a clean run is not proof that no collision exists:
 //   * computed keys (`${stableBashRel}` in stable-shell.nix) are
 //     invisible to a quoted-key scan;
-//   * generated attrsets (`xdg.configFile = lib.mapAttrs' …` in
-//     home-emergency-backup.nix) are skipped whole;
+//   * generated attrsets (`xdg.configFile = lib.mapAttrs' …`) are skipped
+//     whole;
 //   * host gating (`lib.mkIf (lib.toLower hostname == …)` in jcode-server.nix)
 //     is not modelled, so two modules may legitimately claim one path on
 //     disjoint hosts;

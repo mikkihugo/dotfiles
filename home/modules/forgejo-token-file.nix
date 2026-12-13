@@ -23,8 +23,7 @@ in {
   # Engine's in-process Forgejo client (singularity-repo-embedded, feature
   # `forgejo`) reads FORGEJO_TOKEN_FILE and refuses group/world-readable files.
   # Materialise the token from OpenBao instead of asking anyone to stage one by
-  # hand: `bao` authenticates with ~/.vault-token, exactly as
-  # home-emergency-backup does.
+  # hand: `bao` authenticates with ~/.vault-token.
   systemd.user = {
     services.forgejo-token-file = {
       Unit = {

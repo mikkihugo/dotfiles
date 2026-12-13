@@ -52,7 +52,6 @@ in {
     ./modules/stable-shell.nix
     ./modules/reap-abandoned-searches.nix
     ./modules/forgejo-token-file.nix
-    ./modules/home-emergency-backup.nix
     ./modules/opencode-otel-ingest.nix
     ./modules/files.nix
     ./modules/agent-instructions.nix

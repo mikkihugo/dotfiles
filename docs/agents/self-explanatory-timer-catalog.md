@@ -27,8 +27,6 @@ question without leaving the terminal.
 | `jcode-swarm-auto-deploy.timer` | 25m | jcode | swarm | auto-deploy | Triggers a fleet auto-deploy of jcode-worker if a newer image is published |
 | `jcode-workspace-janitor.timer` | 30m | jcode | workspace | janitor | Cleans orphan jcode worktrees under `~/.kimi-code/scratch` |
 | `disk-cleanup.timer` | 1h | (system) | disk | cleanup | Trims the devbox's `/var/log` and `/tmp` when disk usage crosses threshold |
-| `home-emergency-backup-fsn1.timer` | 12h | home | emergency backup | (fsn1) | Snapshots `~` to FSN1 backup target on emergency criteria |
-| `home-emergency-backup-hel1.timer` | 24h | home | emergency backup | (hel1) | Snapshots `~` to HEL1 backup target on emergency criteria |
 | `jcode-session-cleanup.timer` | 24h | jcode | session | cleanup | Prunes kimi-code session files > 7d old |
 | `engine-workspace-reconcile.timer` | 24h | engine | workspace | reconcile | Reconciles `engine-git-bind-mount` and lane registry rows; closes the `engine-workspace-reconcile` sweep cycle |
 | `purpose-first-audit.timer` | 24h | purpose-first | (drift) | audit | Audits every repo's `.purpose/lock.json` against the live managed block and reports drift |
@@ -83,8 +81,6 @@ Each is a 1-line change in the corresponding unit file or `.nix` source:
 | `disk-cleanup.timer` | `disk-cleanup-hourly.timer` |
 | `dotfiles-auto-update.timer` | `dotfiles-auto-update-half-hourly.timer` |
 | `sshid-key-sync.timer` | `sshid-key-sync-half-hourly.timer` |
-| `home-emergency-backup-fsn1.timer` | `home-emergency-backup-fsn1-twelve-hourly.timer` |
-| `home-emergency-backup-hel1.timer` | `home-emergency-backup-hel1-daily.timer` |
 | `devbox-disk-pressure.timer` | `devbox-disk-pressure-five-minutely.timer` |
 | `jcode-primary-refresh.timer` | `jcode-primary-refresh-half-hourly.timer` |
 | `k3s-host-split-dns.timer` | `k3s-host-split-dns-weekly.timer` |

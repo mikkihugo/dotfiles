@@ -35,6 +35,7 @@ OUT=${REPO_READBACK_OUT:-${XDG_STATE_HOME:-$HOME/.local/state}/repo-readback/lat
 GIT_TIMEOUT=${REPO_READBACK_GIT_TIMEOUT:-120}
 BUDGET=${REPO_READBACK_BUDGET_S:-2400}
 JOBS=${REPO_READBACK_JOBS:-8}
+[ "$JOBS" -ge 1 ] 2>/dev/null || JOBS=1
 
 export GIT_TERMINAL_PROMPT=0
 # status may write back its refreshed index (git skips this if the index is
@@ -55,16 +56,20 @@ worktree_job() {
 	local wt kind repo_reasons unpushed stashes origin keep
 	IFS=$'\037' read -r wt kind repo_reasons unpushed stashes origin keep <<<"$1"
 	local reasons=() branch det dirty=0 untracked=0 age_h=0 oldest src rs staged_done=0
-	local tmp
+	local tmp marker row
 	tmp=$(mktemp -d "$RRB_WORK/job.XXXXXX") || return 0
+	marker=$(mktemp "$RRB_WORK/run/job.XXXXXX") || {
+		: >"$RRB_WORK/partial"
+		return 0
+	}
 	# shellcheck disable=SC2064
-	trap "rm -rf '$tmp'" RETURN
+	trap "rm -rf '$tmp' '$marker'" RETURN
 	[ -z "$repo_reasons" ] || IFS=, read -r -a reasons <<<"$repo_reasons"
 
 	if [ "$(date +%s)" -ge "$RRB_DEADLINE" ]; then
-		# Budget spent: do not start git. Repo-level facts are already known.
+		# Budget spent: do not start git; the row says so (never reads as clean).
 		: >"$RRB_WORK/partial"
-		[ "${#reasons[@]}" -gt 0 ] || return 0
+		reasons+=(status-skipped)
 	else
 		local keep_args=() r
 		for r in $keep; do keep_args+=("--remotes=$r"); done
@@ -89,7 +94,7 @@ worktree_job() {
 		# Anything else (no staged change, young staged change, error) falls
 		# through to the full status below.
 		if git_ -C "$wt" diff-index --cached --name-only -z HEAD >"$tmp/staged" 2>/dev/null && [ -s "$tmp/staged" ]; then
-			oldest=$(head -z -n 200 "$tmp/staged" | (cd "$wt" && xargs -0 -r stat -c %Y -- 2>/dev/null) | sort -n | head -n 1)
+			oldest=$( (cd "$wt" && xargs -0 -r stat -c %Y -- <"$tmp/staged" 2>/dev/null) | sort -n | head -n 1)
 			if [ -n "$oldest" ] && [ $(((RRB_NOW - oldest) / 3600)) -ge "$DIRTY_HOURS" ]; then
 				age_h=$(((RRB_NOW - oldest) / 3600))
 				dirty=$(tr -cd '\0' <"$tmp/staged" | wc -c)
@@ -107,7 +112,7 @@ worktree_job() {
 				awk -v RS='\0' 'skip{skip=0;next} {print; if (substr($0,1,1) ~ /[RC]/) skip=1}' <"$tmp/status" | grep -E '^.. ' >"$tmp/lines" || true
 				untracked=$(grep -c '^??' "$tmp/lines" || true)
 				dirty=$(($(grep -c . "$tmp/lines" || true) - untracked))
-				oldest=$(head -n 200 "$tmp/lines" | cut -c4- | tr '\n' '\0' |
+				oldest=$(cut -c4- "$tmp/lines" | tr '\n' '\0' |
 					(cd "$wt" && xargs -0 -r stat -c %Y -- 2>/dev/null) | sort -n | head -n 1)
 				if [ -z "$oldest" ]; then
 					# Only deletions: use the index as the best available timestamp.
@@ -124,10 +129,15 @@ worktree_job() {
 		IFS=,
 		printf '%s' "${reasons[*]}"
 	)
+	row=$(mktemp "$RRB_WORK/out/row.XXXXXX") || {
+		: >"$RRB_WORK/partial"
+		return 0
+	}
 	printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
 		"$(tsv "$wt")" "$kind" "$rs" "$(tsv "${branch:--}")" \
 		"${unpushed:-0}" "${stashes:-0}" "$dirty" "$untracked" "$age_h" "$(tsv "$origin")" \
-		>"$(mktemp "$RRB_WORK/out/row.XXXXXX")"
+		>"$row"
+	rm -f -- "$marker"
 }
 
 if [ "${1:-}" = --worktree ]; then
@@ -136,7 +146,7 @@ if [ "${1:-}" = --worktree ]; then
 fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/repo-readback.XXXXXX") || exit 1
-mkdir "$work/out"
+mkdir "$work/out" "$work/run"
 pool_pid=""
 trap 'rm -rf "$work"' EXIT
 now=$(date +%s)
@@ -183,7 +193,10 @@ while IFS= read -r d; do
 	# the awk drops, so bare repos never reach the worker).
 	mapfile -t wts < <(git_ -C "$d" worktree list --porcelain 2>/dev/null |
 		awk '/^worktree /{p=substr($0,10)} /^bare$/{p=""} /^prunable/{p=""} /^$/{if(p!=""){print p;p=""}} END{if(p!="")print p}')
-	[ "${#wts[@]}" -gt 0 ] || wts=("$d")
+	if [ "${#wts[@]}" -eq 0 ]; then
+		[ "$(git_ -C "$d" rev-parse --is-bare-repository 2>/dev/null)" != true ] || continue
+		wts=("$d")
+	fi
 	primary=${wts[0]}
 	[ -d "$primary" ] || primary=$d
 
@@ -205,16 +218,20 @@ while IFS= read -r d; do
 	done < <(git_ -C "$primary" config --get-regexp '^remote\..*\.url$' 2>/dev/null)
 	[ -n "$origin_url" ] || origin_url=${first_url:-NONE}
 
+	refs_failed=0
 	if [ "${#keep_remotes[@]}" -gt 0 ]; then
 		kr_args=()
 		for r in "${keep_remotes[@]}"; do kr_args+=("--remotes=$r"); done
-		unpushed=$(git_ -C "$primary" rev-list --count --branches --not "${kr_args[@]}" 2>/dev/null || echo 0)
+		unpushed=$(git_ -C "$primary" rev-list --count --branches --not "${kr_args[@]}" 2>/dev/null) || refs_failed=1
 	else
-		unpushed=$(git_ -C "$primary" rev-list --count --branches 2>/dev/null || echo 0)
+		unpushed=$(git_ -C "$primary" rev-list --count --branches 2>/dev/null) || refs_failed=1
 	fi
-	stashes=$(git_ -C "$primary" stash list 2>/dev/null | grep -c . || true)
+	stashes=$(git_ -C "$primary" stash list 2>/dev/null) || refs_failed=1
+	stashes=$(printf '%s' "$stashes" | grep -c . || true)
+	: "${unpushed:=0}"
 
 	repo_reasons=()
+	[ "$refs_failed" -eq 0 ] || repo_reasons+=(refs-failed)
 	[ "$nremotes" -gt 0 ] || {
 		repo_reasons+=(no-remote)
 		n_noremote=$((n_noremote + 1))
@@ -259,8 +276,14 @@ self=$(realpath -e -- "$0" 2>/dev/null || printf '%s' "$0")
 tr '\n' '\0' <"$jobs_file" | xargs -0 -r -n 1 -P "$JOBS" "$self" --worktree &
 pool_pid=$!
 wait "$pool_pid"
+pool_rc=$?
 # A trapped signal interrupts the first wait; reap the pool before reading rows.
 [ -z "$pool_pid" ] || wait "$pool_pid" 2>/dev/null
+# xargs aborts (125/126/127) without starting the remaining jobs if a worker is
+# killed (e.g. OOM): never let unscanned worktrees read as clean.
+[ "$pool_rc" -eq 0 ] || [ "$partial" -eq 1 ] || partial=1
+# A worker that started and never finished leaves its marker behind.
+compgen -G "$work/run/*" >/dev/null && partial=1
 [ ! -e "$work/partial" ] || partial=1
 
 mkdir -p "$(dirname "$OUT")" || exit 1

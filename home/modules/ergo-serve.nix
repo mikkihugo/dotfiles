@@ -60,6 +60,10 @@ in {
         Description = "Per-user Engine serve daemon (coordination, land, readback)";
         Documentation = "https://git.centralcloud.net/singularity/singularity-engine/tree/main/engine/coordination";
         ConditionPathExists = cfg.engineRoot;
+        # hms must never interrupt a land in progress: sd-switch leaves a changed
+        # unit running (on the old ergo) instead of restarting it. Pick up a new
+        # ergo with an explicit systemctl --user restart ergo-serve when idle.
+        X-RestartIfChanged = false;
       };
       Service = {
         Type = "simple";

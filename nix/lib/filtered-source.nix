@@ -105,7 +105,9 @@
     == rootString
     || builtins.elem relative policy.exceptions
     || (
-      if policy.isExcluded path type
+      if !policy.projectPath relative
+      then if policy.isSecret path type then builtins.seq (admitSecret relative) false else false
+      else if policy.isExcluded path type
       then refuseTrackedExcluded relative
       # Git-ignored files stay out whatever their name (directories are kept
       # so that their non-ignored contents can still be listed).
@@ -125,7 +127,9 @@ in
   else
     builtins.seq trackedOk (
       if checkOnly
-      then builtins.seq (builtins.all checkCandidate (indexList ++ untrackedList)) "ok"
+      then builtins.seq (builtins.all checkCandidate (indexList ++ untrackedList)) (
+        if builtins.all policy.projectPath indexList then "ok" else "copy"
+      )
       else
         builtins.path {
           path = root;

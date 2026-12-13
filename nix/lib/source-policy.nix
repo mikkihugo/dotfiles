@@ -9,7 +9,19 @@ let
     n >= s && builtins.substring (n - s) s value == suffix;
   matches = name: names: prefixes: builtins.elem name names || builtins.any (prefix: hasPrefix prefix name) prefixes;
 in rec {
-  names = [".git" ".jj" ".worktrees" ".direnv" ".tower" ".swarm" "target" "node_modules" "_build" "deps"];
+  names = [".git" ".jj" ".worktrees" ".workspaces" ".direnv" ".tower" ".swarm" "target" "node_modules" "_build" "deps"];
+  # Exact hidden inputs consumed by the agent shell and repository operator.
+  hiddenInputs = [
+    ".envrc"
+    ".agent-direnv-inputs"
+    ".nix/direnv.sh"
+    ".purpose/repository-operator-target.v1.json"
+    ".purpose/lock.json"
+  ];
+  projectPath = relative:
+    let parts = builtins.filter builtins.isString (builtins.split "/" relative);
+    in !(builtins.any (name: builtins.elem name [".claude" ".factory"]) parts)
+       && (!(hasPrefix "." relative) || builtins.any (input: input == relative || hasPrefix (relative + "/") input) hiddenInputs);
   prefixes = [".jj."];
   symlinkNames = ["result"];
   symlinkPrefixes = ["result-"];

@@ -17,8 +17,8 @@
 #   systemctl --user start droid-remote-control.service
 # After provider-key rotation, refresh both services with:
 #   systemctl --user restart droid-provider-config.service droid-remote-control.service
-# The launcher probes the selected and retained mise installs before npm-global Droid.
-# To pick up a newer CLI after a mise upgrade, restart the unit explicitly.
+# The Lausanne devbox runs the writable standalone Droid installation.
+# Restart the unit after the standalone binary updates and active work drains.
 {
   config,
   lib,
@@ -74,7 +74,7 @@
   };
   onDevbox = lib.toLower hostname == "cc-se-sto-devbox-01";
   onLauDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01";
-  lauDroid = "%h/.local/share/mise/installs/npm-droid/1.28.0/node_modules/.bin/droid";
+  lauDroid = "%h/.local/share/factory-droid/bin/droid";
 in {
   systemd.user.services.droid-provider-config = lib.mkIf onDevbox {
     Unit = {
@@ -140,7 +140,6 @@ in {
       };
       Service = {
         Type = "simple";
-        # Use the tested version instead of the interactive wrapper's fallback.
         ExecStart = "${lauDroid} daemon --remote-control";
         Restart = "always";
         RestartSec = "5s";

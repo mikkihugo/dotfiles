@@ -25,8 +25,8 @@ ok() {
 marker="$root/.purpose/repository-operator-target.v1.json"
 
 # (a) Exactly ONE VCS surface exists: the Bash facade is gone.
-for retired in scripts/repo-vcs.sh scripts/test-repo-vcs.sh; do
-	if [[ -e "$root/$retired" ]]; then
+for retired in scripts/repo-vcs.sh scripts/test-repo-vcs.sh .purpose/commands.json .purpose/repo.opencli.json; do
+	if [[ -e "$root/$retired" || -L "$root/$retired" ]]; then
 		fail "$retired still exists; the native operator is the only VCS surface"
 	else
 		ok "$retired is gone"
@@ -90,6 +90,7 @@ retired_pattern='repo-vcs\.sh|repo vcs |repo lane |bin/repo'
 offenders="$(
 	grep -rnE "$retired_pattern" "$root" \
 		--exclude-dir=.git \
+		--exclude-dir=.worktrees \
 		--exclude-dir=.jj \
 		--exclude-dir=archive \
 		--exclude-dir=work \

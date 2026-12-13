@@ -16,12 +16,12 @@
 
   nixConfig = {
     extra-substituters = [
-      "https://cache.centralcloud.com/default"
+      "https://hydra.svc"
       "https://nix-community.cachix.org"
       "https://cache.numtide.com"
     ];
     extra-trusted-public-keys = [
-      "default:ESyvaQTiq681JA0iaH5tsQWS+R5qqJUVdVY1OXbi9to="
+      "hydra-cache-1:UcV4U/3FzNHzGdTvv22nEF4+j7MA9gCuzJxw1dkOgVs="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
     ];
@@ -93,8 +93,7 @@
 
     # Home Manager release branch follows the matching nixpkgs release.
     home-manager = {
-      # master is release 26.11 (pre-branch); move to release-26.11 once it is cut.
-      url = "github:nix-community/home-manager";
+      url = "github:nix-community/home-manager/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -401,6 +400,7 @@
                 ''}
                 touch "$out"
               '';
+            direnv-source-pool = import ./nix/lib/source-pool-audit.nix {inherit pkgs;};
             agent-direnv-queue =
               pkgs.runCommand "dotfiles-agent-direnv-queue" {
                 nativeBuildInputs = with pkgs; [bash coreutils findutils gawk gnugrep gnused nodejs_26 python3 ripgrep util-linux zsh];

@@ -73,6 +73,15 @@ if [ -n "${DIRENV_DISABLE:-}" ]; then
 	unset _direnv_agent_entry
 	return 0
 fi
+# A bash started while direnv evaluates an .envrc (helper scripts run through
+# the stable-shell wrapper, which exports BASH_ENV) must not re-enter direnv:
+# the nested export raced the outer one for the same root and was killed at
+# its deadline, so a cold lane never finished evaluating. The explicit opt-out
+# skips the dev shell for commands that need none.
+if [ "${DIRENV_IN_ENVRC:-}" = 1 ] || [ "${NIX_DIRENV_SKIP_DEVSHELL:-}" = 1 ]; then
+	unset _direnv_agent_entry
+	return 0
+fi
 
 # Snapshot the caller PATH before any dump or enter can replace it. Below the
 # early return: an interactive shell exits above without _direnv_cleanup, so a
@@ -210,13 +219,54 @@ _direnv_managed_enter() {
 	# With no explicit config, leave discovery to direnv on standalone hosts.
 	set --
 	if [ -n "$_direnv_config" ]; then set -- "DIRENV_CONFIG=$_direnv_config"; fi
-	if _direnv_export="$(env -u BASH_ENV -u ENV -u DIRENV_DIFF -u DIRENV_WATCHES \
-		NIX_DIRENV_SHELL_ENTRY="$_direnv_entry_mode" "$@" \
-		timeout --kill-after=2s 20s direnv export bash)"; then
-		eval "$_direnv_export" || true
-		unset DIRENV_DIFF DIRENV_WATCHES
-		_direnv_restore_caller_path
+	# Never kill an in-flight evaluation. Killing `direnv export` at a deadline
+	# also killed the queued nix evaluation under it, so a cold root was
+	# re-evaluated and killed again by every agent command and never cached.
+	# The export runs detached; this shell waits a bounded time for it. A warm
+	# (shared) cache answers within that wait. Otherwise the shell continues
+	# without the dev shell and the detached export finishes and publishes the
+	# cache for the next shell; the queue's root lock makes concurrent shells
+	# join that one evaluation instead of starting their own.
+	_direnv_wait="${AGENT_DIRENV_WAIT_SECONDS:-10}"
+	case "$_direnv_wait" in '' | *[!0-9]*) _direnv_wait=10 ;; esac
+	_direnv_out=$(mktemp "${TMPDIR:-/tmp}/agent-direnv-export.XXXXXXXX") || return 0
+	if ! command -v setsid >/dev/null 2>&1 ||
+		! env -u BASH_ENV -u ENV -u DIRENV_DIFF -u DIRENV_WATCHES \
+			NIX_DIRENV_SHELL_ENTRY="$_direnv_entry_mode" "$@" \
+			setsid -f "${BASH:-bash}" --noprofile --norc -c '
+				direnv export bash >"$1.part" 2>"$1.err"
+				status=$?
+				mv -f -- "$1.part" "$1"
+				printf "%s\n" "$status" >"$1.rc"
+				if [ -e "$1.abandoned" ]; then rm -f -- "$1" "$1.rc" "$1.err" "$1.abandoned"; fi
+			' agent-direnv-export "$_direnv_out" </dev/null >/dev/null 2>&1; then
+		rm -f -- "$_direnv_out"
+		unset _direnv_out _direnv_wait
+		return 0
 	fi
+	_direnv_ticks=0
+	while [ ! -e "$_direnv_out.rc" ] && [ "$_direnv_ticks" -lt $((_direnv_wait * 5)) ]; do
+		sleep 0.2 2>/dev/null || break
+		_direnv_ticks=$((_direnv_ticks + 1))
+	done
+	if [ -e "$_direnv_out.rc" ]; then
+		# Keep the export diagnostics (stale-profile notices) visible.
+		if [ -s "$_direnv_out.err" ]; then cat -- "$_direnv_out.err" >&2; fi
+		if [ "$(cat -- "$_direnv_out.rc")" = 0 ] && _direnv_export="$(cat -- "$_direnv_out")"; then
+			eval "$_direnv_export" || true
+			unset DIRENV_DIFF DIRENV_WATCHES
+			_direnv_restore_caller_path
+		fi
+		rm -f -- "$_direnv_out" "$_direnv_out.rc" "$_direnv_out.part" "$_direnv_out.err"
+	else
+		: >"$_direnv_out.abandoned"
+		# The export may have finished between the last poll and the marker.
+		if [ -e "$_direnv_out.rc" ]; then
+			rm -f -- "$_direnv_out" "$_direnv_out.rc" "$_direnv_out.err" "$_direnv_out.abandoned"
+		fi
+		printf 'agent-direnv: dev shell for %s is still evaluating in the background; continuing without it\n' "$_direnv_root" >&2
+	fi
+	unset _direnv_out _direnv_wait _direnv_ticks _direnv_export
 }
 
 _direnv_envrc_root() {
@@ -515,7 +565,11 @@ if [ "${NIX_EVAL_QUEUE_STATE_DIR:-}" = /run/nix-eval-queue ] || [ -d /run/nix-ev
 fi
 if [ "${AGENT_DIRENV_PREBUILT_ONLY:-}" != 1 ] &&
 	{ [ "$_direnv_host_queue" = 1 ] || command -v nix-eval-queue >/dev/null 2>&1; }; then
-	if [ "${AGENT_DIRENV_EXPORT_TRIED_ROOT:-}" != "$_direnv_root" ] || [ "$_direnv_agent_entry" = 1 ]; then
+	# A shell whose environment direnv already loaded for this root (an
+	# interactive hook, `direnv exec`) needs no second export.
+	if [ "${DIRENV_DIR:-}" = "-$_direnv_root" ] && [ "$_direnv_agent_entry" != 1 ]; then
+		:
+	elif [ "${AGENT_DIRENV_EXPORT_TRIED_ROOT:-}" != "$_direnv_root" ] || [ "$_direnv_agent_entry" = 1 ]; then
 		export AGENT_DIRENV_EXPORT_TRIED=1
 		export AGENT_DIRENV_EXPORT_TRIED_ROOT="$_direnv_root"
 		_direnv_managed_enter

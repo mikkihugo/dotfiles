@@ -391,6 +391,7 @@
                 pattern='^((ordinary non-interactive shells|a moved flake|a legacy nix-direnv fallback|managed BASH_ENV|fill runs direnv allow|prebuilt-only shell consumers).*)$'
                 set -o pipefail
                 node --test --test-name-pattern "$pattern" scripts/test-stable-shell-path.mjs | tee "$out"
+                bash scripts/test-agent-direnv-managed-enter.sh | tee -a "$out"
               '';
             lau-home-profile = let
               home = homeConfigurations."cc-fr-lau-devbox-01".config;

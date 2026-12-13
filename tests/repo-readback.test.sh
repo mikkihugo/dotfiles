@@ -26,6 +26,7 @@ mk clean
 mk ahead && git -C ahead commit -q --allow-empty -m local
 mk stashy && echo x >stashy/f && git -C stashy add f && git -C stashy stash -q
 mk dirtyold && echo x >dirtyold/f && touch -d '3 days ago' dirtyold/f
+mk stagedold && echo x >stagedold/f && git -C stagedold add f && touch -d "3 days ago" stagedold/f
 mk dirtynew && echo x >dirtynew/f
 mk wtrepo && git -C wtrepo worktree add -q "$HOME/code/wtrepo-lane" -b lane && touch -d '3 days ago' "$HOME/code/wtrepo-lane/.git" && echo y >"$HOME/code/wtrepo-lane/g" && touch -d '3 days ago' "$HOME/code/wtrepo-lane/g"
 git init -q noremote && git -C noremote commit -q --allow-empty -m c
@@ -58,8 +59,9 @@ chk lacks clean
 chk lacks dirtynew
 chk has det detached-unpushed
 chk has ren dirty-old
+chk has stagedold dirty-old
 chk lacks clean/node_modules/pkg
-case "$line" in "repo-readback: partial=0 repos=10 "*) ;; *)
+case "$line" in "repo-readback: partial=0 repos=11 "*) ;; *)
 	echo "FAIL: summary $line"
 	fail=1
 	;;

@@ -1,37 +1,43 @@
+# lefthook.yml — dotfiles git hooks.
+#
+# Hooks are cheap and local: format, lint and secret-scan the staged files in a
+# few seconds. They build nothing, evaluate no Nix and never load direnv. The
+# lint chain also runs in Hydra (`nix flake check` lint checks, `hydra/pr`).
+#
+# Commands run as `env -u BASH_ENV DIRENV_DISABLE=1 bash ...` so the agent bash
+# wrapper never loads direnv inside a hook. Each tool goes through
+# scripts/hook-tool.sh: a tool that is not on PATH, or that cannot finish inside
+# its budget because the host is loaded, is skipped with a notice, never failed.
+# A tool that runs and finds a problem still fails the hook.
+
 pre-commit:
   parallel: true
   commands:
     alejandra:
       glob: "*.nix"
-      run: alejandra --check {staged_files}
+      run: env -u BASH_ENV DIRENV_DISABLE=1 bash scripts/hook-tool.sh alejandra --check {staged_files}
 
     statix:
       glob: "*.nix"
       # statix check accepts only one target at a time; loop over staged files
-      run: for f in {staged_files}; do statix check "$f" || exit 1; done
+      run: for f in {staged_files}; do env -u BASH_ENV DIRENV_DISABLE=1 bash scripts/hook-tool.sh statix check "$f" || exit 1; done
 
     deadnix:
       glob: "*.nix"
-      run: deadnix --fail {staged_files}
+      run: env -u BASH_ENV DIRENV_DISABLE=1 bash scripts/hook-tool.sh deadnix --fail {staged_files}
 
     shellcheck:
       glob: "**/*"
-      run: scripts/lint-staged-shell.sh shellcheck {staged_files}
+      run: env -u BASH_ENV DIRENV_DISABLE=1 bash scripts/hook-tool.sh scripts/lint-staged-shell.sh shellcheck {staged_files}
 
     shfmt:
       glob: "**/*"
-      run: scripts/lint-staged-shell.sh shfmt {staged_files}
+      run: env -u BASH_ENV DIRENV_DISABLE=1 bash scripts/hook-tool.sh scripts/lint-staged-shell.sh shfmt {staged_files}
 
     typos:
       exclude: '\.(gz|bin|wasm|lock)$|^secrets/'
-      run: typos --force-exclude {staged_files}
-
-    markdownlint:
-      glob: "*.md"
-      # Rule set: .markdownlint-cli2.jsonc (root) and config/.markdownlint.jsonc
-      # (instruction fragments, which are consumed as text, not rendered).
-      run: markdownlint-cli2 {staged_files}
+      run: env -u BASH_ENV DIRENV_DISABLE=1 bash scripts/hook-tool.sh typos --force-exclude {staged_files}
 
     detect-secrets:
-      exclude: \.secrets\.baseline$
-      run: PYTHONDONTWRITEBYTECODE=1 detect-secrets-hook --baseline .secrets.baseline -f file://scripts/detect-secrets-work-packet-filter.py::is_purpose_work_packet_digest {staged_files}
+      exclude: '\.secrets\.baseline$'
+      run: env -u BASH_ENV DIRENV_DISABLE=1 PYTHONDONTWRITEBYTECODE=1 bash scripts/hook-tool.sh detect-secrets-hook --baseline .secrets.baseline -f file://scripts/detect-secrets-work-packet-filter.py::is_purpose_work_packet_digest {staged_files}

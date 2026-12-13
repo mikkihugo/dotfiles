@@ -161,4 +161,6 @@ explicitly). Agent doctrine: Purpose skill `nix-dev-tooling`.
 
 Also on PATH (see `nix-dev-tooling` runbook): `nom` (`nb`/`nd`/`ns` aliases), `nvd` (via `hms`), `nix-tree`, `nix-locate`.
 
+Hooks are cheap and local (staged files only, no builds, no Nix evaluation, no direnv). A tool that is missing from PATH or too slow under load is skipped with a notice by `scripts/hook-tool.sh`; Hydra (`nix flake check`, `hydra/pr`) is the full gate.
+
 Run manually: `lefthook run pre-commit`

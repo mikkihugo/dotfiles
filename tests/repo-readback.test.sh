@@ -33,6 +33,7 @@ git init -q noremote && git -C noremote commit -q --allow-empty -m c
 mk gh && git -C gh remote set-url origin https://github.com/example/gh.git
 mk det && git -C det checkout -q --detach && git -C det commit -q --allow-empty -m detached
 mk ren && echo a >ren/"my file" && git -C ren add . && git -C ren commit -q -m f && git -C ren push -q origin main && git -C ren mv "my file" "b b" && touch -d "3 days ago" "ren/b b"
+git init -q aaa-bad && echo garbage >aaa-bad/.git/HEAD                # unreadable repo sorted first must not stop the scan
 mkdir -p clean/node_modules/pkg && git init -q clean/node_modules/pkg # must be pruned
 
 out="$t/out.tsv"
@@ -56,12 +57,13 @@ chk has noremote no-remote
 chk has noremote unpushed
 chk has gh github-remote
 chk lacks clean
+chk has aaa-bad repo-unreadable
 chk lacks dirtynew
 chk has det detached-unpushed
 chk has ren dirty-old
 chk has stagedold dirty-old
 chk lacks clean/node_modules/pkg
-case "$line" in "repo-readback: partial=0 repos=11 "*) ;; *)
+case "$line" in "repo-readback: partial=1 repos=11 "*) ;; *)
 	echo "FAIL: summary $line"
 	fail=1
 	;;

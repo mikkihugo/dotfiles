@@ -187,7 +187,7 @@ jobs_file="$work/jobs"
 
 # --- phase 1: repo-level facts (sequential, cheap), emit one job per worktree ---
 while IFS= read -r d; do
-	[ "$partial" -eq 0 ] && [ "$SECONDS" -lt "$BUDGET" ] || {
+	[ "$aborted" -eq 0 ] && [ "$SECONDS" -lt "$BUDGET" ] || {
 		partial=1
 		break
 	}

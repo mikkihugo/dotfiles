@@ -112,6 +112,7 @@ _direnv_cleanup() {
 	unset _direnv_ticks _DIRENV_WAIT_TICKS _direnv_agent_entry
 	unset _direnv_caller_path _direnv_restore_rest _direnv_restore_entry
 	unset _direnv_eval_wait _direnv_dump_age _direnv_entry_mode _direnv_config _direnv_host_queue
+	unset _direnv_wait _direnv_out
 	unset -f _direnv_await_cache _direnv_managed_enter _direnv_dump_has_fallback 2>/dev/null || true
 	unset -f _direnv_dump_within_age _direnv_export_for_fill 2>/dev/null || true
 	unset -f _direnv_restore_caller_path 2>/dev/null || true
@@ -237,10 +238,12 @@ _direnv_managed_enter() {
 				direnv export bash >"$1.part" 2>"$1.err"
 				status=$?
 				mv -f -- "$1.part" "$1"
-				printf "%s\n" "$status" >"$1.rc"
+				printf "%s\n" "$status" >"$1.rc.part"
+				mv -f -- "$1.rc.part" "$1.rc"
 				if [ -e "$1.abandoned" ]; then rm -f -- "$1" "$1.rc" "$1.err" "$1.abandoned"; fi
 			' agent-direnv-export "$_direnv_out" </dev/null >/dev/null 2>&1; then
 		rm -f -- "$_direnv_out"
+		printf 'agent-direnv: cannot start a detached export for %s (setsid unavailable); continuing without the dev shell\n' "$_direnv_root" >&2
 		unset _direnv_out _direnv_wait
 		return 0
 	fi

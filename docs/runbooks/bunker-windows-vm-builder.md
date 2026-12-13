@@ -42,3 +42,33 @@ that is expected and the test itself passes.
 
 Remove `/etc/tmpfiles.d/kvm.conf` and `chmod 660 /dev/kvm`; restore
 `/etc/nix/nix.conf` from the backup and `sudo systemctl restart nix-daemon`.
+
+## Network path and Hydra entry (owned by infra)
+
+This runbook covers only the host settings. The network path and the Hydra
+builder entry are defined in infra and are referenced, not duplicated, here:
+
+- `docs/runbooks/bunker-windows-wsl-builder.md` (infra #4648, draft)
+- `docs/runbooks/kilo-bunker-windows.md` (infra #4630)
+
+Summary of the contract this host must satisfy:
+
+- Reachability: cc-fr-lau-0006 joins eu-0001 as a Kilo node after Kilo window A;
+  this WSL distro is a Kilo roaming peer at `10.208.3.4`. No tunnel or relay.
+- Builder entry on 0006: `ssh-ng://<sshUser>@10.208.3.4:2223`, features `kvm` and
+  `nixos-test` (`kvm` mandatory), `maxJobs 1`, `speedFactor 1`. The builder's key
+  is `/etc/nix/bunker-wsl-builder-key` and the host key is pinned as
+  `[10.208.3.4]:2223`. The authorized key on this host is restricted with `from=`
+  set to 0006's kilo0 /32.
+- sshd: this distro's sshd listens on 2223. Windows OpenSSH uses 2222 and port 22
+  is a Windows portproxy, so they do not conflict.
+- Firewall: the only inbound rule is the Hyper-V rule
+  `Kilo-eu-0001-WSL-TCP-2223` (inbound TCP 2223 from `10.208.2.0/24`), applied
+  with #4630's runbook after window A and with the owner's go. No rule has been
+  added on this host yet.
+- Later: a Hydra gRPC builder agent on this distro (outbound to 0006 kilo0:50051,
+  mTLS) is planned in #4648.
+
+The signing key above (`bunker-windows-vmtests-1`) is the nix store signing key
+for outputs built here; it is separate from the builder ssh key
+`bunker-wsl-builder-key`.

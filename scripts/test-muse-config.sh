@@ -39,6 +39,15 @@ for needle in 'auth.json' '--no-verify' 'No cargo' 'devbox-eval.sh' 'No Python' 
 done
 chk "rules: no /tmp scratch advice" bash -c "! grep -E 'scratch.*in /tmp|use /tmp' '$rules'"
 
+# --- 9router profile ---
+r9=$root/config/muse/9router/settings.json
+chk "9router: schema_version 1" jq -e '.schema_version == 1' "$r9"
+chk "9router: every catalog row has profile_id tbh" jq -e '.model_catalog | all(.profile_id == "tbh")' "$r9"
+chk "9router: lists MiniMax-M4 and MiniMax-M3.1-Flash" jq -e '[.model_catalog[].model_id] | (index("MiniMax-M4") != null) and (index("MiniMax-M3.1-Flash") != null)' "$r9"
+chk "9router: bearer from command, no key literal" jq -e '.endpoint_transport.auth == "command" and (tostring | test("sk-|Bearer [A-Za-z0-9]{8}") | not)' "$r9"
+chk "9router: no top-level plugins" jq -e 'has("plugins") | not' "$r9"
+chk "9router: flash agent pins MiniMax-M3.1-Flash" grep -qx 'model: MiniMax-M3.1-Flash' "$root/config/muse/9router/agents/flash.md"
+
 # --- wrapper ---
 # shellcheck source=/dev/null
 source "$wrapper"
@@ -76,6 +85,7 @@ n=$(($(cat "$FAKE_COUNT" 2>/dev/null || echo 0) + 1))
 echo "$n" >"$FAKE_COUNT"
 case $FAKE_MODE in
 ok) exit 0 ;;
+xdg) echo "$XDG_CONFIG_HOME $XDG_DATA_HOME" >>"$FAKE_LOG"; exit 0 ;;
 flaky) if ((n == 1)); then echo "stream error: attempt 10/10" >&2; exit 143; fi; exit 0 ;;
 auth) echo "unauthorized: invalid api key" >&2; exit 1 ;;
 usage) exit 2 ;;
@@ -121,4 +131,13 @@ eq "bypass passes through" "$(
 	tail -1 "$FAKE_LOG"
 )" "exec x"
 
+run xdg --9router hello >/dev/null
+eq "--9router sets both XDG dirs" "$(tail -1 "$FAKE_LOG")" "$HOME/.config/muse-9router $HOME/.local/share/muse-9router"
+eq "9router profile still gets --yolo" "$(
+	run ok --9router hello >/dev/null
+	cat "$FAKE_LOG"
+)" "--yolo hello"
+chk "9router: default model is the ember combo and is_default row matches" jq -e ".model == \"oc/muse-ember-1.1-free\" and ([.model_catalog[] | select(.is_default) | .model_id] == [.model])" "$r9"
+chk "9router: spark and ember rows present" jq -e "[.model_catalog[].model_id] | (index(\"muse/muse-spark-1.3\") != null) and (index(\"oc/muse-ember-1.1-free\") != null)" "$r9"
+chk "9router: m4 agent pins MiniMax-M4" grep -qx "model: MiniMax-M4" "$root/config/muse/9router/agents/m4.md"
 exit "$fail"

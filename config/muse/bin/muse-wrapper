@@ -13,6 +13,8 @@
 # Env: MUSE_REAL (real launcher), MUSE_RETRY_TOTAL_SECS (default 7200),
 #   MUSE_RETRY_BASE_SECS (5), MUSE_RETRY_CAP_SECS (300), MUSE_RETRY_LOG,
 #   MUSE_WRAPPER_BYPASS=1 (exec the real launcher unchanged).
+#   `--9router` as the first arg (or the `muse9` command) uses the 9router profile
+#   (XDG_CONFIG_HOME=~/.config/muse-9router, XDG_DATA_HOME=~/.local/share/muse-9router).
 # Bypass: `muse-real ...` or `~/.local/bin/muse ...`.
 set -u
 
@@ -175,6 +177,12 @@ run_tui() {
 
 main() {
 	if [[ ${MUSE_WRAPPER_BYPASS:-0} == 1 ]]; then exec "$MUSE_REAL" "$@"; fi
+	if [[ ${1:-} == --9router ]]; then
+		# Separate profile: 9router models (endpoint_transport is global in Muse).
+		shift
+		export XDG_CONFIG_HOME=$HOME/.config/muse-9router XDG_DATA_HOME=$HOME/.local/share/muse-9router
+		mkdir -p "$XDG_DATA_HOME"
+	fi
 	local sub
 	sub=$(muse_first_subcommand "$@")
 	case $sub in

@@ -52,6 +52,14 @@ in {
         executable = true;
         force = true;
       };
+      ".local/share/agent-cli/bin/muse9" = {
+        text = ''
+          #!/usr/bin/env bash
+          exec "$HOME/.local/share/agent-cli/bin/muse" --9router "$@"
+        '';
+        executable = true;
+        force = true;
+      };
       ".local/share/agent-cli/bin/muse-real" = {
         text = ''
           #!/usr/bin/env bash
@@ -65,6 +73,11 @@ in {
     home.activation.museConfig = lib.hm.dag.entryAfter ["writeBoundary"] ''
       run ${install} ${../../config/muse/settings.json} "$HOME/.config/muse/settings.json"
       run ${install} ${../../rules/muse/muse-swarm.md} "$HOME/.config/muse/rules/muse-swarm.md"
+      # 9router profile (own XDG dirs: endpoint_transport is global in Muse).
+      run ${install} ${../../config/muse/9router/settings.json} "$HOME/.config/muse-9router/muse/settings.json"
+      run ${install} ${../../rules/muse/muse-swarm.md} "$HOME/.config/muse-9router/muse/rules/muse-swarm.md"
+      run ${install} ${../../config/muse/9router/agents/flash.md} "$HOME/.config/muse-9router/muse/agents/flash.md"
+      run ${install} ${../../config/muse/9router/agents/m4.md} "$HOME/.config/muse-9router/muse/agents/m4.md"
     '';
   };
 }

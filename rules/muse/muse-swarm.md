@@ -58,6 +58,7 @@ Waiting and polling:
 
 Validators (mandatory, beyond the verification pass and validator child above):
 - Before a merge, a merge request or a merge claim: a `redteam` review of the pinned head SHA, read and answered. A same-model reviewer subagent does not replace it.
+- If `redteam` is unavailable or errors, fall back to Muse's built-in review: a capped advisor child in cynic mode, or a Workflow adversarial-verify / judge-panel step (built-in `workflow-authoring` skill), given a concrete falsification target. A failed, unavailable or invalid reviewer is never a pass. Record which reviewer ran.
 - Before a live, host or cluster step: load `guarded-live-change`.
 
 Merging and authority:

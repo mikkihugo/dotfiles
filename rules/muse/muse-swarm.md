@@ -26,7 +26,6 @@
 - Publish with `ergo land -m "<commit message>"`: the one publish path, gated through the integrate pipeline and Hydra. Async queue: `ergo land async`, `ergo land status`.
 - Pull requests: `ergo pr create` (pass `--head-sha` so it waits for Forgejo to see the tip), `ergo pr status` (CI JSON), `ergo pr get/list/update/comment`. `ergo pr merge` is pinned to the full `--head-sha` and defaults to arming auto-merge; use `--force --reason "<why>"` only when the owner runs it themselves. Trust only the read-back receipt; a non-zero exit means not merged.
 - Build and test: `nix build .#<attr>`; see "Build and test: nix build + Hydra" in `~/.dotfiles/AGENTS.md`.
-- A contract-digest refusal from ergo means a stale checkout until the Engine change that turns it into a warning lands. Report it; do not work around it.
 - `ergo serve` is the only sync and maintenance daemon for all repos. Never run checkout-sync or ad hoc refresh scripts.
 - Escape hatches need the owner's explicit yes in this session: `ergo forgejo-force-merge`, `recover-divergent-main`, `store-salvage`, `reconcile-oplog`, `operation-undo`, `push-lock-recover`, `remote-bookmark-drop`.
 - The command set changes often: check `ergo --help` and `ergo <command> --help` for the current grammar before relying on a flag from memory.

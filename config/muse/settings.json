@@ -32,5 +32,12 @@
   },
   "telemetry": {
     "enabled": false
+  },
+  "agents": {
+    "execution_capacity": 8
+  },
+  "run": {
+    "subagent_delegation_mode": "auto",
+    "workflow_trigger_mode": "auto"
   }
 }

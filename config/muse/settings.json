@@ -39,5 +39,25 @@
   "run": {
     "subagent_delegation_mode": "auto",
     "workflow_trigger_mode": "auto"
+  },
+  "runtime_capabilities": {
+    "plugin:tbh-reminders:reminder:goal-reminder": {
+      "enabled": true
+    },
+    "plugin:tbh-reminders:reminder:memory": {
+      "enabled": true
+    },
+    "plugin:tbh-reminders:reminder:scope-reminder": {
+      "enabled": true
+    },
+    "plugin:tbh-reminders:reminder:skill-reminder": {
+      "enabled": true
+    },
+    "plugin:tbh-reminders:reminder:todo-reminder": {
+      "enabled": true
+    },
+    "plugin:tbh-reminders:reminder:verify-reminder": {
+      "enabled": true
+    }
   }
 }

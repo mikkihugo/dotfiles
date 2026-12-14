@@ -4,6 +4,8 @@
 - Within one ergo lane, subagents are read-only (dependency and symbol lookups). Parallel writers are allowed only in separate ergo lanes: one `ergo lane create` per writer subagent, on disjoint subtrees; then integrate.
 - Before concluding, run the `verification` pass (load the `code-quality-verify` skill; no skill is named `verification`) against the lane's acceptance criteria and every modified file.
 - No writer reports "done" without a verification result: run the `verification` pass plus the package's targeted tests after the last edit, and include the commands, exit codes and test summary, plus the commit SHA and whether it is pushed. The supervisor rejects any completion report without this evidence and sends it back. "Done locally, no push" is not done.
+- Run the package's targeted tests after every batch of edits, not only at the end. A writer with edits and zero test runs is not ready to report.
+- Before a lane concludes or a live/risky step runs, spawn a validator child (advisor in cynic mode, capped calls) against the diff and the acceptance criteria. Record its verdict in the report, and fix or escalate every finding before proceeding.
 - Scope searches: do not scan the whole repository. Query a symbol/code index or a path-scoped `rg --files` before opening files; keep searches inside the target subtrees.
 - Partition fan-out by disjoint directory or crate/package boundaries (one owner per subtree) so merges never conflict on shared interfaces.
 - Each writer must run targeted compile/typecheck and unit tests for its package and pass them before reporting completion. After integrating, run the cross-boundary integration check and use a dedicated fixer pass if a cross-module contract fails.
@@ -53,7 +55,7 @@ Waiting and polling:
 - Do not run an identical status command (fetch/rev-parse, PR get, Hydra query, `redteam_job_result`) more than three times without a state change in between. Start one background command that exits on the change instead.
 - Do not create fixed-interval refresh monitors or timers for work that already reports by notification.
 
-Validators (mandatory, beyond the verification pass above):
+Validators (mandatory, beyond the verification pass and validator child above):
 - Before a merge, a merge request or a merge claim: a `redteam` review of the pinned head SHA, read and answered. A same-model reviewer subagent does not replace it.
 - Before a live, host or cluster step: load `guarded-live-change`.
 

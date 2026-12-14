@@ -27,7 +27,7 @@
   "contributor_mode_enabled": true,
   "contributor_mode_disclosure_acknowledged": true,
   "permissions": {
-    "default_profile": ":unrestricted",
+    "default_profile": ":auto-review",
     "schema_version": 1
   },
   "telemetry": {

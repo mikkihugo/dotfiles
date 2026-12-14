@@ -8,8 +8,6 @@
 #   ~/.codex/AGENTS.md            Codex global instructions
 #   ~/.codex/agents/*.toml        Codex agent roles (auto-loaded by Codex)
 #   ~/.codex/config.toml          developer_instructions key only
-#   ~/.agents/skills/<name>       repair-learning, using-skills, purpose-first
-#                                 (one store link per skill directory)
 #   ~/.claude/CLAUDE.md           Claude Code global instructions
 #   ~/.claude/rules/*.md          Claude Code path-scoped language rules
 #
@@ -19,17 +17,12 @@
 #     is in. Change them in this repo and re-run `hms`.
 #   - Every file in config/codex/agents is installed (builtins.readDir, no
 #     list to keep in step); tests/test_codex_agent_skills.py fails otherwise.
-#   - Skills are linked as whole directories. Codex follows a symlinked skill
-#     directory but silently skips a skill whose SKILL.md alone is a symlink
-#     (openai/codex#9365, #10470, #10976; codex-cli 0.174.0 has no option to
-#     change that), so per-file links made repair-learning, using-skills and
-#     purpose-first invisible to it. A directory link also carries references/.
+#   - Skills are not managed here (no .agents/skills links): they reach hosts
+#     through ergo serve and ccgw. The flake check home-no-agent-skills fails
+#     if any Home Manager file lands under .agents/skills.
 #   - Preflight rejects symlinked parents and non-store destination symlinks.
 #     Before linking, local regular files are replaced atomically; differing files are
 #     first copied to timestamped .pre-dotfiles-YYYYMMDDHHMMSS backups.
-#     A skill directory that is still the older per-file layout (real directory,
-#     store links only) is accepted and replaced by Home Manager; one holding
-#     any local file is refused so no local edit is lost.
 #   - ~/.codex/config.toml stays Codex-owned and writable (why it left this
 #     repo on 2026-11-19, 8169dc5). Activation sets only its top-level
 #     `developer_instructions` value from config/codex/developer-instructions.md
@@ -44,7 +37,6 @@
 {
   lib,
   pkgs,
-  purposeSkills,
   ...
 }: let
   pythonWithTomlkit = pkgs.python3.withPackages (pythonPackages: [pythonPackages.tomlkit]);
@@ -55,17 +47,6 @@
       force = true;
     })
   codexAgentRoleFiles);
-  agentSkillDirectories = {
-    repair-learning = ../../config/agents/skills/repair-learning;
-    using-skills = purposeSkills + "/using-skills";
-    purpose-first = purposeSkills + "/purpose-first";
-  };
-  agentSkillLinks = lib.mapAttrs' (skillName: skillSource:
-    lib.nameValuePair ".agents/skills/${skillName}" {
-      source = skillSource;
-      force = true;
-    })
-  agentSkillDirectories;
   mergeCodexDeveloperInstructions = ./merge-codex-developer-instructions.py;
 in {
   home = {
@@ -87,8 +68,7 @@ in {
           force = true;
         };
       }
-      // codexAgentRoleLinks
-      // agentSkillLinks;
+      // codexAgentRoleLinks;
 
     activation = {
       checkAgentInstructionPaths = lib.hm.dag.entryBefore ["checkLinkTargets"] ''
@@ -115,34 +95,9 @@ in {
             *) echo "Unsafe agent instruction path (outside HOME): $path" >&2; return 1 ;;
           esac
         }
-        check_skill_directory() {
-          local path="$1" resolved stray
-          if [ -L "$path" ]; then
-            resolved=$(readlink -f -- "$path") || resolved=""
-            case "$resolved" in /nix/store/*) return 0 ;; esac
-            echo "Unsafe agent skill directory (symlink outside the Nix store): $path" >&2
-            return 1
-          fi
-          [ -e "$path" ] || return 0
-          if [ ! -d "$path" ]; then
-            echo "Unsafe agent skill directory (type): $path" >&2
-            return 1
-          fi
-          stray=$(find "$path" -mindepth 1 ! -type d ! -lname '/nix/store/*' -print -quit)
-          if [ -n "$stray" ]; then
-            echo "Unsafe agent skill directory (local file would be lost): $stray" >&2
-            return 1
-          fi
-        }
         check_instruction_path "$HOME/.codex" parent
         check_instruction_path "$HOME/.codex/agents" parent
         check_instruction_path "$HOME/.claude" parent
-        check_instruction_path "$HOME/.agents" parent
-        check_instruction_path "$HOME/.agents/skills" parent
-        ${lib.concatMapStringsSep "\n" (skillName: ''
-            check_skill_directory "$HOME/.agents/skills/${skillName}"
-          '')
-          (builtins.attrNames agentSkillDirectories)}
         check_instruction_path "$HOME/.codex/AGENTS.md" destination
         check_instruction_path "$HOME/.claude/CLAUDE.md" destination
         ${lib.concatMapStringsSep "\n" (roleFile: ''

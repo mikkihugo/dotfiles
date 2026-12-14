@@ -270,13 +270,6 @@
               if builtins.elem hostname purposeToolHosts
               then singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default
               else null;
-            # builtins.path copies only the skills subtree. Interpolating the input
-            # path directly kept the whole Engine source tree (about 390 MiB) in
-            # every closure through its string context.
-            purposeSkills = builtins.path {
-              path = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
-              name = "purpose-tool-skills";
-            };
             inherit hostname toolchain;
           };
         modules = [
@@ -383,6 +376,23 @@
               pkgs.runCommand "home-warnings-${sys}" {} ''
                 ${lib.optionalString (warnings != []) ''
                   printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" warnings)} >&2
+                  exit 1
+                ''}
+                touch "$out"
+              '';
+            # Home Manager manages no agent skills (Engine #2137): skills reach hosts
+            # through ergo serve and ccgw, so no file may land under .agents/skills.
+            home-no-agent-skills = let
+              homes = lib.filterAttrs (_: home: home.pkgs.stdenv.hostPlatform.system == sys) homeConfigurations;
+              offenders = lib.concatLists (lib.mapAttrsToList (name: home:
+                map (target: "${name}: ${target}")
+                (lib.filter (target: target == ".agents/skills" || lib.hasPrefix ".agents/skills/" target)
+                  (lib.attrNames home.config.home.file)))
+              homes);
+            in
+              pkgs.runCommand "home-no-agent-skills-${sys}" {} ''
+                ${lib.optionalString (offenders != []) ''
+                  printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" offenders)} >&2
                   exit 1
                 ''}
                 touch "$out"

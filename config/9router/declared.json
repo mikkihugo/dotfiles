@@ -1,0 +1,426 @@
+{
+  "customModels": [
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/deepseek-v4-flash",
+      "type": "llm",
+      "name": "cline-pass/deepseek-v4-flash"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/deepseek-v4-pro",
+      "type": "llm",
+      "name": "cline-pass/deepseek-v4-pro"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/glm-5.2",
+      "type": "llm",
+      "name": "cline-pass/glm-5.2"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/kimi-k2.6",
+      "type": "llm",
+      "name": "cline-pass/kimi-k2.6"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/kimi-k2.7-code",
+      "type": "llm",
+      "name": "cline-pass/kimi-k2.7-code"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/mimo-v2.5-pro",
+      "type": "llm",
+      "name": "cline-pass/mimo-v2.5-pro"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/mimo-v2.5",
+      "type": "llm",
+      "name": "cline-pass/mimo-v2.5"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/minimax-m3",
+      "type": "llm",
+      "name": "cline-pass/minimax-m3"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/qwen3.7-max",
+      "type": "llm",
+      "name": "cline-pass/qwen3.7-max"
+    },
+    {
+      "providerAlias": "clinepass",
+      "id": "cline-pass/qwen3.7-plus",
+      "type": "llm",
+      "name": "cline-pass/qwen3.7-plus"
+    },
+    {
+      "providerAlias": "mmg",
+      "id": "MiniMax-M3.1-Flash",
+      "type": "llm",
+      "name": "MiniMax-M3.1-Flash"
+    },
+    {
+      "providerAlias": "mmg",
+      "id": "MiniMax-M4",
+      "type": "llm",
+      "name": "MiniMax-M4"
+    },
+    {
+      "providerAlias": "muse",
+      "id": "muse-ember-1.0",
+      "type": "llm",
+      "name": "muse-ember-1.0"
+    },
+    {
+      "providerAlias": "muse",
+      "id": "muse-ember-1.1",
+      "type": "llm",
+      "name": "muse-ember-1.1"
+    },
+    {
+      "providerAlias": "muse",
+      "id": "muse-wonder-1.0",
+      "type": "llm",
+      "name": "muse-wonder-1.0"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "beam-contributor",
+      "type": "llm",
+      "name": "beam-contributor"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "gemini-4-argon",
+      "type": "llm",
+      "name": "gemini-4-argon"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "glm-5.4",
+      "type": "llm",
+      "name": "glm-5.4"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "gpt-6-luna-decision",
+      "type": "llm",
+      "name": "gpt-6-luna-decision"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "hy4-flash",
+      "type": "llm",
+      "name": "hy4-flash"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "hy4",
+      "type": "llm",
+      "name": "hy4"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "iceman-contributor-free",
+      "type": "llm",
+      "name": "iceman-contributor-free"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "longcat-2.5",
+      "type": "llm",
+      "name": "longcat-2.5"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "minimax-m3.1-flash",
+      "type": "llm",
+      "name": "minimax-m3.1-flash"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "minimax-m4",
+      "type": "llm",
+      "name": "minimax-m4"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "qwen4-max",
+      "type": "llm",
+      "name": "qwen4-max"
+    },
+    {
+      "providerAlias": "ocg",
+      "id": "step-5",
+      "type": "llm",
+      "name": "step-5"
+    }
+  ],
+  "combos": [
+    {
+      "name": "MiniMax-M3.1-Flash",
+      "kind": null,
+      "models": [
+        "minimax/MiniMax-M3.1-Flash"
+      ]
+    },
+    {
+      "name": "MiniMax-M4",
+      "kind": null,
+      "models": [
+        "minimax/MiniMax-M4"
+      ]
+    },
+    {
+      "name": "beam",
+      "kind": null,
+      "models": [
+        "ollama/beam"
+      ]
+    },
+    {
+      "name": "claude-fable-5-2",
+      "kind": null,
+      "models": [
+        "cc/claude-fable-5-2"
+      ]
+    },
+    {
+      "name": "claude-haiku-5-5",
+      "kind": null,
+      "models": [
+        "cc/claude-haiku-5-5"
+      ]
+    },
+    {
+      "name": "claude-opus-5-5",
+      "kind": null,
+      "models": [
+        "cc/claude-opus-5-5"
+      ]
+    },
+    {
+      "name": "claude-sonnet-5-5",
+      "kind": null,
+      "models": [
+        "cc/claude-sonnet-5-5"
+      ]
+    },
+    {
+      "name": "composer-2.5",
+      "kind": null,
+      "models": [
+        "gcli/composer-2.5"
+      ]
+    },
+    {
+      "name": "deepseek-v4-pro",
+      "kind": null,
+      "models": [
+        "ollama-openai/deepseek-v4-pro",
+        "opencode-go/deepseek-v4-pro"
+      ]
+    },
+    {
+      "name": "deepseek-v4.1-flash",
+      "kind": null,
+      "models": [
+        "ollama-openai/deepseek-v4.1-flash:1017",
+        "opencode-go/deepseek-v4.1-flash"
+      ]
+    },
+    {
+      "name": "deepseek-v4.1-flash-1017",
+      "kind": null,
+      "models": [
+        "ollama/deepseek-v4.1-flash:1017"
+      ]
+    },
+    {
+      "name": "ergo",
+      "kind": null,
+      "models": [
+        "ollama/ergo"
+      ]
+    },
+    {
+      "name": "gemini-4-argon",
+      "kind": null,
+      "models": [
+        "gh/gemini-4-argon",
+        "ocg/gemini-4-argon"
+      ]
+    },
+    {
+      "name": "glm-5.3",
+      "kind": null,
+      "models": [
+        "ollama-openai/glm-5.3",
+        "opencode-go/glm-5.3"
+      ]
+    },
+    {
+      "name": "glm-5.3-flash",
+      "kind": null,
+      "models": [
+        "ollama-openai/glm-5.3-flash",
+        "opencode-go/glm-5.3-flash"
+      ]
+    },
+    {
+      "name": "glm-5.4",
+      "kind": null,
+      "models": [
+        "opencode-go/glm-5.4",
+        "ollama/glm-5.4"
+      ]
+    },
+    {
+      "name": "gpt-6-luna",
+      "kind": null,
+      "models": [
+        "cx/gpt-6-luna"
+      ]
+    },
+    {
+      "name": "gpt-6.1-terra",
+      "kind": null,
+      "models": [
+        "cx/gpt-6.1-terra"
+      ]
+    },
+    {
+      "name": "gpt-6.2-astra",
+      "kind": null,
+      "models": [
+        "cx/gpt-6.2-astra"
+      ]
+    },
+    {
+      "name": "gpt-6.2-sol",
+      "kind": null,
+      "models": [
+        "cx/gpt-6.2-sol"
+      ]
+    },
+    {
+      "name": "grok-4.7",
+      "kind": null,
+      "models": [
+        "gcli/grok-4.7"
+      ]
+    },
+    {
+      "name": "kimi-k2.8",
+      "kind": null,
+      "models": [
+        "kimi/kimi-for-coding"
+      ]
+    },
+    {
+      "name": "kimi-k3.1-pro",
+      "kind": null,
+      "models": [
+        "kimi/k3.1-pro",
+        "kimi/kimi-for-coding",
+        "minimax/MiniMax-M4"
+      ]
+    },
+    {
+      "name": "longcat-2.5",
+      "kind": null,
+      "models": [
+        "ocg/longcat-2.5"
+      ]
+    },
+    {
+      "name": "mimo-v2.6-flash",
+      "kind": null,
+      "models": [
+        "ollama-openai/mimo-v2.6-flash",
+        "ocg/mimo-v2.6-flash"
+      ]
+    },
+    {
+      "name": "mimo-v2.6-pro",
+      "kind": null,
+      "models": [
+        "ollama-openai/mimo-v2.6-pro",
+        "ocg/mimo-v2.6-pro"
+      ]
+    },
+    {
+      "name": "mistral-large-4",
+      "kind": null,
+      "models": [
+        "ollama/mistral-large-4"
+      ]
+    },
+    {
+      "name": "muse-ember-1.0",
+      "kind": null,
+      "models": [
+        "muse/muse-ember-1.0"
+      ]
+    },
+    {
+      "name": "muse-ember-1.1",
+      "kind": null,
+      "models": [
+        "muse/muse-ember-1.1"
+      ]
+    },
+    {
+      "name": "muse-spark-1.3",
+      "kind": null,
+      "models": [
+        "muse/muse-spark-1.3"
+      ]
+    },
+    {
+      "name": "muse-wonder-1.0",
+      "kind": null,
+      "models": [
+        "muse/muse-wonder-1.0"
+      ]
+    },
+    {
+      "name": "nemotron-3-super",
+      "kind": null,
+      "models": [
+        "ollama/nemotron-3-super"
+      ]
+    },
+    {
+      "name": "nemotron-3-ultra",
+      "kind": null,
+      "models": [
+        "ollama/nemotron-3-ultra"
+      ]
+    },
+    {
+      "name": "qwen4-max",
+      "kind": null,
+      "models": [
+        "ocg/qwen4-max"
+      ]
+    },
+    {
+      "name": "search",
+      "kind": "webSearch",
+      "models": [
+        "minimax",
+        "kimi",
+        "xai",
+        "ollama-search"
+      ]
+    }
+  ]
+}

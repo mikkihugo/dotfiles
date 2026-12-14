@@ -61,6 +61,12 @@ in {
           executable = true;
           force = true;
         };
+        # Declared combos and custom models, applied by 9router-seed.service.
+        ".local/bin/9router-seed" = {
+          source = ../../scripts/9router-seed;
+          executable = true;
+        };
+        ".config/9router/declared.json".source = ../../config/9router/declared.json;
       };
 
     # The gateway was enabled by hand (`systemctl --user enable`) before this
@@ -108,6 +114,31 @@ in {
         PrivateTmp = true;
       };
       Install.WantedBy = ["default.target"];
+    };
+
+    # Applies config/9router/declared.json (combos, custom models) through the
+    # gateway API once 9router is up. Oneshot, not ExecStartPost: it waits for
+    # the API and must not hold up or fail the gateway unit. WantedBy pulls it
+    # in whenever 9router starts; PartOf re-runs it when 9router restarts; the
+    # restart trigger re-runs it when declared.json changes. 9router-seed never
+    # deletes and only PUTs real diffs (a PUT resets combo rotation).
+    systemd.user.services."9router-seed" = {
+      Unit = {
+        Description = "Apply declared 9router combos and custom models";
+        After = ["9router.service"];
+        Wants = ["9router.service"];
+        PartOf = ["9router.service"];
+        X-Restart-Triggers = ["${../../config/9router/declared.json}"];
+      };
+      Service = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Environment = ["PATH=%h/.nix-profile/bin:/run/current-system/sw/bin:/usr/bin:/bin"];
+        ExecStart = "%h/.local/bin/9router-seed --declared %h/.config/9router/declared.json";
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+      };
+      Install.WantedBy = ["9router.service"];
     };
   };
 }

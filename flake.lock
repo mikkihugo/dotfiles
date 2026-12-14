@@ -556,11 +556,11 @@
         "treefmt-nix": "treefmt-nix_3"
       },
       "locked": {
-        "lastModified": 1797170507,
-        "narHash": "sha256-ImR2T5kPNcPhuaNQ76+DOgtZJpR2UBa/pAuxJx4qE9Y=",
+        "lastModified": 1797213226,
+        "narHash": "sha256-R8TX8lRsuQmJwJb2Xy2kUGDz/5Zzp+oJ3zTl1SaGccE=",
         "ref": "refs/heads/main",
-        "rev": "d0532967277c73e6619f20f04e2e08b4f345a19e",
-        "revCount": 19201,
+        "rev": "15e1caa26836c7fb5547b87967317f38c5719675",
+        "revCount": 19231,
         "type": "git",
         "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine"
       },

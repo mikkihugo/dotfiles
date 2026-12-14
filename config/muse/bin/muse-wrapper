@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Muse Code launcher wrapper: plain `muse` runs YOLO and recovers from flaky streams.
+#
+# - Always passes --yolo (approval off, shell sandbox off, workspace trusted) to the
+#   TUI and to `muse exec`/`muse resume`; Muse 1.4.28 does not persist an
+#   unrestricted default, so a flag is the only durable lever. Other subcommands
+#   pass through untouched.
+# - `muse exec`: pins a session id; when the run dies with a transient error
+#   (exit 143/137/130/129, or exit 1 with a stream/network message) it resumes the
+#   same session with `exec --session-id <id>` after exponential backoff.
+# - Bare TUI: relaunches `muse resume --last` only after a signal-style death
+#   (143/137/129). Exit 0, Ctrl-C (130), and usage errors end the loop.
+# Env: MUSE_REAL (real launcher), MUSE_RETRY_TOTAL_SECS (default 7200),
+#   MUSE_RETRY_BASE_SECS (5), MUSE_RETRY_CAP_SECS (300), MUSE_RETRY_LOG,
+#   MUSE_WRAPPER_BYPASS=1 (exec the real launcher unchanged).
+# Bypass: `muse-real ...` or `~/.local/bin/muse ...`.
+set -u
+
+MUSE_REAL=${MUSE_REAL:-$HOME/.local/bin/muse}
+MUSE_RETRY_LOG=${MUSE_RETRY_LOG:-$HOME/scratch/muse-retry.log}
+MUSE_RESUME_PROMPT=${MUSE_RESUME_PROMPT:-Continue the task from where the previous run stopped.}
+
+muse_subcommands=" resume exec config export trace model-profile skills voice plugins sandbox schema serve attach acp session-message sessions mcp auth login logout usage init help "
+# Options that take a separate value, so the value is not mistaken for a prompt or subcommand.
+muse_value_flags=" --prompt-file --provider --preset --permission-profile --model -c --config --reasoning-effort --effort --base-url --image --workspace --worktree-base --worktree-existing --context-compaction-strategy --context-compaction-soft-threshold --context-compaction-hard-threshold --output-schema --max-model-steps --max-tool-output-bytes --session-id --approval-mode --approval-judge --sandbox-network --contributor-mode --agents "
+
+muse_log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$MUSE_RETRY_LOG" 2>/dev/null || true; }
+
+# muse_classify <exit-code> <stderr-file> -> prints done|fatal|retry
+muse_classify() {
+	local code=$1 err=${2:-/dev/null}
+	case $code in
+	0) echo "done" ;;
+	2) echo fatal ;;
+	130 | 143 | 137 | 129) echo retry ;;
+	1)
+		if grep -qiE 'unauthori[sz]ed|invalid (api )?key|not logged in|login required|auth(entication)? (failed|required)|invalid (config|settings)|unknown (top-level|user permissions)|schema_version|unknown option|invalid value|unexpected argument|usage:' "$err" 2>/dev/null; then
+			echo fatal
+		elif grep -qiE 'stream|attempt [0-9]+/[0-9]+|timed? ?out|connection (reset|refused|closed)|temporarily unavailable|overloaded|50[0234]|529|rate.?limit|sigterm|network' "$err" 2>/dev/null; then
+			echo retry
+		else
+			echo fatal
+		fi
+		;;
+	*) echo fatal ;;
+	esac
+}
+
+# muse_backoff <attempt starting at 1> -> seconds (base doubling, capped)
+muse_backoff() {
+	local n=$1 base=${MUSE_RETRY_BASE_SECS:-5} cap=${MUSE_RETRY_CAP_SECS:-300} d i
+	d=$base
+	for ((i = 1; i < n && d < cap; i++)); do d=$((d * 2)); done
+	((d > cap)) && d=$cap
+	echo "$d"
+}
+
+muse_new_uuid() {
+	if [[ -r /proc/sys/kernel/random/uuid ]]; then cat /proc/sys/kernel/random/uuid; else uuidgen; fi
+}
+
+# muse_first_subcommand <args...> -> the subcommand word, or nothing for TUI/prompt
+muse_first_subcommand() {
+	local a skip=0
+	for a in "$@"; do
+		if ((skip)); then
+			skip=0
+			continue
+		fi
+		case $a in
+		-*)
+			[[ $muse_value_flags == *" $a "* ]] && skip=1
+			continue
+			;;
+		esac
+		if [[ $muse_subcommands == *" $a "* ]]; then echo "$a"; fi
+		return 0
+	done
+	return 0
+}
+
+# muse_strip_prompt <exec args...> -> one arg per line, without the prompt,
+# --prompt-file and --session-id (the retry supplies its own)
+muse_strip_prompt() {
+	local args=("$@") out=() i a
+	local n=${#args[@]}
+	for ((i = 0; i < n; i++)); do
+		a=${args[i]}
+		case $a in
+		--prompt-file | --session-id)
+			i=$((i + 1))
+			continue
+			;;
+		--prompt-file=* | --session-id=*) continue ;;
+		-*)
+			out+=("$a")
+			if [[ $muse_value_flags == *" $a "* ]] && ((i + 1 < n)); then
+				i=$((i + 1))
+				out+=("${args[i]}")
+			fi
+			;;
+		*) ;; # positional prompt: dropped
+		esac
+	done
+	((${#out[@]})) && printf '%s\n' "${out[@]}"
+	return 0
+}
+
+muse_sleep() { sleep "$1"; }
+
+# run_exec <args after `exec`...>
+run_exec() {
+	local args=("$@") sid="" a i total=${MUSE_RETRY_TOTAL_SECS:-7200} start now code verdict n=0 delay err
+	for ((i = 0; i < ${#args[@]}; i++)); do
+		a=${args[i]}
+		case $a in
+		--session-id) sid=${args[i + 1]:-} ;;
+		--session-id=*) sid=${a#*=} ;;
+		esac
+	done
+	local pinned=()
+	if [[ -z $sid ]]; then
+		sid=$(muse_new_uuid)
+		pinned=(--session-id "$sid")
+	fi
+	mkdir -p "$(dirname "$MUSE_RETRY_LOG")" "$HOME/scratch/muse-wrapper" 2>/dev/null || true
+	err=$(mktemp "$HOME/scratch/muse-wrapper/stderr.XXXXXX")
+	trap 'rm -f "$err"' EXIT
+	start=$(date +%s)
+	"$MUSE_REAL" exec --yolo "${pinned[@]}" "${args[@]}" 2> >(tee "$err" >&2)
+	code=$?
+	while :; do
+		sleep 0.3 # let the stderr tee flush before classifying
+		verdict=$(muse_classify "$code" "$err")
+		[[ $verdict == retry ]] || exit "$code"
+		n=$((n + 1))
+		now=$(date +%s)
+		delay=$(muse_backoff "$n")
+		if ((now - start + delay > total)); then
+			muse_log "exec session=$sid gave up after $((n - 1)) retries; ${total}s budget exhausted (exit $code)"
+			exit "$code"
+		fi
+		muse_log "exec session=$sid exit=$code transient; retry $n in ${delay}s"
+		muse_sleep "$delay"
+		local rest=()
+		mapfile -t rest < <(muse_strip_prompt "${args[@]}")
+		: >"$err"
+		"$MUSE_REAL" exec --yolo --session-id "$sid" "${rest[@]}" "$MUSE_RESUME_PROMPT" 2> >(tee "$err" >&2)
+		code=$?
+	done
+}
+
+run_tui() {
+	local total=${MUSE_RETRY_TOTAL_SECS:-7200} start now code n=0 delay
+	mkdir -p "$(dirname "$MUSE_RETRY_LOG")" 2>/dev/null || true
+	start=$(date +%s)
+	"$MUSE_REAL" --yolo "$@"
+	code=$?
+	while :; do
+		# No stderr capture on a tty: only a signal-style death is transient.
+		case $code in 143 | 137 | 129) ;; *) exit "$code" ;; esac
+		n=$((n + 1))
+		now=$(date +%s)
+		delay=$(muse_backoff "$n")
+		if ((now - start + delay > total)); then
+			muse_log "tui gave up after $((n - 1)) relaunches (exit $code)"
+			exit "$code"
+		fi
+		muse_log "tui exit=$code; resume --last in ${delay}s (relaunch $n)"
+		muse_sleep "$delay"
+		"$MUSE_REAL" --yolo resume --last
+		code=$?
+	done
+}
+
+main() {
+	if [[ ${MUSE_WRAPPER_BYPASS:-0} == 1 ]]; then exec "$MUSE_REAL" "$@"; fi
+	local sub
+	sub=$(muse_first_subcommand "$@")
+	case $sub in
+	exec)
+		if [[ ${1:-} == exec ]]; then
+			shift
+			run_exec "$@"
+		else
+			exec "$MUSE_REAL" --yolo "$@" # root options before exec: no retry loop
+		fi
+		;;
+	"") run_tui "$@" ;;
+	resume) exec "$MUSE_REAL" --yolo "$@" ;;
+	*) exec "$MUSE_REAL" "$@" ;;
+	esac
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

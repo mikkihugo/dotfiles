@@ -69,6 +69,7 @@ in {
     ./modules/checkout-sync.nix
     ./modules/droid-remote-control.nix
     ./modules/9router.nix
+    ./modules/muse.nix
     ./modules/sshid-key-sync.nix
     ./modules/agent-direnv.nix
     ./modules/devshell-prewarm.nix

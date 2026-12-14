@@ -4,7 +4,7 @@
 set -euo pipefail
 
 _dotfiles_org2nix_engine_root() {
-	local engine_root="${REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT:-${SINGULARITY_ENGINE_ROOT:-}}"
+	local engine_root="${ENGINE_ORG_NIX_CONFIG_ROOT:-${REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT:-${SINGULARITY_ENGINE_ROOT:-}}}"
 	if [[ -z "$engine_root" || ! -f "$engine_root/nix/cache/org2nix.sh" ]]; then
 		for engine_root in "${HOME}/code/singularity-engine" "/home/mhugo/code/singularity-engine"; do
 			[[ -f "$engine_root/nix/cache/org2nix.sh" ]] && break
@@ -42,7 +42,7 @@ if [[ "$_org2nix_loaded" != true ]]; then
 fi
 
 _dotfiles_org2nix_config_root() {
-	local engine_root="${REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT:-${SINGULARITY_ENGINE_ROOT:-}}"
+	local engine_root="${ENGINE_ORG_NIX_CONFIG_ROOT:-${REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT:-${SINGULARITY_ENGINE_ROOT:-}}}"
 	for engine_root in "${engine_root:-}" "${HOME}/code/singularity-engine" "/home/mhugo/code/singularity-engine"; do
 		[[ -n "$engine_root" ]] || continue
 		[[ -f "$engine_root/nix/cache/org-nix-config.sh" ]] && break
@@ -63,13 +63,12 @@ org2nix_activate() {
 	# shellcheck source=/dev/null
 	source "$engine_root/nix/cache/org-nix-config.sh" || return $?
 	# `command -v`, not `declare -F`: under zsh, `declare -F` succeeds for an
-	# undefined function name, so it would take the operator branch and call a
-	# function that does not exist (exit 127).
-	if command -v repository_operator_org_nix_config_activate >/dev/null 2>&1; then
-		REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$engine_root" repository_operator_org_nix_config_activate || return $?
-	else
-		REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$engine_root" REPOSITORY_MANAGER_ORG_NIX_CONFIG_ROOT="$engine_root" repository_manager_org_nix_config_activate || return $?
-	fi
+	# undefined function name, so the guard would pass and the call exit 127.
+	command -v engine_org_nix_config_activate >/dev/null 2>&1 || {
+		printf "org2nix: %s/nix/cache/org-nix-config.sh does not define engine_org_nix_config_activate; the Engine checkout is too old (update it or set ENGINE_ORG_NIX_CONFIG_ROOT to a current one)\n" "$engine_root" >&2
+		return 1
+	}
+	ENGINE_ORG_NIX_CONFIG_ROOT="$engine_root" engine_org_nix_config_activate || return $?
 	export NIX_CONFIG="${NIX_CONFIG}
 max-jobs = 0
 "

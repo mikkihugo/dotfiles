@@ -11,8 +11,8 @@
 
 - Never read or print credential files or secret material: `auth.json`, `*.age`, `secrets/`, bao output, tokens, keys. If a command might print them, do not run it.
 - Never bypass hooks (`--no-verify`). Hooks stay on.
-- No cargo locally. Build and test with `nix build .#<attr>` (Hydra ad hoc on enrolled hosts); the gate is Hydra jobs. No manual gate scripts or test runs on cc-fr-lau-0002 or cc-fr-lau-0005, no Forgejo Actions as a gate. Check the build log for `HYDRA_ADMISSION_FALLBACK` (a fallback build is not a Hydra build). Canonical section: "Build and test: nix build + Hydra" in `~/.dotfiles/AGENTS.md`; do not restate it here.
-- Local devbox nix evals go through `~/scratch/devbox-eval.sh`; never a full `nix flake check` there.
+- No cargo locally. Builds go through Hydra or the remote builders. Engine gates run only on cc-fr-lau-0002 or cc-fr-lau-0005, never on k3s nodes.
+- Devbox nix evals only through `~/scratch/devbox-eval.sh`; never a full `nix flake check` there.
 - No Python. No `se-` names. Forgejo only.
 - Never call a host that is up but stuck "down"; say it is up and unresponsive, with the evidence.
 - Scratch files go in `~/scratch/<lane>/`, never `/tmp`.
@@ -20,14 +20,11 @@
 
 ## ergo (repository operator) — applies to every enrolled repo, including ~/.dotfiles
 
-- All VCS and forge work goes through `ergo`; no raw `git commit/push/rebase/branch`, no `git worktree add`, no ad hoc worktrees. Lanes are jj-native only. Run it from an enrolled checkout (one with `.purpose/repository-operator-target.v1.json`).
-- Start work with `ergo lane create --objective "<why>" <name> [revision]` (add `--scope` for task admission; it fails without `--objective`).
-- Read state: `ergo status`, `ergo diff`, `ergo log`, `ergo show`, `ergo lane current`, `ergo bookmarks` (each checked against `ergo --help` on the devbox, 2026-12-14).
-- Publish with `ergo land -m "<commit message>"`: the one publish path, gated through the integrate pipeline and Hydra. Async queue: `ergo land async`, `ergo land status`.
-- Pull requests: `ergo pr create` (pass `--head-sha` so it waits for Forgejo to see the tip), `ergo pr status` (CI JSON), `ergo pr get/list/update/comment`. `ergo pr merge` is pinned to the full `--head-sha` and defaults to arming auto-merge; use `--force --reason "<why>"` only when the owner runs it themselves. Trust only the read-back receipt; a non-zero exit means not merged.
-- Build and test: `nix build .#<attr>`; see "Build and test: nix build + Hydra" in `~/.dotfiles/AGENTS.md`.
-- A contract-digest refusal from ergo means a stale checkout until the Engine change that turns it into a warning lands. Report it; do not work around it.
-- `ergo serve` is the only sync and maintenance daemon for all repos. Never run checkout-sync or ad hoc refresh scripts.
+- All VCS and forge work goes through `ergo`; no raw `git commit/push/rebase/branch` and no ad hoc worktrees. Run it from an enrolled checkout (one with `.purpose/repository-operator-target.v1.json`).
+- Start work with `ergo lane create --objective "<why>" <name> [revision]` (add `--scope` for task admission; it fails without `--objective`). `ergo fix` exists only once Engine #2071 lands; check `ergo --help` first.
+- Read state: `ergo status`, `ergo diff`, `ergo log`, `ergo show`, `ergo lane current`, `ergo bookmarks`.
+- Publish a lane: `ergo land -m "<commit message>"` sets the description and publishes through the gated integrate pipeline. Async queue: `ergo land async`, `ergo land status`.
+- Pull requests: `ergo pr create` (pass `--head-sha` so it waits for Forgejo to see the tip), `ergo pr status` (CI JSON), `ergo pr get/list/update/comment`, `ergo pr merge` (pinned to the full `--head-sha`; trust only the read-back receipt, non-zero exit means not merged).
 - Escape hatches need the owner's explicit yes in this session: `ergo forgejo-force-merge`, `recover-divergent-main`, `store-salvage`, `reconcile-oplog`, `operation-undo`, `push-lock-recover`, `remote-bookmark-drop`.
 - The command set changes often: check `ergo --help` and `ergo <command> --help` for the current grammar before relying on a flag from memory.
 - Prefer `fd`, `bat`, `xh` and `rg` over find, cat, curl and grep.

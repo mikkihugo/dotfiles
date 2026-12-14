@@ -194,18 +194,21 @@ repo's own "Build and test: nix build + Hydra" section (infra and Engine
   `docs/runbooks/hydra-fleet-adoption.md`.
 - **The PR gate is Hydra jobs.** Infra PRs: aggregate `hydra/pr` status
   (`ergo pr status <N>`). Engine PRs: Hydra project `singularity-engine-pr`,
-  jobset `pr-<N>-<sha>`, jobs `x86_64-linux.<hydraJobs attr>`; `main` is
+  jobset `pr-<N>-<sha>`, jobs `x86_64-linux.<hydraJobs attr>` (only attrs that exist in that flake's `hydraJobs`); `main` is
   `singularity-engine-ergo:main`; Engine statuses are not posted yet, so read
   the jobset. Find a head's eval with the Hydra JSON API
   (`Accept: application/json`): `GET <hydra>/jobset/<project>/pr-<N>-<sha>/latest-eval`,
   `GET <hydra>/eval/<id>`, `GET <hydra>/build/<id>`. `<hydra>` is
   `https://hydra.svc` once the static-address change lands; today
   `http://5.189.156.29:3000`, reachable only from `cc-fr-lau-0006`.
-- **Gaps:** this repository is not in the conductor registration
-  (`repositories.canary.json` lists infra, Engine and jcode), so it has no PR
-  jobset or status today; its Hydra project is `dotfiles`. The Engine conductor
-  admission stalled after Engine #2034. The Hydra API paths were not re-checked
-  live from the devbox.
+- **Gaps:** this repository is not in presubmit's registration
+  (currently deployed as `hydra-conductor`; infra `repositories.canary.json`
+  lists infra, Engine and jcode), so it has no PR jobset or status today (a
+  `dotfiles` Hydra project existed per infra
+  `docs/records/2026-12-07-hydra-live-jobsets.md`). Presubmit's Engine
+  `max_inflight` of 4 is full with older open PRs (FIFO), so newer Engine heads
+  can wait without a jobset until infra #4706 raises it. The Hydra API paths
+  were not re-checked live from the devbox.
 - **Do not:** run gates by hand on `cc-fr-lau-0002`/`0005` or use builder IPs as
   test runners; use Forgejo Actions as a gate; run `cargo` locally; run a full
   `nix flake check` on the devbox (check only the single attribute you changed).

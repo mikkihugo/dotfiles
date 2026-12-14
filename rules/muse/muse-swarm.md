@@ -35,3 +35,7 @@
 - `DIRENV_DISABLE=1` (with `unset BASH_ENV`) is the escape hatch for a broken direnv, not a speed trick. Use it only after direnv has actually failed (an error or a hang on load, not just a slow or noisy load), say so in the report, and limit the commands that run without it to ones that do not need the dev shell.
 - A broken direnv is a defect to fix. After using the escape hatch, find the cause (`direnv status`, the exact load error, an unallowed `.envrc`, a missing flake input or builder) and fix it in the owning repository through an `ergo` lane and PR, or report the exact cause and what is needed if it is outside your scope.
 - If a tool or the environment itself fails even with direnv (for example a missing sandbox helper such as bwrap), stop and report the exact error instead of retrying with more things disabled.
+
+## Delegation to free models
+
+- Bulk or mechanical edits and reviews may be delegated to MiniMax (`claude-9router -p --model haiku|opus "<prompt>" --allowedTools ...`, with the prompt first) or to another Muse. Never pass secrets to third-party models. Claude reviews every diff and runs the gates.

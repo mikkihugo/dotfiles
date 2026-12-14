@@ -441,10 +441,11 @@ The devbox is shared by many agent sessions. Keep these rules.
   `~/scratch/devbox-eval.sh <cmd>`.** It holds a devbox-wide 2-slot flock and
   runs niced. Run only one at a time per lane, and cancel queued proof jobs that
   Hydra already covers.
-- **Send bulk edits to free models first:** Muse (`muse exec`, run from a
-  scratch dir, never inside a read-only canonical checkout) or
-  `claude-9router -p`. The Claude agent reviews every diff and runs the gates.
-  Never put secrets in their prompts.
+- **Delegate bulk or mechanical edits and reviews to free models first:**
+  MiniMax (`claude-9router -p --model haiku|opus "<prompt>" --allowedTools ...`,
+  with the prompt first) or Muse (`muse exec`, run from a scratch dir, never
+  inside a read-only canonical checkout). Never pass secrets to third-party
+  models. The Claude agent reviews every diff and runs the gates.
 - **Before any merge, check the full diff.** `git diff --name-status
   origin/main...<head>` must list only in-scope files, and no touched file may
   equal its blob from before a main commit of the last 2 days (#4594 reverted

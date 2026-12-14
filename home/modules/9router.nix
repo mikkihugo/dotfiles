@@ -5,7 +5,9 @@
 # process, with the Ollama catalog and MiniMax patches applied at every
 # start.
 # Consumer: jcode, opencode, crush, droid, openclaw, Copilot wrappers and the
-# operator on cc-fr-lau-devbox-01, all via http://127.0.0.1:20128/v1.
+# operator on cc-fr-lau-devbox-01, all via http://127.0.0.1:20128/v1; and
+# claude-9router, which runs Claude Code on 9router models (MiniMax-M4 by
+# default) with the token read at run time from ~/.config/claude-9router/env.
 # Contract: the unit binds loopback only (run.sh passes --host 127.0.0.1) and
 # never starts the built-in tunnel; an external address, if wanted, is a
 # separate cloudflared service. State lives outside this repo: ~/.9router
@@ -36,13 +38,15 @@
     "9router-refresh-autostart"
     "9router-refresh-log-patch"
     "9router-refresh-startup-patch"
+    "claude-9router"
   ];
   helperFiles = builtins.listToAttrs (map (name: {
       name = ".local/bin/${name}";
       value = {
         source = ../../config/9router/bin + "/${name}";
         executable = true;
-        # The hand-installed copies are identical; let the first switch replace them.
+        # The patch helpers replace identical hand-installed copies on the first
+        # switch; claude-9router has no earlier copy at this path.
         force = true;
       };
     })

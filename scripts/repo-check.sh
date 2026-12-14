@@ -136,6 +136,7 @@ stage_bash_unit_tests() {
 	bash "$root/scripts/test-forgejo-token-sync.sh"
 	bash "$root/scripts/test-checkout-sync.sh"
 	bash "$root/scripts/test-ergo-direct-package.sh"
+	bash "$root/scripts/test-claude-9router.sh"
 }
 
 stage_node_unit_tests() {

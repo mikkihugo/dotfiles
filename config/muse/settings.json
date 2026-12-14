@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "provider": "meta",
+  "model": "muse-ember-1.1",
+  "model_reasoning_efforts": {
+    "muse-ember-1.1": "high"
+  },
+  "provider_retry": {
+    "max_retries": 31,
+    "base_delay_ms": 1000,
+    "retry_after_cap_ms": 60000
+  },
+  "tui": {
+    "auto_session_title_enabled": true,
+    "theme": "dracula",
+    "foreign_context_notice_shown": true,
+    "feedback_enabled": false
+  },
+  "local_session_messaging": {
+    "enabled": true
+  },
+  "tools": {
+    "web_search": {
+      "mode": "client"
+    }
+  },
+  "contributor_mode_enabled": true,
+  "contributor_mode_disclosure_acknowledged": true,
+  "permissions": {
+    "default_profile": ":unrestricted",
+    "schema_version": 1
+  },
+  "telemetry": {
+    "enabled": false
+  }
+}

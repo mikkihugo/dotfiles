@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "provider": "meta",
+  "model": "oc/muse-ember-1.1-free",
+  "tui": {
+    "foreign_context_notice_shown": true
+  },
+  "model_catalog": [
+    {
+      "context_limit": 200000,
+      "display_label": "Muse Ember 1.1 free (9router)",
+      "is_default": true,
+      "model_id": "oc/muse-ember-1.1-free",
+      "profile_id": "tbh",
+      "provider_id": "meta"
+    },
+    {
+      "context_limit": 200000,
+      "display_label": "MiniMax M4 (9router)",
+      "is_default": false,
+      "model_id": "MiniMax-M4",
+      "profile_id": "tbh",
+      "provider_id": "meta"
+    },
+    {
+      "context_limit": 200000,
+      "display_label": "MiniMax M3.1 Flash combo (9router)",
+      "is_default": false,
+      "model_id": "MiniMax-M3.1-Flash",
+      "profile_id": "tbh",
+      "provider_id": "meta"
+    },
+    {
+      "context_limit": 1007997,
+      "display_label": "Muse Spark 1.3 (9router meta)",
+      "is_default": false,
+      "model_id": "muse/muse-spark-1.3",
+      "profile_id": "tbh",
+      "provider_id": "meta"
+    }
+  ],
+  "endpoint_transport": {
+    "base_url": "http://127.0.0.1:20128/v1",
+    "auth": "command",
+    "bearer_command": [
+      "/bin/sh",
+      "-c",
+      ". \"$HOME/.config/claude-9router/env\" && printf %s \"$ANTHROPIC_AUTH_TOKEN\""
+    ]
+  },
+  "telemetry": {
+    "enabled": false
+  }
+}

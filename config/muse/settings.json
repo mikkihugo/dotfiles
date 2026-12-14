@@ -27,10 +27,17 @@
   "contributor_mode_enabled": true,
   "contributor_mode_disclosure_acknowledged": true,
   "permissions": {
-    "default_profile": ":unrestricted",
+    "default_profile": ":auto-review",
     "schema_version": 1
   },
   "telemetry": {
     "enabled": false
+  },
+  "agents": {
+    "execution_capacity": 8
+  },
+  "run": {
+    "subagent_delegation_mode": "auto",
+    "workflow_trigger_mode": "auto"
   }
 }

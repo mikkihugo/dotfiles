@@ -36,7 +36,7 @@
   bashEnvLines = ''
     # The real bash sources the non-interactive loader once after this wrapper
     # execs it. Do not source agent-direnv-export.sh in both layers.
-    export DIRENV_CONFIG="''${DIRENV_CONFIG:-/etc/direnv}"
+    export DIRENV_CONFIG="''${DIRENV_CONFIG:-$([ -d /etc/direnv ] && echo /etc/direnv || echo "$HOME/.config/direnv")}"
     export BASH_ENV="$HOME/.dotfiles/shell/bash/agent-shell-env.sh"
   '';
 
@@ -136,7 +136,7 @@
       printf '%s\n' '# Agent shells skip ~/.bashrc; load CentralCloud OTLP env.'
       printf '%s\n' '# shellcheck disable=SC1091'
       printf '%s\n' '[ -f "$HOME/.dotfiles/shell/bash/otel-env.sh" ] && . "$HOME/.dotfiles/shell/bash/otel-env.sh"'
-      printf '%s\n' 'export DIRENV_CONFIG="''${DIRENV_CONFIG:-/etc/direnv}"'
+      printf '%s\n' 'export DIRENV_CONFIG="''${DIRENV_CONFIG:-$([ -d /etc/direnv ] && echo /etc/direnv || echo "$HOME/.config/direnv")}"'
       printf '%s\n' 'export BASH_ENV="$HOME/.dotfiles/shell/bash/agent-shell-env.sh"'
       printf '%s\n' "exec \"$target\" \"\$@\""
     } > "$STABLE.tmp"

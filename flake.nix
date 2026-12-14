@@ -139,11 +139,11 @@
     # local Ollama Cloud, MiniMax, subscription and tunnel fixes), consumed
     # only for its standalone package (`packages.x86_64-linux.default`, Hydra
     # job `gateway`). Home Manager runs it as 9router.service on
-    # cc-fr-lau-devbox-01. Pinned to a commit of branch sync/upstream-v0.6.1-plus-20261213.
+    # cc-fr-lau-devbox-01. Pinned to a commit of branch sync/upstream-master-20261214.
     # Intentionally NOT following our nixpkgs: the fork's fixed-output Bun
     # dependency hash is computed with the fork's own pinned bun, and moving
     # nixpkgs under it could change that output.
-    ninerouter.url = "github:mikkihugo/9router/041334db0e0eeabebad19e4e54f338979705dfac";
+    ninerouter.url = "github:mikkihugo/9router/114876c0e844d9fd5080fb6ff1260f988420a5c8";
   };
 
   outputs = {

@@ -59,5 +59,11 @@
     "plugin:tbh-reminders:reminder:verify-reminder": {
       "enabled": true
     }
+  },
+  "mcpServers": {
+    "ccgw": {
+      "type": "streamable-http",
+      "url": "http://mcp-gateway.svc/mcp"
+    }
   }
 }

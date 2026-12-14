@@ -9,6 +9,11 @@
 - For delegated work, specify local commit only; the orchestrator keeps push, PR, merge and host changes. Provide a self-contained brief with exact paths and branches, the doubt scale, commit trailer and verification; check returned evidence. The orchestrator retains decisions, review and all outward actions (push, PR, merge, host/cluster changes).
 - Write full hostnames, including in file, directory and branch names.
 - Track all work, follow-ups and blockers with task tools, or a file when unavailable; update existing tasks and complete them only when verified. Refresh the list every five minutes only when idle; say nothing when unchanged.
+- **FlakeCache** = control plane (Phoenix/Elixir) + cache-node (Rust). Never remove, retire or propose deleting either part, even when an endpoint looks unused. Cache serving, pull-through, upstreams and keys live in cache-node; the control plane manages caches. Source: owner, 2026-12-14.
+- **Plans first.** Before designing or briefing work, read the matching `docs/plans/*` and `docs/adr/*` and the component AGENTS.md, and follow them. Propose amendments only where they are silent. Source: owner, 2026-12-14.
+- **Naming.** The tool is the **repository operator**. Never add `REPOSITORY_MANAGER_*` or "repository manager" names; use `REPOSITORY_OPERATOR_*` with no compatibility aliases. Existing `REPOSITORY_MANAGER_*` occurrences are debt to rename, not precedent. Source: owner, 2026-12-14.
+- **Coordination client.** `ergo` uses `engine/coordination/client` for coordination. Source: owner, 2026-12-14.
+- **Milestones and linking.** Every PR belongs to a Forgejo milestone named after its plan or topic. Reuse an existing milestone; create one only when no plan or topic milestone fits, and give it a description linking its plan. Every PR body links: its plan or ADR section (file:line); the related, superseding and superseded PRs, across repos; the lane or worktree it came from. Before opening a PR, search all open PRs, milestones and `.worktrees/` for existing work, and extend it instead of duplicating. A superseded PR is closed with a link to its replacement. Source: owner, 2026-12-14.
 
 # Global Codex Instructions
 

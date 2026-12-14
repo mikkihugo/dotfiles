@@ -55,6 +55,7 @@ Waiting and polling:
 - Do not reissue a `subagent_wait` that timed out. The `subagent_result` notification wakes you.
 - Do not run an identical status command (fetch/rev-parse, PR get, Hydra query, `redteam_job_result`) more than three times without a state change in between. Start one background command that exits on the change instead.
 - Do not create fixed-interval refresh monitors or timers for work that already reports by notification.
+- Keep one 5-minute idle wake running at all times (the supervisor, and any session that has unfinished work). When it fires and you are idle, continue with the next unfinished item: your tracking issue checklist, then pending subagent results, then the next planned step. Do not re-poll statuses. If nothing is actionable, say so in one line and stay idle until the next wake. This is a work-continuation wake, not a status poll; the rule above against refresh monitors still applies.
 
 Validators (mandatory, beyond the verification pass and validator child above):
 - Before a merge, a merge request or a merge claim: a `redteam` review of the pinned head SHA, read and answered. A same-model reviewer subagent does not replace it.

@@ -523,7 +523,6 @@ in {
           prefix = [
             "/home/mhugo/code/"
             "/srv/infra/"
-            "/home/mhugo/vendors/"
             "/home/mhugo/.dotfiles/.worktrees/"
             "/home/mhugo/.dotfiles-worktrees/"
           ];

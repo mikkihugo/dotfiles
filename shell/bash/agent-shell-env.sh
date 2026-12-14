@@ -9,7 +9,7 @@ fi
 
 # Enter Nix once for Claude/Codex/goose/kimi `bash -c` via BASH_ENV.
 # shellcheck disable=SC1091
-export DIRENV_CONFIG="${DIRENV_CONFIG:-/etc/direnv}"
+export DIRENV_CONFIG="${DIRENV_CONFIG:-$([ -d /etc/direnv ] && echo /etc/direnv || echo "$HOME/.config/direnv")}"
 
 [ -f "$HOME/.dotfiles/shell/bash/agent-direnv-export.sh" ] &&
 	. "$HOME/.dotfiles/shell/bash/agent-direnv-export.sh"

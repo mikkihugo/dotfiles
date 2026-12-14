@@ -213,7 +213,7 @@ _direnv_managed_enter() {
 	if [ "$_direnv_agent_entry" = 1 ] && [ -z "${CI:-}" ]; then
 		_direnv_entry_mode=agent
 	fi
-	_direnv_config="${DIRENV_CONFIG:-/etc/direnv}"
+	_direnv_config="${DIRENV_CONFIG:-$([ -d /etc/direnv ] && echo /etc/direnv || echo "$HOME/.config/direnv")}"
 	if [ "$_direnv_host_queue" = 1 ]; then
 		_direnv_config=/etc/direnv
 	fi

@@ -169,15 +169,56 @@ This repository does not ship a GPU worker Home Manager module. Do not
 propose embedding-worker / inference-fabric workloads on mikki-laptop
 (aarch64, no GPU).
 
+## Build and test: nix build + Hydra
+
+Canonical rule for agents in every repo; the repo-specific details live in each
+repo's own "Build and test: nix build + Hydra" section (infra and Engine
+`AGENTS.md`). Other docs link here instead of repeating it.
+
+- **Build or test an attribute:** plain `nix build .#<attr>` (a Hydra job is
+  `.#hydraJobs.x86_64-linux.<job>`). On an enrolled host the local Nix daemon
+  sends missing outputs to Hydra as an ad hoc build (hidden `adhoc/adhoc`
+  jobset) through `/run/hydra-admission/nix-daemon.sock`, an SSH hop to
+  `cc-fr-lau-0006`. Add `--max-jobs 0` to forbid a local build. For an exact
+  revision: `nix build --max-jobs 0 "git+ssh://git@git.centralcloud.net:2222/<owner>/<repo>.git?rev=<sha>#hydraJobs.x86_64-linux.<job>"`.
+- **Enrolled hosts:** only `cc-fr-lau-devbox-01` (`admissionEnabledHosts` in
+  infra `fleet/hydra-build-endpoint.nix`), and it uses the route only after it
+  switches to the pin that enables it (infra #4697 is merged; the switch is
+  pending). On any other host plain `nix build` is not a Hydra build.
+- **Confirm it went through Hydra:** the build is an ad hoc build in
+  `adhoc/adhoc`; the build log and `journalctl -t hydra-client-dispatch` contain
+  no `HYDRA_ADMISSION_FALLBACK` (that marker means it fell back to the direct
+  `cc-fr-lau-0002`/`0003` builders, which is not Hydra); outputs carry the
+  builder signature `cc-fr-lau-000X-1` (`nix store verify --no-contents
+  --sigs-needed 1 <out-path>`). Mechanism and rollback: infra
+  `docs/runbooks/hydra-fleet-adoption.md`.
+- **The PR gate is Hydra jobs.** Infra PRs: aggregate `hydra/pr` status
+  (`ergo pr status <N>`). Engine PRs: Hydra project `singularity-engine-pr`,
+  jobset `pr-<N>-<sha>`, jobs `x86_64-linux.<hydraJobs attr>`; `main` is
+  `singularity-engine-ergo:main`; Engine statuses are not posted yet, so read
+  the jobset. Find a head's eval with the Hydra JSON API
+  (`Accept: application/json`): `GET <hydra>/jobset/<project>/pr-<N>-<sha>/latest-eval`,
+  `GET <hydra>/eval/<id>`, `GET <hydra>/build/<id>`. `<hydra>` is
+  `https://hydra.svc` once the static-address change lands; today
+  `http://5.189.156.29:3000`, reachable only from `cc-fr-lau-0006`.
+- **Gaps:** this repository is not in the conductor registration
+  (`repositories.canary.json` lists infra, Engine and jcode), so it has no PR
+  jobset or status today; its Hydra project is `dotfiles`. The Engine conductor
+  admission stalled after Engine #2034. The Hydra API paths were not re-checked
+  live from the devbox.
+- **Do not:** run gates by hand on `cc-fr-lau-0002`/`0005` or use builder IPs as
+  test runners; use Forgejo Actions as a gate; run `cargo` locally; run a full
+  `nix flake check` on the devbox (check only the single attribute you changed).
+
 ## Shared devbox and checks
 
 The devbox is shared by many agent sessions. Keep these rules.
 
-- **Hydra proves builds and checks.** Push, then read the `hydra/pr` status.
-  Never run a full `nix flake check` (with or without `--no-build`) or any
-  whole-flake or whole-host sweep on the devbox. Locally, check only the single
-  attribute you changed.
-- **Every local nix eval or build on the devbox goes through
+- **Hydra proves builds and checks.** Build with plain `nix build .#<attr>`;
+  the gate is Hydra jobs. See "Build and test: nix build + Hydra" in
+  `~/.dotfiles/AGENTS.md`. Never run a full `nix flake check` or any
+  whole-flake or whole-host sweep on the devbox.
+- **Local nix evals on the devbox go through
   `~/scratch/devbox-eval.sh <cmd>`.** It holds a devbox-wide 2-slot flock and
   runs niced. Run only one at a time per lane, and cancel queued proof jobs that
   Hydra already covers.

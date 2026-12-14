@@ -433,11 +433,11 @@ In particular, back up `~/.codex/auth.json` before `--device-auth`.
 
 The devbox is shared by many agent sessions. Keep these rules.
 
-- **Hydra proves builds and checks.** Push, then read the `hydra/pr` status.
-  Never run a full `nix flake check` (with or without `--no-build`) or any
-  whole-flake or whole-host sweep on the devbox. Locally, check only the single
-  attribute you changed.
-- **Every local nix eval or build on the devbox goes through
+- **Hydra proves builds and checks.** Build with plain `nix build .#<attr>`;
+  the gate is Hydra jobs. See "Build and test: nix build + Hydra" in
+  `~/.dotfiles/AGENTS.md`. Never run a full `nix flake check` or any
+  whole-flake or whole-host sweep on the devbox.
+- **Local nix evals on the devbox go through
   `~/scratch/devbox-eval.sh <cmd>`.** It holds a devbox-wide 2-slot flock and
   runs niced. Run only one at a time per lane, and cancel queued proof jobs that
   Hydra already covers.

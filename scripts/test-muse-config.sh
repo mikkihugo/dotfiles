@@ -137,7 +137,8 @@ eq "9router profile still gets --yolo" "$(
 	run ok --9router hello >/dev/null
 	cat "$FAKE_LOG"
 )" "--yolo hello"
-chk "9router: default model is the muse-ember-1.1 combo and is_default row matches" jq -e ".model == \"oc/muse-ember-1.1-free\" and ([.model_catalog[] | select(.is_default) | .model_id] == [.model])" "$r9"
-chk "9router: spark and ember rows present" jq -e "[.model_catalog[].model_id] | (index(\"muse/muse-spark-1.3\") != null) and (index(\"oc/muse-ember-1.1-free\") != null)" "$r9"
+chk "9router: default model is the muse-ember-1.1 combo and is_default row matches" jq -e ".model == \"muse-ember-1.1\" and ([.model_catalog[] | select(.is_default) | .model_id] == [.model])" "$r9"
+# shellcheck disable=SC2016 # jq variables, not shell
+chk "9router: all muse and minimax rows present" jq -e '[.model_catalog[].model_id] as $m | ($m | length) == ($m | unique | length) and (["muse-ember-1.1","muse-ember-1.0","muse-wonder-1.0","muse-spark-1.3","muse/muse-ember-1.1","muse/muse-ember-1.0","muse/muse-wonder-1.0","MiniMax-M4","MiniMax-M3.1-Flash"] | all(. as $x | $m | index($x) != null))' "$r9"
 chk "9router: m4 agent pins MiniMax-M4" grep -qx "model: MiniMax-M4" "$root/config/muse/9router/agents/m4.md"
 exit "$fail"

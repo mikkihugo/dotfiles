@@ -1,9 +1,9 @@
 """Behaviour of the Shared Agent Board enrolment and hook merge.
 
 Purpose: after activation every enrolled client (Codex, Claude, Factory,
-Cursor, Opencode, Kimi, Muse) reaches the one board through the bridge, and a job
+Opencode, Kimi, Muse) reaches the one board through the bridge, and a job
 posts "started" and "finished" lifecycle messages. These checks fail when
-Cursor enrolment is not idempotent, when the adapter does not hand its
+the enrolment is not idempotent, when the adapter does not hand its
 arguments to the bridge, or when the hook merge duplicates, drops or follows
 a symlink. Pure standard library; no board, bridge or Nix build is needed.
 """
@@ -20,14 +20,14 @@ import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BOARD_DIR = ROOT / "home/modules/shared-agent-board"
-ENROLL = BOARD_DIR / "enroll-cursor.py"
+ENROLL = BOARD_DIR / "enroll.py"
 CONFIGURE = BOARD_DIR / "configure.py"
 ACTIVATION = ROOT / "home/modules/activation.nix"
 BOARD_ID = "11111111-1111-4111-8111-111111111111"
 
 
 def load_enroll():
-    namespace = {"__name__": "enroll_cursor"}
+    namespace = {"__name__": "enroll_client"}
     exec(compile(ENROLL.read_text(), str(ENROLL), "exec"), namespace)
     return namespace["enroll"]
 
@@ -43,7 +43,7 @@ def make_state(state):
         db.execute("INSERT INTO threads VALUES (?, '/root')", (BOARD_ID,))
 
 
-class EnrollCursorTest(unittest.TestCase):
+class EnrollClientTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -55,22 +55,22 @@ class EnrollCursorTest(unittest.TestCase):
         return json.loads((self.state / "participants.json").read_text())
 
     def test_enrols_one_stable_member_and_is_idempotent(self):
-        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "cursor"))
+        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "muse"))
         self.enroll(self.state)
         first = (self.state / "participants.json").read_bytes()
         self.enroll(self.state)
         self.assertEqual((self.state / "participants.json").read_bytes(), first)
-        self.assertEqual(self.participants()["clients"], {"codex": "codex-thread", "cursor": member})
+        self.assertEqual(self.participants()["clients"], {"codex": "codex-thread", "muse": member})
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db:
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM threads WHERE agent_path = '/root/cursor'").fetchone(), (1,))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM threads WHERE agent_path = '/root/muse'").fetchone(), (1,))
             self.assertEqual(db.execute("SELECT parent_thread_id FROM thread_spawn_edges WHERE child_thread_id = ?",
                                         (member,)).fetchall(), [(BOARD_ID,)])
 
-    def test_refuses_duplicate_cursor_paths_before_publishing(self):
-        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "cursor"))
+    def test_refuses_duplicate_member_paths_before_publishing(self):
+        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "muse"))
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
-            for identity in (member, "other-cursor"):
-                db.execute("INSERT INTO threads VALUES (?, '/root/cursor')", (identity,))
+            for identity in (member, "other-muse"):
+                db.execute("INSERT INTO threads VALUES (?, '/root/muse')", (identity,))
                 db.execute("INSERT INTO thread_spawn_edges VALUES (?, ?)", (BOARD_ID, identity))
         before = (self.state / "participants.json").read_bytes()
         with self.assertRaises(ValueError):
@@ -79,16 +79,16 @@ class EnrollCursorTest(unittest.TestCase):
 
     def test_refuses_a_different_existing_identity(self):
         registry = self.participants()
-        registry["clients"]["cursor"] = "someone-else"
+        registry["clients"]["muse"] = "someone-else"
         (self.state / "participants.json").write_text(json.dumps(registry))
         with self.assertRaises(ValueError):
             self.enroll(self.state)
-        self.assertEqual(self.participants()["clients"]["cursor"], "someone-else")
+        self.assertEqual(self.participants()["clients"]["muse"], "someone-else")
 
-    def test_refuses_to_reparent_an_existing_cursor_identity(self):
-        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "cursor"))
+    def test_refuses_to_reparent_an_existing_member_identity(self):
+        member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "muse"))
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
-            db.execute("INSERT INTO threads VALUES (?, '/root/cursor')", (member,))
+            db.execute("INSERT INTO threads VALUES (?, '/root/muse')", (member,))
             db.execute("INSERT INTO thread_spawn_edges VALUES ('other-parent', ?)", (member,))
         before = (self.state / "participants.json").read_bytes()
         with self.assertRaisesRegex(ValueError, "not an unambiguous member"):
@@ -120,7 +120,7 @@ class EnrollCursorTest(unittest.TestCase):
         self.assertEqual(target.read_bytes(), before)
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
             self.assertIsNone(db.execute(
-                "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
+                "SELECT id FROM threads WHERE agent_path = '/root/muse'"
             ).fetchone())
 
     def test_enrolls_into_schema_with_additional_default_columns(self):
@@ -128,7 +128,7 @@ class EnrollCursorTest(unittest.TestCase):
             for table in ("threads", "thread_spawn_edges"):
                 db.execute(f"ALTER TABLE {table} ADD COLUMN extra TEXT NOT NULL DEFAULT 'kept'")
         self.enroll(self.state)
-        member = self.participants()["clients"]["cursor"]
+        member = self.participants()["clients"]["muse"]
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db:
             self.assertEqual(db.execute("SELECT extra FROM threads WHERE id = ?", (member,)).fetchone(), ("kept",))
             self.assertEqual(db.execute(
@@ -172,7 +172,7 @@ class ConfigureTest(unittest.TestCase):
         claude.write_text(json.dumps({"theme": "dark", "hooks": {"Stop": [
             {"hooks": [{"type": "command", "command": "echo mine"}]}]}}))
         self.assertEqual(self.configure().returncode, 0)
-        snapshot = {p: p.read_bytes() for p in (claude, self.home / ".factory/settings.json", self.home / ".cursor/hooks.json")}
+        snapshot = {p: p.read_bytes() for p in (claude, self.home / ".factory/settings.json")}
         self.assertEqual(self.configure().returncode, 0)
         for path, content in snapshot.items():
             self.assertEqual(path.read_bytes(), content, path)
@@ -181,9 +181,6 @@ class ConfigureTest(unittest.TestCase):
         commands = [item["command"] for group in data["hooks"]["Stop"] for item in group["hooks"]]
         self.assertEqual(commands[0], "echo mine")
         self.assertEqual(sum(f"{self.hook} claude finished" == c for c in commands), 1)
-        cursor = json.loads((self.home / ".cursor/hooks.json").read_text())
-        self.assertEqual(cursor["version"], 1)
-        self.assertEqual(cursor["hooks"]["beforeSubmitPrompt"], [{"command": f"{self.hook} cursor started"}])
 
     def muse_settings(self, **extra):
         path = self.home / ".config/muse/settings.json"
@@ -252,10 +249,9 @@ class ConfigureTest(unittest.TestCase):
         self.assertEqual(participants.read_bytes(), before)
         self.assertFalse((self.state / "adapter.py").exists())
         self.assertFalse((self.home / ".claude/settings.json").exists())
-        self.assertFalse((self.home / ".cursor/hooks.json").exists())
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
             self.assertIsNone(db.execute(
-                "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
+                "SELECT id FROM threads WHERE agent_path = '/root/muse'"
             ).fetchone())
 
     def test_factory_parent_file_does_not_leave_partial_enrollment(self):
@@ -269,10 +265,9 @@ class ConfigureTest(unittest.TestCase):
         self.assertEqual(participants.read_bytes(), before)
         self.assertFalse((self.state / "adapter.py").exists())
         self.assertFalse((self.home / ".claude/settings.json").exists())
-        self.assertFalse((self.home / ".cursor/hooks.json").exists())
         with closing(sqlite3.connect(self.state / "state_5.sqlite")) as db, db:
             self.assertIsNone(db.execute(
-                "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
+                "SELECT id FROM threads WHERE agent_path = '/root/muse'"
             ).fetchone())
 
     def test_retry_after_a_late_hook_write_failure_converges(self):
@@ -283,12 +278,12 @@ import runpy
 import sys
 
 replace = os.replace
-def fail_on_cursor(src, dst):
-    if Path(dst) == Path.home() / ".cursor/hooks.json":
+def fail_on_factory(src, dst):
+    if Path(dst) == Path.home() / ".factory/settings.json":
         raise OSError("injected late hook write failure")
     replace(src, dst)
 
-os.replace = fail_on_cursor
+os.replace = fail_on_factory
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
@@ -299,17 +294,17 @@ runpy.run_path(sys.argv[0], run_name="__main__")
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("injected late hook write failure", result.stderr)
-        cursor = self.home / ".cursor/hooks.json"
-        self.assertFalse(cursor.exists())
+        factory = self.home / ".factory/settings.json"
+        self.assertFalse(factory.exists())
         paths = [self.state / name for name in ("participants.json", "adapter.py")]
-        paths += [self.home / name for name in (".claude/settings.json", ".factory/settings.json")]
+        paths += [self.home / name for name in (".claude/settings.json",)]
         before = {path: path.read_bytes() for path in paths}
         retry = self.configure()
         self.assertEqual(retry.returncode, 0, retry.stderr)
         self.assertEqual({path: path.read_bytes() for path in paths}, before)
-        hooks = json.loads(cursor.read_text())["hooks"]
-        self.assertEqual(hooks["beforeSubmitPrompt"], [{"command": f"{self.hook} cursor started"}])
-        self.assertEqual(hooks["stop"], [{"command": f"{self.hook} cursor finished"}])
+        hooks = json.loads(factory.read_text())["hooks"]
+        self.assertEqual(hooks["UserPromptSubmit"], [{"hooks": [{"type": "command", "command": f"{self.hook} factory started", "timeout": 5}]}])
+        self.assertEqual(hooks["Stop"], [{"hooks": [{"type": "command", "command": f"{self.hook} factory finished", "timeout": 5}]}])
 
 
 class ActivationWiringTest(unittest.TestCase):
@@ -332,7 +327,7 @@ class BridgeSourceTest(unittest.TestCase):
 
     def test_bridge_accepts_every_client_the_adapter_lists(self):
         source = (BOARD_DIR / "src/main.rs").read_text()
-        for client in ("codex", "claude", "grok", "opencode", "factory", "cursor", "muse"):
+        for client in ("codex", "claude", "grok", "opencode", "factory", "muse"):
             self.assertIn(f'"{client}",', source)
 
     def test_bridge_is_built_from_the_committed_lock_without_ifd(self):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enroll a client (Cursor by default, Muse too) without changing the existing board or restarting it."""
+"""Enroll a client (Muse by default) without changing the existing board or restarting it."""
 
 import argparse
 from contextlib import closing
@@ -10,7 +10,7 @@ import sqlite3
 import tempfile
 import uuid
 
-CLIENT = "cursor"
+CLIENT = "muse"
 
 
 def enroll(state, client=CLIENT):

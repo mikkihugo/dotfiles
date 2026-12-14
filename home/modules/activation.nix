@@ -39,7 +39,7 @@ in {
     configureSharedAgentBoard = lib.mkIf onBoardHost (
       lib.hm.dag.entryBetween ["normalizeGlobalMcpConfigs"] ["installPackages"] ''
         run ${pkgs.python3}/bin/python3 ${./shared-agent-board/configure.py} \
-          ${./shared-agent-board/enroll-cursor.py} ${boardBridge}/bin/board-rmcp-bridge \
+          ${./shared-agent-board/enroll.py} ${boardBridge}/bin/board-rmcp-bridge \
           ${config.home.homeDirectory}/.local/bin/agent-board-job-event
       ''
     );
@@ -459,7 +459,6 @@ in {
           (home / ".config" / "devin" / "config.json", "mcpServers", generic),
           (home / ".gemini" / "settings.json", "mcpServers", generic),
           (home / ".copilot" / "mcp-config.json", "mcpServers", copilot),
-          (home / ".cursor" / "mcp.json", "mcpServers", generic),
           (home / ".factory" / "mcp.json", "mcpServers", factory),
           (home / ".junie" / "mcp" / "mcp.json", "mcpServers", generic),
           (home / ".kimi-code" / "mcp.json", "mcpServers", generic),
@@ -469,7 +468,6 @@ in {
       ]
       board_config_clients = {
           home / ".claude.json": "claude",
-          home / ".cursor" / "mcp.json": "cursor",
           home / ".factory" / "mcp.json": "factory",
           home / ".kimi-code" / "mcp.json": "kimi",
           home / ".config" / "opencode" / "opencode.json": "opencode",

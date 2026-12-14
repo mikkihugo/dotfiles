@@ -99,7 +99,6 @@ async fn run() -> anyhow::Result<()> {
         "grok",
         "opencode",
         "factory",
-        "cursor",
         "kimi",
         "muse",
         "codex_remote",

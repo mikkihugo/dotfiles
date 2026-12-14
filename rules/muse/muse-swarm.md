@@ -5,6 +5,7 @@
 - Before concluding, run the `verification` pass against the lane's acceptance criteria and every modified file.
 - Scope searches: do not scan the whole repository. Query a symbol/code index or a path-scoped `rg --files` before opening files; keep searches inside the target subtrees.
 - Partition fan-out by disjoint directory or crate/package boundaries (one owner per subtree) so merges never conflict on shared interfaces.
+- Never wait for a subagent in the foreground unless your very next step needs its result. Launch implementers and reviewers in the background, keep coordinating (other items, session messages, owner asks), and collect each result when it is reported. Waiting in the foreground on a long-running subagent blocks the supervisor and stalls the swarm.
 - Each writer must run targeted compile/typecheck and unit tests for its package and pass them before reporting completion. After integrating, run the cross-boundary integration check and use a dedicated fixer pass if a cross-module contract fails.
 
 ## Standing owner rules

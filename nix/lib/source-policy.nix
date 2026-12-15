@@ -18,10 +18,11 @@ in rec {
     ".purpose/repository-operator-target.v1.json"
     ".purpose/lock.json"
   ];
-  projectPath = relative:
-    let parts = builtins.filter builtins.isString (builtins.split "/" relative);
-    in !(builtins.any (name: builtins.elem name [".claude" ".factory"]) parts)
-       && (!(hasPrefix "." relative) || builtins.any (input: input == relative || hasPrefix (relative + "/") input) hiddenInputs);
+  projectPath = relative: let
+    parts = builtins.filter builtins.isString (builtins.split "/" relative);
+  in
+    !(builtins.any (name: builtins.elem name [".claude" ".factory"]) parts)
+    && (!(hasPrefix "." relative) || builtins.any (input: input == relative || hasPrefix (relative + "/") input) hiddenInputs);
   prefixes = [".jj."];
   symlinkNames = ["result"];
   symlinkPrefixes = ["result-"];

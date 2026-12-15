@@ -53,17 +53,14 @@ mkdir -p "$HOME/code/jj-skip/.git" "$HOME/code/jj-skip/.jj"
 
 CHECKOUT_SYNC_NO_COORD=1 "$root/scripts/checkout-sync" >/dev/null
 
-python3 - "$HOME/.local/state/checkout-sync/status.json" <<'PY'
-import json, sys
-rows = json.load(open(sys.argv[1]))["checkouts"]
-by = {r["path"]: r for r in rows}
-assert by[next(p for p in by if p.endswith('/behind'))]["action"] == "fast-forwarded"
-assert by[next(p for p in by if p.endswith('/diverged-but-upstream'))]["action"] == "stale-but-safe"
-assert by[next(p for p in by if p.endswith('/unique-commits'))]["action"] == "unique-local-commits"
-assert by[next(p for p in by if p.endswith('/dirty'))]["action"] == "dirty"
-assert not any(p.endswith('/jj-skip') for p in by)
-warning_dates = json.load(open(sys.argv[1]))["warning_dates"]
-assert not any(key.endswith('/dirty-alias') for key in warning_dates), warning_dates
-PY
+jq -e '
+  def action($suffix): [.checkouts[] | select(.path | endswith($suffix))][0].action;
+  action("/behind") == "fast-forwarded"
+  and action("/diverged-but-upstream") == "stale-but-safe"
+  and action("/unique-commits") == "unique-local-commits"
+  and action("/dirty") == "dirty"
+  and all(.checkouts[]; .path | endswith("/jj-skip") | not)
+  and all(.warning_dates | keys[]; endswith("/dirty-alias") | not)
+' "$HOME/.local/state/checkout-sync/status.json" >/dev/null
 
 echo "checkout sync fixture: ok"

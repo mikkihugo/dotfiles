@@ -11,6 +11,7 @@ from contextlib import closing
 import json
 import os
 import pathlib
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -22,6 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 BOARD_DIR = ROOT / "home/modules/shared-agent-board"
 ENROLL = BOARD_DIR / "enroll-cursor.py"
 CONFIGURE = BOARD_DIR / "configure.py"
+MERGE_CONFIG = BOARD_DIR / "configure-json.sh"
 ACTIVATION = ROOT / "home/modules/activation.nix"
 BOARD_ID = "11111111-1111-4111-8111-111111111111"
 
@@ -156,9 +158,38 @@ class ConfigureTest(unittest.TestCase):
         self.bridge.chmod(0o755)
         self.hook = self.home / "agent-board-job-event"
 
-    def configure(self):
-        return subprocess.run([sys.executable, str(CONFIGURE), str(ENROLL), str(self.bridge), str(self.hook)],
-                              env={**os.environ, "HOME": str(self.home)}, capture_output=True, text=True)
+    def configure(self, extra_env=None):
+        def server(client, stage):
+            return {"command": f"{self.hook} {client} {stage}"}
+
+        def client_hooks(client):
+            return {"path": f".{client}/settings.json", "hooks": {
+                event: {"hooks": [{"type": "command", "timeout": 5, **server(client, stage)}]}
+                for event, stage in (("UserPromptSubmit", "started"), ("Stop", "finished"))
+            }}
+
+        fragment = self.home / "board-fragments.json"
+        fragment.write_text(json.dumps([
+            client_hooks("claude"),
+            client_hooks("factory"),
+            {"path": ".cursor/hooks.json", "version": 1, "hooks": {
+                "beforeSubmitPrompt": server("cursor", "started"),
+                "stop": server("cursor", "finished"),
+            }},
+            {"path": ".config/muse/settings.json", "existingOnly": True, "servers": {
+                "shared_agent_board": {
+                    "command": str(self.bridge),
+                    "args": ["--client", "muse", "--state-dir", str(self.state)],
+                    "type": "stdio",
+                },
+            }},
+        ]))
+        return subprocess.run(
+            ["bash", str(MERGE_CONFIG), str(fragment), sys.executable, str(CONFIGURE),
+             str(ENROLL), str(self.bridge)],
+            env={**os.environ, "HOME": str(self.home), **(extra_env or {})},
+            capture_output=True, text=True,
+        )
 
     def test_adapter_hands_its_arguments_to_the_bridge(self):
         self.assertEqual(self.configure().returncode, 0)
@@ -202,8 +233,8 @@ class ConfigureTest(unittest.TestCase):
         self.assertEqual(data["schema_version"], 1)
         self.assertEqual(data["mcpServers"]["other"], {"command": "x"})
         self.assertEqual(data["mcpServers"]["shared_agent_board"], {
-            "command": sys.executable,
-            "args": [str(self.state / "adapter.py"), "--client", "muse", "--state-dir", str(self.state)],
+            "command": str(self.bridge),
+            "args": ["--client", "muse", "--state-dir", str(self.state)],
             "type": "stdio",
         })
         member = str(uuid.uuid5(uuid.UUID(BOARD_ID), "muse"))
@@ -258,6 +289,21 @@ class ConfigureTest(unittest.TestCase):
                 "SELECT id FROM threads WHERE agent_path = '/root/cursor'"
             ).fetchone())
 
+    def test_invalid_hook_group_is_rejected_before_enrollment(self):
+        claude = self.home / ".claude/settings.json"
+        claude.parent.mkdir()
+        original = json.dumps({"hooks": {"Stop": [{"hooks": {"handler": {
+            "command": f"{self.hook} claude finished"
+        }}}]}})
+        claude.write_text(original)
+        registry = self.state / "participants.json"
+        before = registry.read_bytes()
+        result = self.configure()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(claude.read_text(), original)
+        self.assertEqual(registry.read_bytes(), before)
+        self.assertFalse((self.state / "adapter.py").exists())
+
     def test_factory_parent_file_does_not_leave_partial_enrollment(self):
         factory = self.home / ".factory"
         factory.write_text("existing regular file")
@@ -276,27 +322,22 @@ class ConfigureTest(unittest.TestCase):
             ).fetchone())
 
     def test_retry_after_a_late_hook_write_failure_converges(self):
-        inject_failure = """
-import os
-from pathlib import Path
-import runpy
-import sys
-
-replace = os.replace
-def fail_on_cursor(src, dst):
-    if Path(dst) == Path.home() / ".cursor/hooks.json":
-        raise OSError("injected late hook write failure")
-    replace(src, dst)
-
-os.replace = fail_on_cursor
-sys.argv = sys.argv[1:]
-runpy.run_path(sys.argv[0], run_name="__main__")
-"""
-        result = subprocess.run(
-            [sys.executable, "-c", inject_failure, str(CONFIGURE), str(ENROLL),
-             str(self.bridge), str(self.hook)],
-            env={**os.environ, "HOME": str(self.home)}, capture_output=True, text=True,
+        bin_dir = self.home / "bin"
+        bin_dir.mkdir()
+        mv = bin_dir / "mv"
+        mv.write_text(
+            f"#!{shutil.which('bash')}\n"
+            'if [[ "${!#}" == "$HOME/.cursor/hooks.json" ]]; then\n'
+            '  echo "injected late hook write failure" >&2\n'
+            '  exit 1\n'
+            'fi\n'
+            'exec "$TEST_REAL_MV" "$@"\n'
         )
+        mv.chmod(0o755)
+        result = self.configure({
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "TEST_REAL_MV": shutil.which("mv"),
+        })
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("injected late hook write failure", result.stderr)
         cursor = self.home / ".cursor/hooks.json"
@@ -317,7 +358,9 @@ class ActivationWiringTest(unittest.TestCase):
         source = ACTIVATION.read_text()
         self.assertIn('onBoardHost = hostname == "cc-fr-lau-devbox-01";', source)
         self.assertEqual(source.count("lib.mkIf onBoardHost"), 2)
-        self.assertIn("if board_key in existing_servers:", source)
+        self.assertIn('mcp.clients.${destination} ? board', source)
+        fragment_source = (ACTIVATION.parent / "mcp-client-fragments.nix").read_text()
+        self.assertIn("preserveBoard = true", fragment_source)
         self.assertIn("timeout 4s", source)
         self.assertIn("|| true", source)
 

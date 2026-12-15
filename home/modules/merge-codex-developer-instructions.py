@@ -100,7 +100,7 @@ def merge(config_path, instructions_path):
         try:
             before = tomllib.loads(text)
             document = tomlkit.parse(text)
-            document["developer_instructions"] = tomlkit.string("\n" + instructions + "\n", multiline=True)
+            document["developer_instructions"] = tomlkit.string(instructions + "\n", multiline=True)
             updated = tomlkit.dumps(document)
             updated = preserve_endings(text, updated)
             after = tomllib.loads(updated)
@@ -109,7 +109,7 @@ def merge(config_path, instructions_path):
         others = lambda parsed: {key: value for key, value in parsed.items() if key != "developer_instructions"}
         if not equal(others(after), others(before)):
             sys.exit("merge would change keys other than developer_instructions; left untouched")
-        if after["developer_instructions"].strip("\n") != instructions:
+        if after["developer_instructions"] != instructions + "\n":
             sys.exit("developer_instructions does not round-trip; left untouched")
         data = updated.encode("utf-8")
         if data == original:

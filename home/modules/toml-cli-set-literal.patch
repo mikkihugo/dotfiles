@@ -1,0 +1,49 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -48,6 +48,13 @@
+         /// String value to place at the given spot (bool, array, etc. are TODO)
+         value_str: String, // TODO more forms
+     },
++    /// Replace an item with a parsed TOML value.
++    SetLiteral {
++        #[structopt(parse(from_os_str))]
++        path: PathBuf,
++        query: String,
++        literal: String,
++    },
+     // TODO: append/add (name TBD)
+ }
+
+@@ -88,7 +95,8 @@
+             path,
+             query,
+             value_str,
+-        } => set(&path, &query, &value_str),
++        } => set_item(&path, &query, value(value_str)),
++        Args::SetLiteral { path, query, literal } => set_literal(&path, &query, &literal),
+     };
+     result.unwrap_or_else(|err| {
+         match err.downcast::<SilentError>() {
+@@ -176,7 +184,12 @@
+     print!("{}", doc);
+ }
+
+-fn set(path: &PathBuf, query: &str, value_str: &str) -> Result<(), Error> {
++fn set_literal(path: &PathBuf, query: &str, literal: &str) -> Result<(), Error> {
++    let literal = format!("replacement = {}", literal).parse::<Document>()?;
++    set_item(path, query, literal["replacement"].clone())
++}
++
++fn set_item(path: &PathBuf, query: &str, replacement: Item) -> Result<(), Error> {
+     let tpath = parse_query_cli(query)?.0;
+     let mut doc = read_parse(path)?;
+
+@@ -220,7 +233,7 @@
+             }
+         }
+     }
+-    *item = value(value_str);
++    *item = replacement;
+
+     // TODO actually write back
+     print!("{}", doc);

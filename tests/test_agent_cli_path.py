@@ -290,7 +290,9 @@ esac''',
         result = self.refresh()
         self.assert_ok(result)
         self.assertLess(time.monotonic() - start, 3)
-        self.assertEqual([line.split()[0] for line in log.read_text().splitlines()], ["install", "upgrade"] + ["which"] * len(TOOLS))
+        warm_calls = [line.split() for line in log.read_text().splitlines()]
+        self.assertEqual([call[0] for call in warm_calls[:2]], ["install", "upgrade"])
+        self.assertEqual(warm_calls[2:], [["which", tool] for tool in ("copilot", "goose", "kilocode", "vtcode")])
         log.unlink()
         result = self.refresh(OFFLINE="1")
         self.assert_ok(result)
@@ -720,10 +722,13 @@ esac''',
             self.home / "systemctl",
             'printf "%s\n" "$*" >> "$HOME/systemctl.log"',
         )
-        python = self.executable(self.home / "proxy-check", "exit 0")
+        curl = self.executable(
+            self.home / "proxy-check",
+            """printf '%s\\n' '{"data":[{"id":"minimax-m3-responses"}]}' 200""",
+        )
         health = Path(health).read_text()
         health = re.sub(r"/nix/store/[^\s]+/bin/systemctl", str(systemctl), health)
-        health = re.sub(r"/nix/store/[^\s]+/bin/python3", str(python), health)
+        health = re.sub(r"/nix/store/[^\s]+/bin/curl", str(curl), health)
         result = self.bash("-ec", health, GROK_TEST_REACHABLE="1")
         self.assert_ok(result)
         log = self.home / "systemctl.log"

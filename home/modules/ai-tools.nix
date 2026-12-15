@@ -291,18 +291,8 @@
           provider="$GOOSE_PROVIDER"
         elif [ -f "$cfg" ]; then
           provider="$(
-            ${toolchain.python}/bin/python3 - "$cfg" <<'PY'
-    import sys
-    from pathlib import Path
-    try:
-        import yaml
-    except ImportError:
-        print("openai")
-        raise SystemExit(0)
-    cfg = yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8")) or {}
-    provider = cfg.get("GOOSE_PROVIDER") or cfg.get("active_provider") or "openai"
-    print(provider)
-    PY
+            ${lib.getExe pkgs.yq-go} --yaml-fix-merge-anchor-to-spec=true -p=yaml -r \
+              '(.GOOSE_PROVIDER | select(. != "")) // (.active_provider | select(. != "")) // "openai"' "$cfg"
           )"
         else
           provider="openai"
@@ -354,35 +344,37 @@
   '';
 
   gooseModels = pkgs.writeShellScriptBin "goose-models" ''
-        set -euo pipefail
-        edge_token="$(cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null || true)"
-        if [ -z "''${edge_token:-}" ] && command -v bao >/dev/null 2>&1; then
-          edge_token="$(
-            BAO_ADDR="''${BAO_ADDR:-http://vault-active.vault.svc.cluster.local:8200}" \
-              bao kv get -field=api_key -mount=kv llm-gateway 2>/dev/null || true
-          )"
-        fi
-        if [ -z "''${edge_token:-}" ]; then
-          echo "goose-models: missing llm-gateway token" >&2
-          exit 1
-        fi
-        ${gatewayUrlResolver "goose-models"}
-        echo "# backend: openai → llm-gateway (default: kimi-code/k3, ctx 1M)"
-        echo "# gateway: $gateway_url/v1/models"
-        curl -sS --max-time 15 -H "authorization: Bearer $edge_token" \
-          "$gateway_url/v1/models" \
-          | ${toolchain.python}/bin/python3 -c '
-    import json,sys
-    data=json.load(sys.stdin).get("data") or []
-    for item in data:
-        mid=item.get("id")
-        if not mid:
-            continue
-        ctx=item.get("context_length") or ""
-        caps=",".join(item.get("capabilities") or [])
-        print(f"{mid}\tctx={ctx}\tcaps={caps}")
-    print(f"# {len(data)} models — goose run --provider openai --model <id> -t \"…\"", file=sys.stderr)
-    '
+    set -euo pipefail
+    edge_token="$(cat "${sopsSecrets.llm_gateway_api_key.path}" 2>/dev/null || true)"
+    if [ -z "''${edge_token:-}" ] && command -v bao >/dev/null 2>&1; then
+      edge_token="$(
+        BAO_ADDR="''${BAO_ADDR:-http://vault-active.vault.svc.cluster.local:8200}" \
+          bao kv get -field=api_key -mount=kv llm-gateway 2>/dev/null || true
+      )"
+    fi
+    if [ -z "''${edge_token:-}" ]; then
+      echo "goose-models: missing llm-gateway token" >&2
+      exit 1
+    fi
+    ${gatewayUrlResolver "goose-models"}
+    echo "# backend: openai → llm-gateway (default: kimi-code/k3, ctx 1M)"
+    echo "# gateway: $gateway_url/v1/models"
+    models="$(
+      curl -sS --max-time 15 -H "authorization: Bearer $edge_token" \
+        "$gateway_url/v1/models" |
+        ${lib.getExe pkgs.jq} -ces '
+          if length == 1 and (.[0] | type) == "object"
+          then .[0].data | if . == null then [] else . end
+          else error("expected one model response object") end
+          | if type == "array" then . else error("expected a model array") end
+        '
+    )"
+    ${lib.getExe pkgs.jq} -r '
+      .[] | select(.id != null and .id != "")
+      | "\(.id)\tctx=\(.context_length // "")\tcaps=\((.capabilities // []) | join(","))"
+    ' <<< "$models"
+    count="$(${lib.getExe pkgs.jq} 'length' <<< "$models")"
+    echo "# $count models — goose run --provider openai --model <id> -t \"…\"" >&2
   '';
 
   gooseClaude = pkgs.writeShellScriptBin "goose-claude" ''

@@ -414,6 +414,20 @@
                   test "$(bash ${./scripts/current-home-profile})" = cc-fr-lau-devbox-01
                   touch "$out"
                 '';
+            codex-mcp-config =
+              pkgs.runCommand "codex-mcp-config-test" {
+                nativeBuildInputs = [
+                  pkgs.bash
+                  pkgs.coreutils
+                  pkgs.gnugrep
+                  pkgs.jq
+                  pkgs.taplo
+                  (import ./home/modules/toml-cli-with-literals.nix {inherit pkgs;})
+                ];
+              } ''
+                bash ${./.}/scripts/test-codex-mcp-config.sh
+                touch "$out"
+              '';
             codex-instructions =
               pkgs.runCommand "codex-instructions-test" {
                 nativeBuildInputs = [(pkgs.python3.withPackages (ps: [ps.tomlkit]))];
@@ -436,9 +450,17 @@
                 python source/tests/test_factory_droid_roles.py
                 touch "$out"
               '';
+            opencode-config =
+              pkgs.runCommand "opencode-config-test" {
+                nativeBuildInputs = [pkgs.bash pkgs.coreutils pkgs.jq pkgs.nodejs_26];
+              } ''
+                cd ${./.}
+                node --test scripts/test-opencode-config.mjs
+                touch "$out"
+              '';
             shared-agent-board =
               pkgs.runCommand "shared-agent-board-test" {
-                nativeBuildInputs = [pkgs.python3];
+                nativeBuildInputs = [pkgs.python3 pkgs.bash pkgs.coreutils pkgs.jq pkgs.nodejs_26 pkgs.util-linux];
               } ''
                 cp -r ${./.} source
                 chmod -R u+w source
@@ -582,6 +604,7 @@
           go_1_27 # Engine contract (versions.json languages.go.attr)
           cargo # build and validate local Rust tools
           nodejs_26 # run Node contract tests from the canonical repo check
+          jq # test mutable MCP config and checkout status merges
           python314 # Engine contract (versions.json languages.python.attr)
           nix-fast-build # parallel activation evaluation/build for `repo check`
           gnumake # native builds in the maintenance shell

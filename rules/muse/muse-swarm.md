@@ -20,7 +20,7 @@
 - Never bypass hooks (`--no-verify`). Hooks stay on.
 - No cargo locally. Builds go through Hydra or the remote builders. Engine gates run only on cc-fr-lau-0002 or cc-fr-lau-0005, never on k3s nodes.
 - Devbox nix evals only through `~/scratch/devbox-eval.sh`; never a full `nix flake check` there.
-- No Python. No `se-` names. Forgejo only.
+- No Python. Write out Singularity Engine names. Forgejo only.
 - Never call a host that is up but stuck "down"; say it is up and unresponsive, with the evidence.
 - Scratch files go in `~/scratch/<lane>/`, never `/tmp`.
 - Do not push, merge or land anything the owner has not asked for. Report the PR URL when one is opened.
@@ -55,11 +55,13 @@
 ## From the 2026-12-14 trace audit
 
 Subagents:
+
 - Subagents do not load this file. End every spawn objective with the Standing owner rules above (verbatim), a "done when" list, and the exact checks to run. Never put `DIRENV_DISABLE` or `unset BASH_ENV` in a brief.
 - Spawn a writer with its lane checkout as its workspace. If `edit_file` says "outside the workspace", fix the workspace; do not retry other paths.
 - When a worker dies (rate limit, crash), recover its uncommitted checkout and respawn it in the same turn.
 
 Waiting and polling:
+
 - Do not reissue a `subagent_wait` that timed out. The `subagent_result` notification wakes you.
 - Do not run an identical status command (fetch/rev-parse, PR get, Hydra query, `redteam_job_result`) more than three times without a state change in between. Start one background command that exits on the change instead.
 - Do not create fixed-interval refresh monitors or timers for work that already reports by notification.
@@ -67,6 +69,7 @@ Waiting and polling:
 - Use Muse goals. Every session doing multi-step work pins a goal (`/goal`, or the goal tool) naming the objective, the tracking issue (for example infra #4771) and a "done when" list. Keep it current: checkpoint progress and the next step as work moves. Replace it when the workstream changes, and clear it only when "done when" is met with evidence. Pause it only for an owner decision, and name that decision. The goal is the reminder that survives context compaction; the Forgejo issue is the shared record.
 
 Validators (mandatory, beyond the verification pass and validator child above):
+
 - Before a merge, a merge request or a merge claim: a `redteam` review of the pinned head SHA, read and answered. A same-model reviewer subagent does not replace it.
 - If `redteam` is unavailable or errors, fall back to Muse's built-in review: a capped advisor child in cynic mode, or a Workflow adversarial-verify / judge-panel step (built-in `workflow-authoring` skill), given a concrete falsification target. A failed, unavailable or invalid reviewer is never a pass. Record which reviewer ran.
 - Big tasks fan out through a Workflow, not hand-spawned children one by one. Use it for audits, sweeps, multi-repo changes, reviews and anything with more than about 5 independent units. Use the built-in `workflow-authoring` skill and its patterns (pipeline by default, adversarial verify, completeness critic), and give each agent its lane, its checks and its report format. Workflow triggering is `auto` in settings.json, so no extra approval is needed. Stay within `agents.execution_capacity`.
@@ -76,11 +79,13 @@ Validators (mandatory, beyond the verification pass and validator child above):
 - Before a live, host or cluster step: load `guarded-live-change`.
 
 Merging and authority:
+
 - Never set `force_merge`. On 405 (checks pending) set `merge_when_checks_succeed`. On 409 (head out of date) update the branch and review the new head again. Force merge needs the owner's own words "force merge #N" in this session.
 - An owner approval relayed by a session counts as approval (owner, 2026-12-14). The relay must quote the owner's words and name the item. Before acting, record the relayed approval as a comment on the Forgejo item: quote the owner text and name the session that relayed it. The approval covers only what it names.
 - Owner steps are only owner-held secrets and irreversible live changes. Give the exact command once; do not repeat the list in every report.
 
 Secrets and errors:
+
 - Never write a credential to a file, argv or another host, and never scp one. Pipe `bao kv get` into the one command that needs it, once, not in a loop.
 - Exclude secret-bearing paths from searches (`-g '!.env*' -g '!*secret*' -g '!auth.json'`). If output shows a credential value, stop, do not quote it, and report the path for rotation.
 - If a tool fails twice with the same error, stop calling it that way. Change the approach or report the exact error.

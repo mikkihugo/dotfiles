@@ -355,16 +355,13 @@ defect.
       and read only the id field:
 
       ```bash
-      python3 - <<'PY'
-      import json
-      path = '/home/mhugo/.factory/org-managed-settings.cache.json'
-      d = json.load(open(path))
-      ids = {m['id'] for m in d['managedSettings']['customModels']}
-      for i in ('custom:9router-chatgpt-6-2-sol',
-                'custom:9router-chatgpt-6-1-terra',
-                'custom:9router-minimax-m3-1-flash'):
-          print(i, 'OK' if i in ids else 'MISSING')
-      PY
+      jq -r '
+        [.managedSettings.customModels[].id] as $ids
+        | ("custom:9router-chatgpt-6-2-sol",
+           "custom:9router-chatgpt-6-1-terra",
+           "custom:9router-minimax-m3-1-flash") as $id
+        | "\($id) \(if $ids | index($id) then "OK" else "MISSING" end)"
+      ' "$HOME/.factory/org-managed-settings.cache.json"
       ```
 
       All three must print `OK`. A `MISSING` line means the id is not in the
@@ -388,24 +385,18 @@ portability defect. Replace that set; do not extend it.
 - [ ] Commit a source-stamped catalog fixture:
 
       ```bash
-      python3 - <<'PY' > tests/factory_model_catalog.json
-      import json
-      path = '/home/mhugo/.factory/org-managed-settings.cache.json'
-      d = json.load(open(path))
-      ids = sorted(m['id'] for m in d['managedSettings']['customModels'])
-      print(json.dumps({
-          'catalogRevision': d['revision'],
-          'refreshed': '2026-12-10',
-          'ids': ids,
-      }, indent=2))
-      PY
+      jq '{
+        catalogRevision: .revision,
+        refreshed: "2026-12-10",
+        ids: [.managedSettings.customModels[].id] | sort
+      }' "$HOME/.factory/org-managed-settings.cache.json" > tests/factory_model_catalog.json
       ```
 
       The revision and refresh date travel with the ids, so a later reader
       can tell how old the list is.
 - [ ] Change the test to load that fixture, delete the `ALLOWED_MODELS`
-      set, and fail when an id is absent from the fixture. Use `json.load`
-      rather than grepping, and fail closed when the fixture is missing
+      set, and fail when an id is absent from the fixture. Parse the JSON
+      before checking ids, and fail closed when the fixture is missing
       rather than falling back to a default list.
 - [ ] Prove the test now catches the defect. Temporarily set one droid's
       pin to an id that is not in the fixture, run the test, and confirm it

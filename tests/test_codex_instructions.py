@@ -117,8 +117,8 @@ class MergeTest(unittest.TestCase):
 
     def activation_function(self, name):
         source = (ROOT / 'home/modules/agent-instructions.nix').read_text()
-        start = source.index(f'    {name}() {{')
-        end = source.index('\n    }', start) + len('\n    }')
+        start = source.index(f'\n        {name}() {{') + 1
+        end = source.index('\n        }', start) + len('\n        }')
         return source[start:end]
 
     def shell(self, script):

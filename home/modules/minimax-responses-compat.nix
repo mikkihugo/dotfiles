@@ -7,12 +7,16 @@
 }: let
   grok = "${(import ../lib/agent-cli.nix).bin}/grok";
   healthCheck = pkgs.writeShellScript "minimax-responses-compat-health" ''
-    set -eu
+    set -euo pipefail
     unit=minimax-responses-compat.service
     if ! ${pkgs.systemd}/bin/systemctl --user is-active --quiet "$unit"; then
       ${pkgs.systemd}/bin/systemctl --user restart "$unit"
     fi
-    if ! ${toolchain.python}/bin/python3 -c 'import json, urllib.request; r=urllib.request.urlopen("http://127.0.0.1:18787/v1/models-v2", timeout=10); d=json.load(r); assert r.status == 200 and any(x.get("id") == "minimax-m3-responses" for x in d.get("data", []))'; then
+    if ! ${lib.getExe pkgs.curl} --silent --show-error --fail --location --max-time 10 \
+      --write-out '\n%{http_code}\n' http://127.0.0.1:18787/v1/models-v2 |
+      ${lib.getExe pkgs.jq} -es 'length == 2 and .[1] == 200 and
+        (.[0].data | type == "array") and
+        any(.[0].data[]; .id == "minimax-m3-responses")' >/dev/null; then
       ${pkgs.systemd}/bin/systemctl --user restart "$unit"
     fi
     listing="$(${pkgs.bash}/bin/bash -lc '"$HOME/${grok}" leader list 2>&1' || true)"

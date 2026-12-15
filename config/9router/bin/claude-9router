@@ -6,7 +6,7 @@
 #   claude-9router -p "<task>"                 # MiniMax-M4
 #   claude-9router --model haiku -p "<task>"   # MiniMax-M3.1-Flash (fast)
 #   claude-9router --model opus -p "<task>"    # kimi-k3.1-pro
-#   claude-9router --model fable -p "<task>"   # qwen4-max
+#   claude-9router --model fable -p "<task>"   # gpt-6.2-sol
 # A raw 9router combo name works as --model too.
 #
 # The gateway token is read at run time from ~/.config/claude-9router/env
@@ -21,7 +21,7 @@ readonly CLAUDE_9ROUTER_ENV_FILE="${HOME}/.config/claude-9router/env"
 readonly NINE_ROUTER_BASE_URL="http://127.0.0.1:20128"
 readonly DEFAULT_MODEL="MiniMax-M4"
 readonly FAST_MODEL="MiniMax-M3.1-Flash"
-readonly FABLE_MODEL="qwen4-max"
+readonly FABLE_MODEL="gpt-6.2-sol"
 readonly OPUS_MODEL="kimi-k3.1-pro"
 
 if [[ ! -r "${CLAUDE_9ROUTER_ENV_FILE}" ]]; then
@@ -42,5 +42,14 @@ export ANTHROPIC_DEFAULT_OPUS_MODEL="${OPUS_MODEL}"
 export ANTHROPIC_DEFAULT_SONNET_MODEL="${DEFAULT_MODEL}"
 export ANTHROPIC_DEFAULT_HAIKU_MODEL="${FAST_MODEL}"
 export ANTHROPIC_DEFAULT_FABLE_MODEL="${FABLE_MODEL}"
+
+# Claude Code assumes a 1M window for model names it does not know. Compact
+# at the owner's expected ~400k instead (9router lists MiniMax-M4 at 1,000,000
+# and gpt-6.2-sol at 500,000, so 400k fits every alias except the 262,144
+# kimi-k3.1-pro opus route, which compacts earlier on its own limit).
+readonly AUTO_COMPACT_WINDOW_TOKENS=400000
+export CLAUDE_CODE_AUTO_COMPACT_WINDOW="${AUTO_COMPACT_WINDOW_TOKENS}"
+# No telemetry, update or feedback traffic to Anthropic from a gateway session.
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 
 exec claude "$@"

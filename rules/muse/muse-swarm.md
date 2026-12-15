@@ -57,7 +57,8 @@
 Subagents:
 - Subagents do not load this file. End every spawn objective with the Standing owner rules above (verbatim), a "done when" list, and the exact checks to run. Never put `DIRENV_DISABLE` or `unset BASH_ENV` in a brief.
 - Spawn a writer with its lane checkout as its workspace. If `edit_file` says "outside the workspace", fix the workspace; do not retry other paths.
-- When a worker dies (rate limit, crash), recover its uncommitted checkout and respawn it in the same turn.
+- Every writer brief must name the feature-graph node, lane, and verified Coordination v4 claim. Tell the writer to verify that the claim still authorizes the assignment before editing or resuming, and to stop and report if ownership is missing, lost, or unverifiable.
+- When a worker dies (rate limit, crash), verify the Coordination v4 claim before recovering its uncommitted checkout or respawning it. If the claim still authorizes the work, respawn in the same turn with a fresh brief. If ownership is lost or unverifiable, stop, preserve the checkout, and record the blocker on the agent board.
 
 Waiting and polling:
 - Do not reissue a `subagent_wait` that timed out. The `subagent_result` notification wakes you.

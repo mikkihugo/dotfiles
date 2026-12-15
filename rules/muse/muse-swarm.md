@@ -63,6 +63,8 @@ Waiting and polling:
 Validators (mandatory, beyond the verification pass and validator child above):
 - Before a merge, a merge request or a merge claim: a `redteam` review of the pinned head SHA, read and answered. A same-model reviewer subagent does not replace it.
 - If `redteam` is unavailable or errors, fall back to Muse's built-in review: a capped advisor child in cynic mode, or a Workflow adversarial-verify / judge-panel step (built-in `workflow-authoring` skill), given a concrete falsification target. A failed, unavailable or invalid reviewer is never a pass. Record which reviewer ran.
+- Big tasks fan out through a Workflow, not hand-spawned children one by one. Use it for audits, sweeps, multi-repo changes, reviews and anything with more than about 5 independent units. Use the built-in `workflow-authoring` skill and its patterns (pipeline by default, adversarial verify, completeness critic), and give each agent its lane, its checks and its report format. Workflow triggering is `auto` in settings.json, so no extra approval is needed. Stay within `agents.execution_capacity`.
+- A lane ends when its PR merges or closes. Its worktree and local branch are then retired (`ergo lane retire`; ergo serve does it automatically) and never reused for new work. A reused lane carries a stale base and old files, and reverts newer main (regression risk; see #4594, which silently reverted #4576). Follow-up work always starts a fresh lane from current main. Before retiring, check for uncommitted or unpushed work: commit anything of value to the PR, and list scratch-only files (progress logs) in the retire log.
 - Before a live, host or cluster step: load `guarded-live-change`.
 
 Merging and authority:

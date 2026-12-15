@@ -90,10 +90,27 @@ Secrets and errors:
 
 - Pick the model to fit the work. Headless runs on cc-fr-lau-devbox-01 (`codex exec -m …`, `claude-9router --model …`, `muse exec`):
 
+| Model | Role | Price per 1M (in/out) | Relative cost |
+|---|---|---|---|
+| gpt-6-luna | trivial and mechanical steps | $0.10/$0.50 | 1x |
+| gpt-6.1-terra | bulk and scouting | $1/$5 | 10x |
+| gpt-6.2-sol | all real work and plans (DEFAULT) | $2/$10 | 20x |
+| Claude Sonnet 5.5 | Claude-side sol equivalent | $2/$10 | 20x |
+| Claude Opus 5.5 | Claude-side hard-work tier | $4/$20 | 40x |
+| gpt-6.3-astra | peer reviewer: plans and risky PRs only, never implements | $8/$40 | 80x |
+| Claude Fable 5.2 | peer reviewer with astra (Claude-side), never implements | $8/$40 | 80x |
+| Claude Haiku 5.5 | Claude-side luna equivalent | $0.10/$0.50 | 1x |
+
+Prices verified 2026-12-15 on the OpenAI pricing page (standard short-context) and Anthropic API list.
+
 | Work | Model |
 |---|---|
-| bulk, mechanical, search or inventory | codex gpt-6.1-terra (cheapest) or claude-9router haiku/sonnet when its quota allows |
-| investigations, root causes, fixes and PRs | codex gpt-6.2-sol (cheap default) or claude-9router opus (kimi-k3.1-pro) |
-| adversarial validation and final decisions | codex gpt-6.3-astra, run in parallel with sol on the same brief for independent verdicts |
+| trivial, mechanical, high-volume (posting comments/tables, formatting, simple greps/summaries, status checks, renames) | codex gpt-6-luna (fast, cheapest) |
+| bulk, mechanical, search or inventory | codex gpt-6.1-terra or claude-9router haiku/sonnet when its quota allows |
+| investigations, root causes, fixes and PRs; plans | codex gpt-6.2-sol does ALL real work and drafts plans (cheap default), or claude-9router opus (kimi-k3.1-pro) |
+| adversarial validation and final decisions | codex gpt-6.3-astra or Claude Fable (peer reviewers only; never implementers — at most they critique a plan sol drafted) |
 
+- Review tiering: gpt-6.3-astra (or Fable) ONLY for large or risky PRs (security, secrets, data/migrations, ergo/coordination core, fleet-wide operator or host changes, restores). Small or mechanical fixes get a gpt-6.2-sol review, or green CI plus tests. Never astra for tiny fixes.
+- Flow: sol plans → astra/Fable reviews the plan (risky only) → sol executes → sol review by default; astra only for risky PRs.
+- Tiers: luna = trivial, terra = bulk and scouting, sol = real work and plans, astra/Fable = peer reviewers of plans and risky PRs.
 - Never send secrets to any model. Note the model used in the issue or PR comment.

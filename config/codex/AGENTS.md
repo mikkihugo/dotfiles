@@ -162,7 +162,20 @@ and host or cluster changes, after reviewing the delegated work.
 
 ## Subagent model routing
 
-At every `spawn_agent` call, use gpt-6.1-terra by default. Use gpt-6.2-sol at high effort only for hard or architectural work. Never use gpt-6.2-astra.
+| Model | Role | Price per 1M (in/out) | Relative cost |
+|---|---|---|---|
+| gpt-6-luna | trivial and mechanical steps | $0.10/$0.50 | 1x |
+| gpt-6.1-terra | bulk and scouting | $1/$5 | 10x |
+| gpt-6.2-sol | all real work and plans (DEFAULT) | $2/$10 | 20x |
+| Claude Sonnet 5.5 | Claude-side sol equivalent | $2/$10 | 20x |
+| Claude Opus 5.5 | Claude-side hard-work tier | $4/$20 | 40x |
+| gpt-6.3-astra | peer reviewer: plans and risky PRs only, never implements | $8/$40 | 80x |
+| Claude Fable 5.2 | peer reviewer with astra (Claude-side), never implements | $8/$40 | 80x |
+| Claude Haiku 5.5 | Claude-side luna equivalent | $0.10/$0.50 | 1x |
+
+Prices verified 2026-12-15 on the OpenAI pricing page (standard short-context) and Anthropic API list.
+
+Routing at every `spawn_agent` call: gpt-6-luna for trivial/mechanical steps; gpt-6.1-terra for bulk and scouting; gpt-6.2-sol (DEFAULT) for all real work and plans, at high effort for hard or architectural work. gpt-6.3-astra and Claude Fable are peer reviewers ONLY (plans and risky PRs: security, secrets, data/migrations, ergo/coordination core, fleet-wide operator or host changes, restores) — they never implement, and never use gpt-6.2-astra as a coder. Flow: sol plans → astra/Fable reviews the plan (risky only) → sol executes → sol review by default. Small or mechanical fixes get a sol review or green CI plus tests; never astra for tiny fixes.
 
 ## Choosing when to delegate
 

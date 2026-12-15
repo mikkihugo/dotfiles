@@ -164,3 +164,11 @@ Also on PATH (see `nix-dev-tooling` runbook): `nom` (`nb`/`nd`/`ns` aliases), `n
 Hooks are cheap and local (staged files only, no builds, no Nix evaluation, no direnv). A tool that is missing from PATH or too slow under load is skipped with a notice by `scripts/hook-tool.sh`; Hydra (`nix flake check`, `hydra/pr`) is the full gate.
 
 Run manually: `lefthook run pre-commit`
+
+Rust packages use a single root workspace graph generated through the Engine
+crate2nix plugin at evaluation time. The owner chose IFD on 2026-12-03 and
+2026-12-15. Hydra evaluator capacity and warm caches handle evaluation cost.
+Hydra evaluates the flake checks with `allow-import-from-derivation = true`.
+The main Hydra job exposes the generator output for each lock fingerprint. On an authorized
+machine, run `nix flake check --option allow-import-from-derivation true`.
+The graph-lock check validates the generated graph against the root Cargo.lock.

@@ -91,13 +91,9 @@
       flake = false;
     };
 
-    # crate2nix 0.15.0, for Rust crates built from their own Cargo.lock with
-    # the upstream IFD helper (tools.nix `appliedCargoNix`). It is a
-    # source-only input: the flake output `lib.tools` is exactly this file
-    # called with pkgs.callPackage, and importing the source avoids locking
-    # crate2nix's own dev inputs. Nothing is committed as a Cargo.nix.
+    # IFD generation uses the workspace-aware crate2nix revision.
     crate2nix = {
-      url = "github:nix-community/crate2nix/7c33e664668faecf7655fa53861d7a80c9e464a2"; # 0.15.0
+      url = "github:nix-community/crate2nix/f61216b6f48dcc846bf56248ab67ca3f08efcdb7";
       flake = false;
     };
 
@@ -136,6 +132,12 @@
     singularity-engine = {
       url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine?ref=release";
     };
+
+    # Source-only Engine plugin shared by Rust graph consumers.
+    crate2nix-plugin = {
+      url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine.git?ref=agent/singularity-engine/engine-restore-crate2nix-ifd-cc-fr-lau-devbox-01.centralcloud.net-20261215&rev=633524143c4abac45ee968bf60dee36f0c45f24f";
+      flake = false;
+    };
   };
 
   outputs = {
@@ -151,6 +153,7 @@
     flake-utils,
     llm-agents,
     singularity-engine,
+    crate2nix-plugin,
     ...
   }: let
     # Semantic release asserted independently of the nixpkgs source revision.
@@ -171,7 +174,7 @@
     # would replace Home Manager's extended lib and drop lib.hm).
     sourceOverlay = _final: prev: {lib = import ./nix/lib/source-lib.nix prev.lib;};
     specialArgs = {
-      inherit sops-nix llm-agents crate2nix;
+      inherit sops-nix llm-agents;
     };
 
     # Single nixpkgs per system, shared across the outputs below. Re-using
@@ -184,6 +187,36 @@
         inherit system;
         config.allowUnfree = true;
         overlays = [sourceOverlay];
+      };
+
+    # One workspace graph is shared by the bridge and Hydra graph-lock check.
+    boardGraph = system: let
+      pkgs = pkgsFor system;
+      plugin = import (crate2nix-plugin + "/nix/rust/crate2nix-memory-plugin.nix") {
+        inherit pkgs;
+        inherit (pkgs) lib;
+      };
+      src = pkgs.lib.fileset.toSource {
+        root = ./.;
+        fileset = pkgs.lib.fileset.unions [
+          ./Cargo.toml
+          ./Cargo.lock
+          ./home/modules/shared-agent-board
+        ];
+      };
+    in
+      plugin.workspaceGraph {
+        name = "dotfiles";
+        inherit src;
+        crate2nixTools = pkgs.callPackage "${crate2nix}/tools.nix" {};
+        graphArgs.defaultCrateOverrides =
+          pkgs.defaultCrateOverrides
+          // {
+            # rmcp uses Cargo's crate name during compilation.
+            rmcp = _attrs: {
+              preConfigure = "export CARGO_CRATE_NAME=rmcp";
+            };
+          };
       };
 
     # Add a host only once it can substitute the Engine Hydra job
@@ -279,6 +312,7 @@
               path = singularity-engine + "/fabrics/tools/services/purpose-tool/skills";
               name = "purpose-tool-skills";
             };
+            boardBridge = (boardGraph sys).workspaceMembers."board-rmcp-bridge".build;
             inherit hostname toolchain;
           };
         modules = [
@@ -348,6 +382,8 @@
       # activation closure into the binary cache so repo-check can substitute.
       hydraJobs = lib.genAttrs ["x86_64-linux"] (system: {
         checks = checks.${system};
+        # Hydra publishes the generator output for every main lock fingerprint.
+        crate2nix-graph = (boardGraph system).generatedCargoNix;
         homeConfigurations-cc-se-sto-devbox-01-activationPackage =
           homeConfigurations."cc-se-sto-devbox-01".activationPackage;
         homeConfigurations-cc-fr-lau-devbox-01-activationPackage =
@@ -375,6 +411,11 @@
           pkgs = pkgsFor sys;
         in
           {
+            crate2nix-graph-lock = import (crate2nix-plugin + "/nix/crate2nix/check-ifd-graph-lock.nix") {
+              inherit pkgs;
+              inherit (boardGraph sys) generatedCargoNix;
+              cargoLock = ./Cargo.lock;
+            };
             tmux-configuration = (mkHome sys "").tmuxConfigurationCheck;
             home-warnings = let
               homes = lib.filterAttrs (_: home: home.pkgs.stdenv.hostPlatform.system == sys) homeConfigurations;

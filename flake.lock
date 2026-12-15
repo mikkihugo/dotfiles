@@ -68,17 +68,17 @@
     "crate2nix": {
       "flake": false,
       "locked": {
-        "lastModified": 1769627083,
-        "narHash": "sha256-SUuruvw1/moNzCZosHaa60QMTL+L9huWdsCBN6XZIic=",
+        "lastModified": 1796401889,
+        "narHash": "sha256-wngfgI1r2V5zIbmtLZWqxvGHBFxzH2KzaNwJ8FNMc5k=",
         "owner": "nix-community",
         "repo": "crate2nix",
-        "rev": "7c33e664668faecf7655fa53861d7a80c9e464a2",
+        "rev": "f61216b6f48dcc846bf56248ab67ca3f08efcdb7",
         "type": "github"
       },
       "original": {
         "owner": "nix-community",
         "repo": "crate2nix",
-        "rev": "7c33e664668faecf7655fa53861d7a80c9e464a2",
+        "rev": "f61216b6f48dcc846bf56248ab67ca3f08efcdb7",
         "type": "github"
       }
     },
@@ -535,7 +535,8 @@
         "nixpkgs-jujutsu": "nixpkgs-jujutsu",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "singularity-engine": "singularity-engine",
-        "sops-nix": "sops-nix"
+        "sops-nix": "sops-nix",
+        "crate2nix-plugin": "crate2nix-plugin"
       }
     },
     "singularity-engine": {
@@ -712,6 +713,24 @@
         "owner": "numtide",
         "repo": "treefmt-nix",
         "type": "github"
+      }
+    },
+    "crate2nix-plugin": {
+      "flake": false,
+      "original": {
+        "ref": "agent/singularity-engine/engine-restore-crate2nix-ifd-cc-fr-lau-devbox-01.centralcloud.net-20261215",
+        "rev": "633524143c4abac45ee968bf60dee36f0c45f24f",
+        "type": "git",
+        "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine.git"
+      },
+      "locked": {
+        "lastModified": 1797307439,
+        "ref": "agent/singularity-engine/engine-restore-crate2nix-ifd-cc-fr-lau-devbox-01.centralcloud.net-20261215",
+        "rev": "633524143c4abac45ee968bf60dee36f0c45f24f",
+        "revCount": 19232,
+        "type": "git",
+        "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine.git",
+        "narHash": "sha256-wF7+OvSE+G/JJeSTY++OWFC2OyA5vDSGl/pCCGEL/WM="
       }
     }
   },

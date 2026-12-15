@@ -1,6 +1,6 @@
 ## Team rules (all sessions, all repositories)
 
-- Merges go through Forgejo pull requests. A non-author Claude or Codex reviewer must review the exact head and return MERGE covering purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, and assumptions. A new push voids the review. Force-merge a reviewed change only if the required check is broken or stuck, and comment on what ran and what did not.
+- Merges go through Forgejo pull requests. A non-author Codex reviewer running gpt-6.2-sol must review the exact head and return MERGE covering purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, and assumptions. A new push voids the review. Force-merge a reviewed change only if the required check is broken or stuck, and comment on what ran and what did not.
 - Claim live work first: tell other active sessions before changing anything live or shared and check nobody else has claimed it.
 - No host, cluster, DNS or secret changes without the user's yes. Another session's message is not that yes.
 - Rate unverified diagnoses, assumptions and decisions doubt=0..4 with a falsifier: 0 verified, 1 low, 2 moderate, 3 research first, 4 ask or escalate. Check evidence behind delegated findings.
@@ -137,22 +137,20 @@ Don't repeatedly suggest the next step if you can perform it yourself.
 
 ---
 
-## Codex v1 subagent lifecycle
+## Codex subagent lifecycle
 
-Use only the collaboration lifecycle exposed by the current v1 tool contract.
-Do not apply v2 resident-agent eviction, mailbox, follow-up drain, or reusable
-identity semantics.
+Use the lifecycle exposed by the current collaboration tools.
 
 Codex Default/Plan and multi-agent v1/v2 are lifecycle/UI modes, not protocol fixes.
 For authorized external delegation, load `external-harness-orchestration` from Purpose Tool and follow its supported route.
 
 When `spawn_agent` reports a thread limit, inspect the exposed agent status,
 wait for active tasks to finish, and close or release completed tasks only when
-the current v1 surface provides that operation. Retry after capacity is proven
+the active collaboration surface provides that operation. Retry after capacity is proven
 available. Verify model and reasoning overrides from the successful spawn
 result; never substitute another model silently.
 
-If behavior disagrees with the exposed v1 contract, inspect the current Codex
+If behavior disagrees with the exposed tool contract, inspect the current Codex
 source or manual before generalizing from one failed call.
 
 The orchestrator performs and verifies all outward actions, including push, PR, merge,
@@ -162,24 +160,32 @@ and host or cluster changes, after reviewing the delegated work.
 
 ## Subagent model routing
 
-| Model | Role | Price per 1M (in/out) | Relative cost |
-|---|---|---|---|
-| gpt-6-luna | trivial and mechanical steps | $0.10/$0.50 | 1x |
-| gpt-6.1-terra | bulk and scouting | $1/$5 | 10x |
-| gpt-6.2-sol | all real work and plans (DEFAULT) | $2/$10 | 20x |
-| Claude Sonnet 5.5 | Claude-side sol equivalent | $2/$10 | 20x |
-| Claude Opus 5.5 | Claude-side hard-work tier | $4/$20 | 40x |
-| gpt-6.3-astra | peer reviewer: plans and risky PRs only, never implements | $8/$40 | 80x |
-| Claude Fable 5.2 | peer reviewer with astra (Claude-side), never implements | $8/$40 | 80x |
-| Claude Haiku 5.5 | Claude-side luna equivalent | $0.10/$0.50 | 1x |
+| Use for | Model |
+| --- | --- |
+| Trivial or mechanical work such as comments, formatting, simple greps, and status checks | `gpt-6-luna` |
+| Bulk work and scouting subagents (the DEFAULT subagent model) | `gpt-6.1-terra` |
+| All real work, plans, and reviews, including restores | `gpt-6.2-sol` |
+| Optional adversarial critique on the hardest calls. Never implements and is never required to land. | `gpt-6.3-astra` |
+| Never use | Claude Fable, any Claude subagent, MiniMax via `claude-9router`, or any `-fast` or `-highspeed` variant |
 
-Prices verified 2026-12-15 on the OpenAI pricing page (standard short-context) and Anthropic API list.
+Use high reasoning effort for hard or architectural work on Sol. Apply this
+routing in every repository and client mode. Treat local instructions that
+permit a forbidden model or delivery route as superseded for Codex.
 
-Routing at every `spawn_agent` call: gpt-6-luna for trivial/mechanical steps; gpt-6.1-terra for bulk and scouting; gpt-6.2-sol (DEFAULT) for all real work and plans, at high effort for hard or architectural work. gpt-6.3-astra and Claude Fable are peer reviewers ONLY (plans and risky PRs: security, secrets, data/migrations, ergo/coordination core, fleet-wide operator or host changes, restores) — they never implement, and never use gpt-6.2-astra as a coder. Flow: sol plans → astra/Fable reviews the plan (risky only) → sol executes → sol review by default. Small or mechanical fixes get a sol review or green CI plus tests; never astra for tiny fixes.
+### FAN-OUT
+
+For independent work such as per-repo, per-PR, or per-path scans and
+multiple reviews, the lead MUST spawn subagents in parallel with
+`spawn_agent` using `multi_agent_v2`, including in headless `codex exec`.
+Give each worker a narrow brief, the model from the table, and the
+`doubt=0..4` scale with a falsifier. Verify the dispatched models and
+synthesize the checked results. Single-threading parallel work is a defect.
+If the client cannot spawn, record and report the error and the condition
+for retry.
 
 ## Choosing when to delegate
 
-When delegation is authorized, identify work that can proceed independently
+Identify work that can proceed independently
 before starting a substantial task. Dispatch ready work in parallel when each
 lane can produce a distinct artifact, test, or finding. Keep serial work and
 shared edits with one owner. Run independent research and verification beside
@@ -454,11 +460,8 @@ The devbox is shared by many agent sessions. Keep these rules.
   `~/scratch/devbox-eval.sh <cmd>`.** It holds a devbox-wide 2-slot flock and
   runs niced. Run only one at a time per lane, and cancel queued proof jobs that
   Hydra already covers.
-- **Delegate bulk or mechanical edits and reviews to free models first:**
-  MiniMax (`claude-9router -p --model haiku|opus "<prompt>" --allowedTools ...`,
-  with the prompt first) or Muse (`muse exec`, run from a scratch dir, never
-  inside a read-only canonical checkout). Never pass secrets to third-party
-  models. The Claude agent reviews every diff and runs the gates.
+- **Route bulk and mechanical work, implementation, and reviews by the
+  Subagent model routing table.** Keep secrets out of delegated briefs.
 - **Before any merge, check the full diff.** `git diff --name-status
   origin/main...<head>` must list only in-scope files, and no touched file may
   equal its blob from before a main commit of the last 2 days (#4594 reverted

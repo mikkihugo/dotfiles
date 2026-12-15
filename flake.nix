@@ -130,9 +130,11 @@
     # derivation, built once in Engine, and installed by Home Manager as
     # `~/.local/bin/ergo` with no launcher in between. Do NOT use this input
     # for anything else —
-    # evaluation cost and lock churn stay bounded to the operator.
+    # evaluation cost and lock churn stay bounded to the operator. Follows
+    # Engine's `release` ref (Engine pins its release there), so a lock
+    # refresh takes the latest ergo.
     singularity-engine = {
-      url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine";
+      url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine?ref=release";
     };
   };
 

@@ -1,0 +1,46 @@
+{
+  "nodes": {
+    "ninerouter": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1797288976,
+        "narHash": "sha256-lxiZ3UfjWO3TyoS8StGir0ftqp35tONp9YUWpPqJTK0=",
+        "owner": "mikkihugo",
+        "repo": "9router",
+        "rev": "04e01f51dff1d0c462feacf4a7ee30383f377029",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mikkihugo",
+        "repo": "9router",
+        "rev": "04e01f51dff1d0c462feacf4a7ee30383f377029",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1796208495,
+        "narHash": "sha256-G8xrdE/SekvMGFcFUBT6yRhWtfuewfq9tCb70HiSy3k=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ddb397fda8b255035d717e1d2b9170f57a8edfc7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ddb397fda8b255035d717e1d2b9170f57a8edfc7",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "ninerouter": "ninerouter"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

@@ -604,6 +604,8 @@ Do not edit manually. Refresh with `install_skills`.
 
 ## Judge, queue and load rules
 
+These rules override earlier allowances for merging without review, local Nix evaluation, and agent use of `ergo vcs`.
+
 - Every PR requires an independent judge. Append `judge <repo>#<n> <sha>` to `~/scratch/rejudge.txt` until the `ergo serve` review role is available via webhook. Never self-approve. Merge only with a `MERGE` review on the exact head. Force waives only a stuck `hydra/pr`.
 - Post verdicts as PR reviews using `centralcloud-review` (token `kv/forgejo/centralcloud-review`). Never post verdicts as `cli-mhugo` or admin.
 - Start blocker fixes immediately (compile errors, red checks, sync, land or rollout breakage). Route research, scouts and plans through `~/scratch/queue.tsv` (load < 40, ≤ 6 workers).

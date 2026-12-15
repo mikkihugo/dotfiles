@@ -719,18 +719,18 @@
       "flake": false,
       "original": {
         "ref": "agent/singularity-engine/engine-restore-crate2nix-ifd-cc-fr-lau-devbox-01.centralcloud.net-20261215",
-        "rev": "633524143c4abac45ee968bf60dee36f0c45f24f",
+        "rev": "9665d092fd377e90fc8ad144a389e51b00905a15",
         "type": "git",
         "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine.git"
       },
       "locked": {
-        "lastModified": 1797307439,
+        "lastModified": 1797307994,
         "ref": "agent/singularity-engine/engine-restore-crate2nix-ifd-cc-fr-lau-devbox-01.centralcloud.net-20261215",
-        "rev": "633524143c4abac45ee968bf60dee36f0c45f24f",
-        "revCount": 19232,
+        "rev": "9665d092fd377e90fc8ad144a389e51b00905a15",
+        "revCount": 19233,
         "type": "git",
         "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine.git",
-        "narHash": "sha256-wF7+OvSE+G/JJeSTY++OWFC2OyA5vDSGl/pCCGEL/WM="
+        "narHash": "sha256-Eu+BOIPbSHxnqo1YsVGykSsYnou15xQdF9OzXBvphaQ="
       }
     }
   },

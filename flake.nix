@@ -135,7 +135,7 @@
 
     # Source-only Engine plugin shared by Rust graph consumers.
     crate2nix-plugin = {
-      url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine.git?ref=agent/singularity-engine/engine-restore-crate2nix-ifd-cc-fr-lau-devbox-01.centralcloud.net-20261215&rev=633524143c4abac45ee968bf60dee36f0c45f24f";
+      url = "git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine.git?ref=agent/singularity-engine/engine-restore-crate2nix-ifd-cc-fr-lau-devbox-01.centralcloud.net-20261215&rev=9665d092fd377e90fc8ad144a389e51b00905a15";
       flake = false;
     };
   };

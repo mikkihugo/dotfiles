@@ -558,13 +558,14 @@
       "locked": {
         "lastModified": 1797213226,
         "narHash": "sha256-R8TX8lRsuQmJwJb2Xy2kUGDz/5Zzp+oJ3zTl1SaGccE=",
-        "ref": "refs/heads/main",
+        "ref": "release",
         "rev": "15e1caa26836c7fb5547b87967317f38c5719675",
         "revCount": 19231,
         "type": "git",
         "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine"
       },
       "original": {
+        "ref": "release",
         "type": "git",
         "url": "ssh://git@git.centralcloud.net:2222/singularity/singularity-engine"
       }

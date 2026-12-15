@@ -239,6 +239,12 @@ Load `repair-learning` when turning a verified repair into reusable agent
 guidance, reviewing a candidate repair lesson, or evaluating repair recall.
 Use the task's normal workflow for ordinary debugging and one-off summaries.
 
+## Repository worktrees
+
+Create new task lanes with `ergo lane create` from the target repository.
+Each checkout belongs under that repository's `.worktrees/<lane>` directory.
+Use `ergo lane inspect <lane>` to find an existing registered checkout.
+
 ## Nix entrypoint precedence
 
 For whitelisted `/home/mhugo/code/`, `/srv/infra/`, `/home/mhugo/vendors/`, and

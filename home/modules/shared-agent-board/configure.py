@@ -61,7 +61,7 @@ def merged_hooks(path, client, cursor=False):
             if entry not in handlers:
                 handlers.append(entry)
         else:
-            entry = {"type": "command", "command": command, "timeout": 5}
+            entry = {"type": "command", "command": command, "timeout": 15}
             groups = hooks.setdefault(event, [])
             if not any(item.get("command") == command
                        for group in groups for item in group["hooks"]):

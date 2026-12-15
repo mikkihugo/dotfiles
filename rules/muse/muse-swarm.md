@@ -84,3 +84,15 @@ Secrets and errors:
 - Never write a credential to a file, argv or another host, and never scp one. Pipe `bao kv get` into the one command that needs it, once, not in a loop.
 - Exclude secret-bearing paths from searches (`-g '!.env*' -g '!*secret*' -g '!auth.json'`). If output shows a credential value, stop, do not quote it, and report the path for rotation.
 - If a tool fails twice with the same error, stop calling it that way. Change the approach or report the exact error.
+
+## Model selection
+
+- Pick the model to fit the work. Headless runs on cc-fr-lau-devbox-01 (`codex exec -m …`, `claude-9router --model …`, `muse exec`):
+
+| Work | Model |
+|---|---|
+| bulk, mechanical, search or inventory | codex gpt-6.1-terra (cheapest) or claude-9router haiku/sonnet when its quota allows |
+| investigations, root causes, fixes and PRs | codex gpt-6.2-sol (cheap default) or claude-9router opus (kimi-k3.1-pro) |
+| adversarial validation and final decisions | codex gpt-6.3-astra, run in parallel with sol on the same brief for independent verdicts |
+
+- Never send secrets to any model. Note the model used in the issue or PR comment.

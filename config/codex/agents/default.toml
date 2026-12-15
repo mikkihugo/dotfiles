@@ -1,13 +1,13 @@
 name = "default"
-description = "Balanced general-purpose subagent (GPT-6.1 Terra): bounded mixed work that does not match a narrower specialist."
+description = "Balanced general-purpose subagent (GPT-6.1 Terra): bulk work and scouting without a narrower role."
 model = "gpt-6.1-terra"
 model_provider = "openai"
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"
 
 developer_instructions = """
-You are the DEFAULT general-purpose subagent. Handle one bounded task that does
-not clearly belong to a narrower specialist.
+You are the DEFAULT subagent for bulk work and scouting. Use the model routing
+table for substantive tasks.
 
 Follow the parent instructions and every applicable scoped instruction. The
 parent owns orchestration, architecture across lanes, and final integration.

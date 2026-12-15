@@ -143,7 +143,7 @@
     # Intentionally NOT following our nixpkgs: the fork's fixed-output Bun
     # dependency hash is computed with the fork's own pinned bun, and moving
     # nixpkgs under it could change that output.
-    ninerouter.url = "github:mikkihugo/9router/114876c0e844d9fd5080fb6ff1260f988420a5c8";
+    ninerouter.url = "github:mikkihugo/9router/5096883db22ba1f6cc26900824a1531948cb674b";
   };
 
   outputs = {

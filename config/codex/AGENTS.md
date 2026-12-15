@@ -601,3 +601,11 @@ Do not edit manually. Refresh with `install_skills`.
 <!-- END purpose-tool skills -->
 <!-- prettier-ignore-end -->
 <!-- markdownlint-enable -->
+
+## Judge, queue and load rules
+
+- Every PR requires an independent judge. Append `judge <repo>#<n> <sha>` to `~/scratch/rejudge.txt` until the `ergo serve` review role is available via webhook. Never self-approve. Merge only with a `MERGE` review on the exact head. Force waives only a stuck `hydra/pr`.
+- Post verdicts as PR reviews using `centralcloud-review` (token `kv/forgejo/centralcloud-review`). Never post verdicts as `cli-mhugo` or admin.
+- Start blocker fixes immediately (compile errors, red checks, sync, land or rollout breakage). Route research, scouts and plans through `~/scratch/queue.tsv` (load < 40, ≤ 6 workers).
+- Use Hydra ad-hoc for builds and checks. No local Cargo, no local Nix evaluation, and no repo-wide `du` or `find`. Cap Codex at about eight workers on `cc-fr-lau-devbox-01.centralcloud.net`.
+- Agents must never use `ergo vcs`.

@@ -114,3 +114,11 @@ Prices verified 2026-12-15 on the OpenAI pricing page (standard short-context) a
 - Flow: sol plans → astra/Fable reviews the plan (risky only) → sol executes → sol review by default; astra only for risky PRs.
 - Tiers: luna = trivial, terra = bulk and scouting, sol = real work and plans, astra/Fable = peer reviewers of plans and risky PRs.
 - Never send secrets to any model. Note the model used in the issue or PR comment.
+
+## Judge, queue and load rules
+
+- Every PR requires an independent judge. Append `judge <repo>#<n> <sha>` to `~/scratch/rejudge.txt` until the `ergo serve` review role is available via webhook. Never self-approve. Merge only with a `MERGE` review on the exact head. Force waives only a stuck `hydra/pr`.
+- Post verdicts as PR reviews using `centralcloud-review` (token `kv/forgejo/centralcloud-review`). Never post verdicts as `cli-mhugo` or admin.
+- Start blocker fixes immediately (compile errors, red checks, sync, land or rollout breakage). Route research, scouts and plans through `~/scratch/queue.tsv` (load < 40, ≤ 6 workers).
+- Use Hydra ad-hoc for builds and checks. No local Cargo, no local Nix evaluation, and no repo-wide `du` or `find`. Cap Codex at about eight workers on `cc-fr-lau-devbox-01.centralcloud.net`.
+- Agents must never use `ergo vcs`.

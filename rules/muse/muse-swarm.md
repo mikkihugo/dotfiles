@@ -43,6 +43,11 @@
 - A broken direnv is a defect to fix. After using the escape hatch, find the cause (`direnv status`, the exact load error, an unallowed `.envrc`, a missing flake input or builder) and fix it in the owning repository through an `ergo` lane and PR, or report the exact cause and what is needed if it is outside your scope.
 - If a tool or the environment itself fails even with direnv (for example a missing sandbox helper such as bwrap), stop and report the exact error instead of retrying with more things disabled.
 
+## Waiting and finishing
+
+- Never poll a check on a short timer. To wait on hydra/pr or another check, set Forgejo auto-merge on the PR (`merge_when_checks_succeed: true` on the pinned head, after review), or rely on the event wake-up, then move straight to the next roadmap item. A fallback check is allowed at most every 30 minutes. Don't send "nothing actionable, staying idle" messages: if there is nothing to report, say nothing. Never keep a scheduled task whose only job is to re-check a pending status.
+- Finish work, don't move it around. A triage or cleanup result is a merged PR, a salvage folded into an EXISTING open PR, or a deleted ref with a recorded reason. Open a new lane only for a LAND verdict with no existing PR. Don't re-archive, re-list or re-split work that is already tracked.
+
 ## Delegation to free models
 
 - Bulk or mechanical edits and reviews may be delegated to MiniMax (`claude-9router -p --model haiku|opus "<prompt>" --allowedTools ...`, with the prompt first) or to another Muse. Never pass secrets to third-party models. Claude reviews every diff and runs the gates.

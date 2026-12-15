@@ -1,5 +1,11 @@
 # ADR-006 — Agent direnv evaluation queue
 
+**Updated 2026-12-15:** The historical evalgate preservation scope below is
+superseded by the owner's migration to the shared go2nix plugin and patched
+Nix 2.36 toolchain. The queue decision remains in effect. The migration is
+tracked by [Engine #2164](https://git.centralcloud.net/singularity/singularity-engine/issues/2164)
+and [Infra #4802](https://git.centralcloud.net/centralcloud/infra/issues/4802).
+
 Status: Accepted design, rollout pending. The operator selected variant A and
 approved the shell-entry exception on 2026-12-01. Infra owns the evaluator and
 the exception deadline of 2027-03-01. Dotfiles owns how an agent enters it.

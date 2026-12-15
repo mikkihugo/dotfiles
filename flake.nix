@@ -42,6 +42,7 @@
   };
 
   inputs = {
+    nix-toolchain.url = "git+ssh://git@git.centralcloud.net:2222/centralcloud/infra.git?dir=toolchains/nix&ref=agent/infra/infra-nix-language-packaging-cc-fr-lau-devbox-01.centralcloud.net-20261215&rev=1dd279f3a1297345292c53776bca72c2bcd31b8a";
     # Main nixpkgs for every home configuration: an exact nixos-26.11 rev
     # (no branch float, reproducible lock). It is no longer the same rev as
     # Engine's toolchain pin (nix/toolchains/versions.json `nixpkgs_rev`,
@@ -139,6 +140,7 @@
   };
 
   outputs = {
+    nix-toolchain,
     nixpkgs,
     nixpkgs-go,
     nixpkgs-engine-rust,
@@ -173,6 +175,16 @@
     specialArgs = {
       inherit sops-nix llm-agents crate2nix;
     };
+
+    evalgateFor = system:
+      (nix-toolchain.lib.forSystem system).goEnv.buildGoApplication {
+        pname = "evalgate";
+        version = "0.1.0";
+        src = ./tools/evalgate;
+        goLock = ./tools/evalgate/go2nix.toml;
+        ldflags = ["-s" "-w"];
+        meta.mainProgram = "evalgate";
+      };
 
     # Single nixpkgs per system, shared across the outputs below. Re-using
     # this binding instead of re-importing inside the `formatter` and
@@ -267,6 +279,7 @@
           specialArgs
           // {
             targetSystem = sys;
+            evalgate = evalgateFor sys;
             ergo = singularity-engine.packages.${sys}.ergo;
             purposeTool =
               if builtins.elem hostname purposeToolHosts
@@ -376,6 +389,28 @@
         in
           {
             tmux-configuration = (mkHome sys "").tmuxConfigurationCheck;
+            evalgate = pkgs.runCommand "evalgate-smoke" {} ''
+              gate=${lib.getExe (evalgateFor sys)}
+              lock="$TMPDIR/evalgate.lock"
+              "$gate" -lock "$lock" run -- sh -c 'exit 42' || status=$?
+              test "''${status:-0}" -eq 42
+              "$gate" -lock "$lock" run -- sleep 30 &
+              holder=$!
+              trap 'kill "$holder" 2>/dev/null || true' EXIT
+              for attempt in $(seq 1 100); do
+                test -f "$lock.holder.json" && break
+                sleep 0.1
+              done
+              test -f "$lock.holder.json"
+              status=0
+              "$gate" -lock "$lock" -wait 1s run -- true 2>timeout.log || status=$?
+              test "$status" -eq 75
+              grep -q 'holder_pid=' timeout.log
+              kill "$holder"
+              wait "$holder" || true
+              "$gate" -lock "$lock" -wait 2s run -- true
+              touch "$out"
+            '';
             home-warnings = let
               homes = lib.filterAttrs (_: home: home.pkgs.stdenv.hostPlatform.system == sys) homeConfigurations;
               warnings = lib.concatLists (lib.mapAttrsToList (name: home:
@@ -566,6 +601,7 @@
       # the profiles. `nix run path:.#home-manager -- switch ...` therefore
       # cannot drift to a mutable Home Manager branch.
       packages = {
+        evalgate = evalgateFor sys;
         home-manager = home-manager.packages.${sys}.home-manager;
 
         # Engine's repository operator `ergo`, re-exported as-is under the

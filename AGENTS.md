@@ -72,6 +72,18 @@ configurations for that system. `checks.x86_64-linux.session-path` checks
 the cc-fr-lau-devbox-01 session PATH entries and the deliberate Kimi exclusion.
 Both consume evaluated configuration values without building an activation package.
 
+## Nix language packaging
+
+The 2026-12-03 and 2026-12-15 owner decisions establish the shared packaging
+target. Go uses the go2nix evaluator plugin and its single Infra toolchain
+definition. Rust uses one IFD-generated crate2nix graph per repository through
+Engine's `nix/rust/crate2nix-memory-plugin.nix`, with a graph-lock check.
+Every evaluator and daemon uses the same patched Nix 2.36 build, with Infra's
+`hosts/_shared/nix-version.nix` setting the fleet host policy. The dotfiles
+bridge migration is tracked by [dotfiles #218](https://git.centralcloud.net/mhugo/dotfiles/pulls/218).
+The cross-repository work is tracked by [Engine #2164](https://git.centralcloud.net/singularity/singularity-engine/issues/2164)
+and [Infra #4802](https://git.centralcloud.net/centralcloud/infra/issues/4802).
+
 ## Agent memory
 
 Coding clients do not keep their own memory. Durable agent memory lives in the

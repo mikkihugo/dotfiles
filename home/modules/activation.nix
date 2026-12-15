@@ -15,9 +15,8 @@
   inherit (toolchain) pythonWithYaml;
   pythonWithMcp = pkgs.python3.withPackages (ps: [ps.pyyaml ps.tomlkit]);
   onBoardHost = hostname == "cc-fr-lau-devbox-01";
-  # The bridge is built straight from the committed Cargo.lock. crate2nix IFD
-  # would need allow-import-from-derivation, which `nix flake check` disables
-  # while it evaluates the flake, so the gate could never run.
+  # This bridge currently builds from Cargo.lock. Draft dotfiles #218 moves it
+  # to the owner-directed crate2nix IFD graph through Engine's shared plugin.
   boardBridge = pkgs.rustPlatform.buildRustPackage {
     pname = "board-rmcp-bridge";
     version = "0.1.0";

@@ -1,1 +1,3 @@
-{}
+{evalgate, ...}: {
+  home.packages = [evalgate];
+}

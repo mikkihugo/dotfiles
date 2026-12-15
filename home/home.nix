@@ -40,6 +40,7 @@ in {
     ./modules/machine-role.nix
     ./modules/activation.nix
     ./modules/packages.nix
+    ./modules/evalgate.nix
     ./modules/ast-grep.nix
     ./modules/repository-operator.nix
     ./modules/ergo-serve.nix

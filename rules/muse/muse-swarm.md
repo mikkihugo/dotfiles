@@ -43,7 +43,9 @@ FALSIFIER: a gated act whose transcript lacks load results, verification output 
 
 ## ergo (repository operator) — applies to every enrolled repo, including ~/.dotfiles
 
-- All VCS and forge work goes through `ergo`; no raw `git commit/push/rebase/branch` and no ad hoc worktrees. Run it from an enrolled checkout (one with `.purpose/repository-operator-target.v1.json`).
+- All VCS and forge work goes through `ergo`; no raw `git commit/push/rebase/branch` and no ad hoc worktrees.
+- Backend direction (owner 2026-12-16): the large Bash backend (`tools/repository-operator/lib/vcs.sh`) is being retired via Rust native completion (parity harness `tests/rust_bash_parity.rs`); do not add new Bash backend code. `just` is being removed; ergo absorbs its role (ergo just-support delegation only where it exists today) — do not add new just recipes.
+- CI direction (owner 2026-12-16): do not repair the Forgejo self-hosted runner pool; move jobs to Hydra instead. New CI work targets Hydra jobsets/status posting, not runner labels. Run it from an enrolled checkout (one with `.purpose/repository-operator-target.v1.json`).
 - Start work with `ergo lane create --objective "<why>" <name> [revision]` (add `--scope` for task admission; it fails without `--objective`). `ergo fix` exists only once Engine #2071 lands; check `ergo --help` first.
 - Read state: `ergo status`, `ergo diff`, `ergo log`, `ergo show`, `ergo lane current`, `ergo bookmarks`.
 - Publish a lane: `ergo land -m "<commit message>"` sets the description and publishes through the gated integrate pipeline. Async queue: `ergo land async`, `ergo land status`.
@@ -133,9 +135,14 @@ Prices verified 2026-12-15 on the OpenAI pricing page (standard short-context) a
 - Tiers: luna = trivial, terra = bulk and scouting, sol = real work and plans, astra/Fable = peer reviewers of plans and risky PRs.
 - Never send secrets to any model. Note the model used in the issue or PR comment.
 
-## Wakeup predicates (proven, not hoped)
+## Timers and wakeups (consolidated)
 
-- A background command, Monitor loop, or scheduler tick counts as armed ONLY after its probe is run once in-turn and observed to return the live state in the expected shape (real HTTP status/body, real socket reply, real file). An untested probe is not a wakeup. If the probe errors (404, no credential, connection refused), the wakeup does not exist: say plainly "no wake path exists for X because the probe returns Y" and either fix the probe (authenticated path via the MCP tools you actually have, e.g. Forgejo pull and job-status tools) or fall back to the 30-minute manual check named by the Waiting rules.
-- Never emit placeholder silence. If a refresh instruction says "say nothing when nothing changed", do not output marker text such as `${empty}` or any substitute: make no changes and end the turn with no user-visible text if the harness allows it; if it renders a placeholder anyway, that is a harness defect to report once, not repeat per wake.
-- A timer wake that finds no delivered state change does no new status fetch (per item 3 above). The 30-minute fallback is the only permitted status re-check, and it uses the proven probe from bullet 1, run at most once per fallback.
-- Proven-dead example (2026-12-16, balanced-pyxis): a Monitor loop curling the Forgejo combined-status endpoint unauthenticated returned HTTP 404 with no token variable present, so it could never observe the PR state it claimed to watch. Test the probe; then arm.
+This section governs lines 33, 63-65, 81-84 above. Where wording overlaps, this section is the operative one.
+
+- Two timers, two jobs, never merged. The 5-minute idle wake processes delivered results (subagent/monitor/background completions, session messages) and claim-validity only, with NO status fetch. The 30-minute fallback runs ONE proven probe for a named pending gate, and nothing else. A wake is not a licence to refresh PR or check status.
+- A probe counts as armed ONLY after one in-turn live test returns the expected shape (real HTTP status/body, real socket reply, real CLI JSON, exit code read unpiped). An erroring probe (404, no credential, connection refused) means no wakeup exists: say plainly "no wake path exists for X because the probe returns Y", then fix the probe (authenticated CLI such as `ergo pr status <n>` from the lane, or the Forgejo MCP tools) or use the 30-minute fallback. Never claim an untested probe as armed.
+- On a wake with nothing delivered: make no changes and emit no user-visible text. Never output placeholder markers (for example `${empty}`); if the harness renders one anyway, report it once as a harness defect, not per wake.
+- Name each blocker once per blocker, not per wake. "Stay idle" means the wake is armed and the turn stops. Never sleep, poll, or re-fetch inside a turn to fake waiting.
+- Monitor timeout is not completion. On timeout, re-arm in the same turn with a retested probe, or declare no wake path. Persistent monitors are for session-lifetime watches only; never Monitor for one-shot completion.
+- Status-only scheduled tasks are forbidden. Pending checks ride the two timers above or the Forgejo event wake (`merge_when_checks_succeed` on the pinned head after review). Do not send "nothing actionable, staying idle" messages.
+- Falsifier record (2026-12-16, balanced-pyxis): an unauthenticated-curl Monitor returned HTTP 404 forever and could never observe the PR state it claimed to watch; the proven replacement was `ergo pr status 2287` from the lane (real JSON, exit 0). Test the probe; then arm.

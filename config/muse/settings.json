@@ -65,5 +65,29 @@
       "type": "streamable-http",
       "url": "http://mcp-gateway.svc/mcp"
     }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/muse/rules/muse-swarm.md\"; if [ -r \"$f\" ]; then printf 'muse-swarm sha256:%s\\n' \"$(sha256sum \"$f\" | cut -d' ' -f1)\"; cat \"$f\"; else printf 'muse-swarm missing: %s unreadable, swarm rules NOT injected (fail-open)\\n' \"$f\"; fi",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/muse/rules/muse-swarm.md\"; if [ -r \"$f\" ]; then printf 'muse-swarm sha256:%s\\n' \"$(sha256sum \"$f\" | cut -d' ' -f1)\"; cat \"$f\"; else printf 'muse-swarm missing: %s unreadable, swarm rules NOT injected (fail-open)\\n' \"$f\"; fi",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }

@@ -65,5 +65,29 @@
       "type": "streamable-http",
       "url": "http://mcp-gateway.svc/mcp"
     }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/muse/rules/muse-swarm.md\"; if [ -r \"$f\" ]; then s=$(wc -c < \"$f\"); printf 'muse-swarm sha256:%s bytes:%s\\n' \"$(sha256sum \"$f\" | cut -d' ' -f1)\" \"$s\"; if [ \"$s\" -le 14000 ]; then cat \"$f\"; else head -c 14000 \"$f\"; printf '\\nmuse-swarm truncated: injected first 14000 of %s bytes; full text at %s (read it with tools)\\n' \"$s\" \"$f\"; fi; else printf 'muse-swarm missing: %s unreadable, swarm rules NOT injected (fail-open)\\n' \"$f\"; fi",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/.config/muse/rules/muse-swarm.md\"; if [ -r \"$f\" ]; then s=$(wc -c < \"$f\"); printf 'muse-swarm sha256:%s bytes:%s\\n' \"$(sha256sum \"$f\" | cut -d' ' -f1)\" \"$s\"; if [ \"$s\" -le 14000 ]; then cat \"$f\"; else head -c 14000 \"$f\"; printf '\\nmuse-swarm truncated: injected first 14000 of %s bytes; full text at %s (read it with tools)\\n' \"$s\" \"$f\"; fi; else printf 'muse-swarm missing: %s unreadable, swarm rules NOT injected (fail-open)\\n' \"$f\"; fi",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }

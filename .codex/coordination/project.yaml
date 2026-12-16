@@ -1,0 +1,11 @@
+schema_version: 2
+coordination_enabled: true
+project_id: dotfiles
+project_name: ".dotfiles"
+task_prefix: DOT
+canonical_paths:
+  active: .codex/coordination/active
+  archive: .codex/coordination/archive
+access:
+  cross_project_task_access: false
+  cross_project_state_changes: false

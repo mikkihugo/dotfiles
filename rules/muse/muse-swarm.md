@@ -124,3 +124,14 @@ These rules override earlier allowances for merging without review, local Nix ev
 - Start blocker fixes immediately (compile errors, red checks, sync, land or rollout breakage). Route research, scouts and plans through `~/scratch/queue.tsv` (load < 40, ≤ 6 workers).
 - Use Hydra ad-hoc for builds and checks. No local Cargo, no local Nix evaluation, and no repo-wide `du` or `find`. Cap Codex at about eight workers on `cc-fr-lau-devbox-01.centralcloud.net`.
 - Agents must never use `ergo vcs`.
+
+## From Claude sessions (2026-12-16)
+
+Rules the Claude supervisor session uses; they apply on top of the rules above and never override an owner rule.
+
+- Research before asking, with a doubt scale. Rate each unverified diagnosis, assumption or decision `doubt=0..4` with a falsifier: `0` verified, `1` proceed and verify, `2` record the falsifier, `3` research first (code, git history, docs, logs, other sessions, subagents), `4` escalate to the supervisor. A confident subagent answer is `doubt>=2` until its evidence is checked. Put the scale in every subagent brief.
+- Check facts before any question or any "blocked" or "needs the owner's yes" claim: read the real state (config, `git remote -v`, task and PR state, logs, docs). Have a cheap model verify the facts first and return the exact commands and raw results. Ask only with verified facts, stated in the question.
+- Keep working. When one item is blocked or waits for the owner, park it on its task or issue with the named blocker and take the next unblocked item. End a turn only when every open item is done or parked on a named blocker, and say which.
+- Improve as you work. When a change makes a skill, AGENTS.md, workflow, runbook or plan wrong or incomplete, fix it in the same PR, naming only verbs, paths and flags verified against source. Friction that is not fixable in the same PR becomes a Forgejo issue in the owning repo (search first), linked from the goal and the roadmap issue. One way to resolve friction is a subagent that fixes it end to end (brief: issue, repo and lane, verification, doubt scale, "local commit only"); the supervisor reviews, runs the judge and lands it, then closes the issue with the merged SHA. Say in the PR which instruction surfaces were updated and which issues were filed, or that none applied.
+- Keep the goal, the roadmap issue, the board thread and the PR in sync: each names the other three, and a status change in one updates the others in the same step.
+- Every subagent call sets model and effort explicitly, starting low (haiku/low for mechanical work) and raising only when the task proves harder.

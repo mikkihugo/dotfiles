@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# claude-9router: Claude Code on MiniMax, Kimi and Qwen models through the local
+# claude-9router: Claude Code on MiniMax, Kimi and GPT models through the local
 # 9router gateway (127.0.0.1:20128).
 #
 # Default model: MiniMax-M4. Pick another with the usual --model flag:

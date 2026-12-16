@@ -24,20 +24,22 @@ chk() { # chk <name> <command...>
 
 # --- settings.json ---
 chk "settings: permissions.schema_version is 1" jq -e '.permissions.schema_version == 1' "$settings"
-chk "settings: default_profile is :unrestricted" jq -e '.permissions.default_profile == ":unrestricted"' "$settings"
+chk "settings: default_profile is :auto-review" jq -e '.permissions.default_profile == ":auto-review"' "$settings"
 chk "settings: no top-level plugins" jq -e 'has("plugins") | not' "$settings"
 chk "settings: no timezone" jq -e 'has("timezone") | not' "$settings"
-chk "settings: no runtime_capabilities" jq -e 'has("runtime_capabilities") | not' "$settings"
+chk "settings: runtime_capabilities present" jq -e 'has("runtime_capabilities")' "$settings"
 chk "settings: no auth material" jq -e '[paths(scalars) | map(tostring) | join(".")] | map(test("auth|token|key|secret"; "i")) | any | not' "$settings"
 chk "settings: provider_retry max_retries within Muse limit 31" jq -e '.provider_retry.max_retries <= 31' "$settings"
 chk "settings: telemetry off" jq -e '.telemetry.enabled == false' "$settings"
 chk "settings: local session messaging on" jq -e '.local_session_messaging.enabled == true' "$settings"
 
 # --- rules ---
-for needle in 'auth.json' '--no-verify' 'No cargo' 'devbox-eval.sh' 'No Python' 'Forgejo' 'ergo lane create' 'cc-fr-lau-0002' 'up but stuck' 'scratch'; do
+for needle in 'auth.json' '--no-verify' 'No cargo' 'devbox-eval.sh' 'No Python' 'Forgejo' 'ergo lane create' 'cc-fr-lau-0002' 'up but stuck' 'scratch' 'Source of truth' 'Outward acts gate' 'Timers and wakeups (consolidated)' 'ergo land resume' 'force merge #N' 'gpt-6.3-astra' 'Coordination v4 claim' 'never `ergo land`'; do
 	chk "rules mention: $needle" grep -qF -- "$needle" "$rules"
 done
 chk "rules: no /tmp scratch advice" bash -c "! grep -E 'scratch.*in /tmp|use /tmp' '$rules'"
+chk "rules: relayed approval never counts as yes" bash -c "! grep -F 'counts as approval' '$rules'"
+chk "rules: no stale line-number references" bash -c "! grep -E 'L50/L97|governs lines' '$rules'"
 
 # --- 9router profile ---
 r9=$root/config/muse/9router/settings.json

@@ -693,6 +693,30 @@ test("dotfiles activation uses the selected provider and preserves callback fail
   }
 });
 
+test("dotfiles activation switches Engine roots without reusing a stale callback", async () => {
+  const fixture = await mkdtemp(join(tmpdir(), "dotfiles-org-nix-switch-"));
+  for (const [name, callback] of [["current", "engine"], ["legacy", "repository_manager"]]) {
+    const cache = join(fixture, name, "nix/cache");
+    await mkdir(cache, { recursive: true });
+    await writeFile(join(cache, "org-nix-config.sh"), `${callback}_org_nix_config_activate() { export NIX_CONFIG=${name}; }\n`);
+  }
+  const hasZsh = spawnSync("zsh", ["--version"], { encoding: "utf8" }).status === 0;
+  for (const script of [".nix/direnv.sh", "scripts/org2nix.sh"]) {
+    const shells = script === ".nix/direnv.sh" && hasZsh ? ["bash", "zsh"] : ["bash"];
+    for (const shell of shells) {
+      for (const [first, second] of [["current", "legacy"], ["legacy", "current"]]) {
+        const activate = script === ".nix/direnv.sh" ? 'source "$1"' : 'org2nix_activate';
+        const setup = script === ".nix/direnv.sh" ? "" : 'source "$1";';
+        const code = `set -e; ${setup} ${activate}; [[ "$NIX_CONFIG" == ${first}* ]]; REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$3"; export REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT; ${activate}; [[ "$NIX_CONFIG" == ${second}* ]]`;
+        const result = spawnSync(shell, ["-c", code, shell, join(contractRoot, script), join(fixture, first), join(fixture, second)], {
+          env: { ...process.env, BASH_ENV: "", HOME: fixture, REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT: join(fixture, first) }, encoding: "utf8",
+        });
+        assert.equal(result.status, 0, `${shell} ${script} ${first} to ${second}: ${result.stderr}`);
+      }
+    }
+  }
+});
+
 test("dotfiles activation resolves the owner function under zsh as well as bash", async () => {
   // `declare -F` succeeds for an undefined function name under zsh, so a
   // guard written with it calls a function that does not exist and the whole

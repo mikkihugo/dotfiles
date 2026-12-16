@@ -148,6 +148,9 @@ Prices verified 2026-12-15 on the OpenAI pricing page (standard short-context) a
 - Flow: sol plans → astra/Fable reviews the plan (risky only) → sol executes → sol review by default; astra only for risky PRs.
 - Tiers: luna = trivial, terra = bulk and scouting, sol = real work and plans, astra/Fable = peer reviewers of plans and risky PRs.
 - Never send secrets to any model. Note the model used in the issue or PR comment.
+- Muse model routing (owner 2026-12-16): `muse-ember-1.1` default orchestrator and implementer; `muse-spark-1.3` fast advisor and lookups; `muse-wonder-1.0` heavy advisor and architect, high effort only for hard architecture, irreversible choices, or doubt>=3 stuck after research. Set model AND effort on every spawn.
+- Combatant rule (owner 2026-12-16): medium changes get one partner (for) and one combatant (against); big or irreversible changes get an architect first, then a partner and at least two combatants. Combatant must be non-author and fresh (never a fork — a fork shares blind spots); prefer a different lineage than the author (Claude-authored → Codex sol or fresh Claude; Muse-authored → Claude Sonnet high or Codex sol high). Spark is never the sole reviewer.
+- Advisor rule (owner 2026-12-16): spark for fast second opinions and lookups; wonder high only when cheaper models failed or doubt stays >=3 after research.
 
 ## Timers and wakeups (consolidated)
 

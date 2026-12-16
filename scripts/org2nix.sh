@@ -61,11 +61,14 @@ org2nix_activate() {
 	local engine_root
 	engine_root="$(_dotfiles_org2nix_config_root)" || return 1
 	# shellcheck source=/dev/null
+	unset -f engine_org_nix_config_activate repository_operator_org_nix_config_activate repository_manager_org_nix_config_activate 2>/dev/null || true
 	source "$engine_root/nix/cache/org-nix-config.sh" || return $?
 	# `command -v`, not `declare -F`: under zsh, `declare -F` succeeds for an
 	# undefined function name, so it would take the operator branch and call a
 	# function that does not exist (exit 127).
-	if command -v repository_operator_org_nix_config_activate >/dev/null 2>&1; then
+	if command -v engine_org_nix_config_activate >/dev/null 2>&1; then
+		ENGINE_ORG_NIX_CONFIG_ROOT="$engine_root" engine_org_nix_config_activate || return $?
+	elif command -v repository_operator_org_nix_config_activate >/dev/null 2>&1; then
 		REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$engine_root" repository_operator_org_nix_config_activate || return $?
 	else
 		REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$engine_root" REPOSITORY_MANAGER_ORG_NIX_CONFIG_ROOT="$engine_root" repository_manager_org_nix_config_activate || return $?

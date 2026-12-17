@@ -59,7 +59,7 @@ else
 fi
 
 # (d) The Engine input is a Forgejo input, not GitHub.
-if rg -q 'url = "git\+ssh://git@git\.centralcloud\.net:2222/singularity/singularity-engine";' "$root/flake.nix"; then
+if rg -q 'url = "git\+ssh://git@git\.centralcloud\.net:2222/singularity/singularity-engine(\?[^"]*)?";' "$root/flake.nix"; then
 	ok "singularity-engine input is on Forgejo"
 else
 	fail "singularity-engine input is not the Forgejo git+ssh URL"

@@ -24,9 +24,9 @@ ok() {
 }
 
 # The route-table digest the deployed ergo reports
-# (`ergo ops contract check`, 2026-12-14). A manifest digest must move in the
+# (`ergo ops contract check`, 2026-12-17). A manifest digest must move in the
 # same change as the ergo pin.
-deployed_digest="sha256:0bb7fca1a9c90b7a0e91453164d412bef01b90cb994b59edf440c4277bda6ddc"
+deployed_digest="sha256:f17e543c3716aa8ab34e3be560871796deec8e33b5d55c888532ea8e2851862a"
 
 # (a) The launcher source is gone.
 if [[ -e "$root/tools/ergo-launcher" ]]; then

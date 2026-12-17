@@ -40,6 +40,13 @@ before making non-trivial changes.
 - New files go under `config/` and get linked through a profile manifest —
   don't hand-symlink into `$HOME`.
 
+## Fleet roadmap
+
+Cross-repo sequencing across infra, singularity-engine, jcode, and dotfiles
+lives in one place: the [six-month fleet and repos plan](https://git.centralcloud.net/centralcloud/infra/src/branch/main/docs/plans/2026-12-16-six-month-fleet-and-repos-plan.md)
+(aligned with `centralcloud/infra#4795`). Link it; do not copy milestone tables
+here.
+
 ## Flake source admission
 
 `scripts/lib/flake-source.sh` selects Git-indexed sources for ordinary Git

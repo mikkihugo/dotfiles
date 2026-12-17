@@ -17,22 +17,27 @@ same store path.
 
 ## Which ergo
 
-The Engine input of `flake.nix` is pinned in `flake.lock`
-(`git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine`).
+The Engine input of `flake.nix` follows Engine's `release` ref and is pinned
+in `flake.lock`
+(`git+ssh://git@git.centralcloud.net:2222/singularity/singularity-engine?ref=release`).
 Moving that pin moves the ergo every host runs. The pin moves in a pull
 request.
 
-## Rule: the manifest digest moves with the ergo pin
+## Rule: the manifest digest moves when the route table changes
 
-A manifest digest must move in the same change as the ergo pin. The
+The manifest digest must move in the same change as the ergo pin **only when
+the pinned binary's canonical route-table digest changes** — an Engine pin
+bump whose clap routes are unchanged keeps the same digest (for example
+`038d24a4` → `17bff02f`, both `f17e543c…`). The
 repository-operator manifest
 (`.purpose/repository-operator-target.v1.json`, field
 `command_contract_digest`) holds the route-table digest of the ergo it
 admits. When the pin moves to an ergo whose route table differs, a stale
 digest makes ergo refuse the checkout
-(`target command contract digest mismatch`). Take the value from the ergo
-being pinned, with `ergo ops contract check` run from an enrolled repository
-(engine, infra or jcode). Never compute it from a file hash.
+(`target command contract digest mismatch`). Take the value from the exact
+release-built ergo being pinned, with `ergo ops contract check` run from an
+enrolled repository (engine, infra or jcode); never reuse a lane-built
+binary's digest. Never compute it from a file hash.
 
 Manifests that carry the digest: singularity-engine, infra, jcode, dotfiles.
 

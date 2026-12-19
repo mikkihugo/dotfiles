@@ -19,9 +19,6 @@ mise = "latest"
 # sidecar, which makes every shell/exec tool call inside Codex fail with
 # "failed to spawn code-mode host ... (os error 2)". The npm platform
 # package @openai/codex-linux-x64 vendors codex + codex-code-mode-host.
-# kimi-code: mise npm backend (the JS bundle, run by node). The native
-# single binary (upstream install.sh -> ~/.kimi-code/bin/kimi) starts faster
-# but mise cannot install it: its GitHub tags are "@moonshot-ai/kimi-code@<v>".
 "github:aaif-goose/goose" = "latest"
 "github:vinhnx/vtcode" = "latest"
 # Copilot CLI: unpinned (2026-10-24). The old "1.0.83 hook regression" pin was
@@ -72,7 +69,6 @@ azure-cli = "latest"
 ollama = "latest"
 claude = "latest"
 grok = "latest"
-"npm:@moonshot-ai/kimi-code" = "latest"
 "npm:@google/gemini-cli" = "latest"
 # jcode: managed by CI deploy + auto-deploy timer (~/.jcode/server/jcode), not mise.
 

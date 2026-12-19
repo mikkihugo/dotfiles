@@ -452,7 +452,10 @@ In particular, back up `~/.codex/auth.json` before `--device-auth`.
 
 The devbox is shared by many agent sessions. Keep these rules.
 
-- **Hydra proves builds and checks.** Push, then read the `hydra/pr` status.
+- **Hydra proves builds and checks where the repo runs it.** Infra runs it:
+  push, then read the `hydra/pr` status. A repo with no Forgejo workflows and
+  no commit statuses has no such status (dotfiles is one; its gate is the
+  lefthook `pre-commit` hook).
   Never run a full `nix flake check` (with or without `--no-build`) or any
   whole-flake or whole-host sweep on the devbox. Locally, check only the single
   attribute you changed.

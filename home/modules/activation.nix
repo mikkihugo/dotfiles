@@ -200,11 +200,11 @@ in {
       rm -f "$HOME/.config/gh/config.yml"
       rm -f "$HOME/.config/jj/config.toml"
 
-      if [ "$(${pkgs.hostname}/bin/hostname)" = "mikki-bunker" ]; then
+      ${lib.optionalString (lib.toLower hostname == "mikki-bunker") ''
         rm -f "$HOME/.config/systemd/user/remote-gpu-worker.service.d/combined.conf"
         rm -f "$HOME/.config/systemd/user/remote-gpu-worker.service.d/no-watchdog.conf"
         rmdir "$HOME/.config/systemd/user/remote-gpu-worker.service.d" 2>/dev/null || true
-      fi
+      ''}
       rm -f "$HOME/.npm-global/bin/claude"
     '';
 

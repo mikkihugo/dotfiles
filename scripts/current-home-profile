@@ -4,7 +4,7 @@ set -euo pipefail
 host="$(hostnamectl --static 2>/dev/null || hostname -s 2>/dev/null || true)"
 
 case "$host" in
-Mikki-Bunker | mikki-bunker)
+Mikki-Bunker | mikki-bunker | Mikki-Bunker-wsl | mikki-bunker-wsl)
 	echo "mikki-bunker"
 	;;
 Mikki-Laptop | mikki-laptop)

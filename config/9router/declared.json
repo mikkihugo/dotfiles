@@ -328,9 +328,7 @@
       "name": "kimi-k3.1-pro",
       "kind": null,
       "models": [
-        "kimi/k3.1-pro",
-        "kimi/kimi-for-coding",
-        "minimax/MiniMax-M4"
+        "kimi/k3.1-pro"
       ]
     },
     {

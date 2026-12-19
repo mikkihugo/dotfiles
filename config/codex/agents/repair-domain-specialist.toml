@@ -1,6 +1,6 @@
 name = "repair-domain-specialist"
 description = "Check a repair against the owning subsystem contract and its failure boundaries."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
 
 developer_instructions = """

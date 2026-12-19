@@ -1,6 +1,6 @@
 name = "repair-evaluation-lead"
 description = "Compare repair recall on held-out matches and cases where it should abstain."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
 
 developer_instructions = """

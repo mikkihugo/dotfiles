@@ -1,6 +1,6 @@
 name = "repair-combatant"
 description = "Exercise authorized repair fixtures under operational faults and recovery."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "high"
 
 developer_instructions = """

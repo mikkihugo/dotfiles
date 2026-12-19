@@ -1,6 +1,6 @@
 name = "implementer"
 description = "Bounded implementer (GPT-6.2 Sol): path-owned implementation and focused verification."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_provider = "openai"
 model_reasoning_effort = "medium"
 sandbox_mode = "workspace-write"

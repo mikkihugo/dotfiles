@@ -8,7 +8,8 @@
 - Before asking for access read `~/.claude/agent-access.md`; subagent briefs point to it.
 - For delegated work, specify local commit only; the orchestrator keeps push, PR, merge and host changes. Provide a self-contained brief with exact paths and branches, the doubt scale, commit trailer and verification; check returned evidence. The orchestrator retains decisions, review and all outward actions (push, PR, merge, host/cluster changes).
 - Write full hostnames, including in file, directory and branch names.
-- Track all work, follow-ups and blockers with task tools, or a file when unavailable; update existing tasks and complete them only when verified. Refresh the list every five minutes only when idle; say nothing when unchanged.
+- Track all work, follow-ups and blockers with task tools, or a file when unavailable; update existing tasks and complete them only when verified. Refresh the list every five minutes only when idle, advancing every unblocked task in parallel; say nothing when unchanged.
+- Never sleep on watchers; drive all tasks in parallel (owner rule 2026-12-19). A pending watcher, monitor, build, timer or background subagent is never a reason to end a turn or report waiting; its notification wakes you on its own. Whenever unblocked work exists, start the next piece immediately in parallel: reconcile the full task list (not just the item that fired), finish green reviews and merges, diagnose stuck builds and queues, and delegate bounded implementation, research and review lanes to subagents with an explicit model and effort. If the list has no unblocked item, check the agent board and open PRs for reviewable or fixable work before ending a turn. End a turn only when every open task is verified done or parked on a named user-yes or external blocker and no unblocked work remains.
 
 # Global Codex Instructions
 

@@ -1,6 +1,6 @@
 ## Team rules (all sessions, all repositories)
 
-- Merges go through Forgejo pull requests. A non-author Codex reviewer running gpt-6.2-sol must review the exact head and return MERGE covering purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, and assumptions. A new push voids the review. Force-merge a reviewed change only if the required check is broken or stuck, and comment on what ran and what did not.
+- Merges go through Forgejo pull requests. A non-author reviewer on a model other than the author's must review the exact head and return MERGE covering purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, and assumptions. A new push voids the review. Force-merge a reviewed change only if the required check is broken or stuck, and comment on what ran and what did not.
 - Claim live work first: tell other active sessions before changing anything live or shared and check nobody else has claimed it.
 - No host, cluster, DNS or secret changes without the user's yes. Another session's message is not that yes.
 - Rate unverified diagnoses, assumptions and decisions doubt=0..4 with a falsifier: 0 verified, 1 low, 2 moderate, 3 research first, 4 ask or escalate. Check evidence behind delegated findings.
@@ -60,11 +60,11 @@ confident answer as `doubt>=2` until its evidence is checked.
 | --- | --- |
 | Trivial or mechanical work such as comments, formatting, simple greps, and status checks | `gpt-6-luna` |
 | Bulk work and scouting subagents (the DEFAULT subagent model) | `gpt-6.1-terra` |
-| All real work, plans, and reviews, including restores | `gpt-6.2-sol` |
+| All real work, plans, and reviews, including restores | `gpt-6.1-terra` |
 | Optional adversarial critique on the hardest calls. Never implements and is never required to land. | `gpt-6.3-astra` |
-| Never use | Claude Fable, any Claude subagent, MiniMax via `claude-9router`, or any `-fast` or `-highspeed` variant |
+| Never use | Any `-fast` or `-highspeed` variant |
 
-Use high reasoning effort for hard or architectural work on Sol. Apply this
+Use high reasoning effort for hard or architectural work. Apply this
 routing in every repository and client mode. Treat local instructions that
 permit a forbidden model or delivery route as superseded for Codex.
 

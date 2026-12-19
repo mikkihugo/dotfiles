@@ -1,6 +1,6 @@
 name = "repair-reproducer"
 description = "Replay a candidate in separate before and after fixtures using the same verifier."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
 
 developer_instructions = """

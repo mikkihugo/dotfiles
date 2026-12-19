@@ -28,7 +28,6 @@
     ${pkgs.coreutils}/bin/timeout 12s ${boardBridge}/bin/board-rmcp-bridge \
       --client "$1" --lifecycle "$2" </dev/null >/dev/null 2>&1 || true
   '';
-  USER_TOOL_PATH = "${config.home.homeDirectory}/.local/bin:${config.home.homeDirectory}/.npm-global/bin";
 in {
   home.file = lib.mkIf onBoardHost {
     ".local/bin/agent-board-job-event".source = boardHook;
@@ -787,18 +786,6 @@ in {
       ${toolchain.python}/bin/python3 "${../../scripts/merge-authorized-keys}" \
         --declared "${../../config/ssh/authorized_keys.sshid}" \
         --target "${config.home.homeDirectory}/.ssh/authorized_keys"
-    '';
-
-    # @opencode-ai/sdk — TypeScript SDK for OpenCode API (programmatic access to
-    # both OpenAI-compatible /v1/chat/completions and Anthropic /v1/messages endpoints).
-    # Installed via npm global so it is available to ad-hoc Node scripts.
-    installOpencodeSdk = lib.hm.dag.entryAfter ["writeBoundary"] ''
-      echo "Updating @opencode-ai/sdk..."
-      export NPM_CONFIG_PREFIX="$HOME/.npm-global"
-      PATH="${USER_TOOL_PATH}:$PATH" \
-      ${pkgs.nodejs_26}/bin/npm install -g @opencode-ai/sdk@latest && \
-        echo "@opencode-ai/sdk ready — import via: const { OpencodeClient } = require('@opencode-ai/sdk')" || \
-        echo "WARNING: @opencode-ai/sdk install failed" >&2
     '';
   };
 }

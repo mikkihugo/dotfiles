@@ -78,11 +78,10 @@
   "memoryProvider": "openai-chat",
   
   // REQUIRED for auto-capture (all 3 must be set):
-  // llama3.2:3b was never pulled locally (cause of the 404 "Summary generation failed").
-  // Memory summaries send session content to Ollama Cloud.
-  "memoryModel": "nemotron-3-super",
-  "memoryApiUrl": "https://ollama.com/v1",
-  "memoryApiKey": "env://OLLAMA_API_KEY",
+  // Memory summaries route through 9router (memory-summary combo).
+  "memoryModel": "memory-summary",
+  "memoryApiUrl": "https://rv7p6xi.abc-tunnel.us/v1",
+  "memoryApiKey": "file://~/.config/9router/api-key",
 
   // API Key Formats:
   // Direct value:        "sk-..."

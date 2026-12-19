@@ -179,6 +179,15 @@
       ]
     },
     {
+      "name": "memory-summary",
+      "kind": null,
+      "models": [
+        "minimax/MiniMax-M3.1-Flash",
+        "ollama/minimax-m3.1-flash",
+        "ollama/glm-5.3-flash"
+      ]
+    },
+    {
       "name": "beam",
       "kind": null,
       "models": [

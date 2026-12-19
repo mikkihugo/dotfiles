@@ -180,7 +180,11 @@ propose embedding-worker / inference-fabric workloads on mikki-laptop
 
 The devbox is shared by many agent sessions. Keep these rules.
 
-- **Hydra proves builds and checks.** Push, then read the `hydra/pr` status.
+- **Hydra proves builds and checks where the repo runs it.** This repo runs
+  none: `.forgejo/workflows` is empty and commit statuses are `total_count=0`
+  (verified 2026-12-19), so there is no `hydra/pr` status to read here. The gate
+  for this repo is the lefthook `pre-commit` hook (alejandra, statix, deadnix,
+  shellcheck, shfmt, typos, detect-secrets).
   Never run a full `nix flake check` (with or without `--no-build`) or any
   whole-flake or whole-host sweep on the devbox. Locally, check only the single
   attribute you changed.

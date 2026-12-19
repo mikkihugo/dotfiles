@@ -13,6 +13,35 @@ spec = importlib.util.spec_from_file_location("merge", ROOT / "home/modules/merg
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
+TEAM_RULES_HEADING = "Team rules (all sessions, all repositories)"
+HOW_TO_ASK_HEADING = "How to ask"
+# Claude words two of the shared asking rules differently; the literals below are
+# the ones config/claude/CLAUDE.md actually carries, both only inside "How to ask".
+CLAUDE_WORDING_MAPPING = {
+    "understandable on its own": "each question self-contained",
+    "60 seconds": "60 s",
+}
+
+
+def section(path: pathlib.Path, heading: str) -> str:
+    """Return one level-2 section, up to the next level-1 or level-2 heading.
+
+    Args:
+        path: instruction file to read.
+        heading: level-2 heading text, without the leading "## ".
+
+    Returns:
+        The section body, without its heading line.
+
+    Raises:
+        AssertionError: the heading is absent from the file.
+    """
+    marker = f"## {heading}\n"
+    text = path.read_text()
+    if marker not in text:
+        raise AssertionError(f"{path} has no '## {heading}' section")
+    return re.split(r"\n#{1,2} ", text.split(marker, 1)[1], maxsplit=1)[0]
+
 
 class MergeTest(unittest.TestCase):
     def setUp(self):
@@ -220,9 +249,10 @@ class MergeTest(unittest.TestCase):
 
     def test_team_rules_match(self):
         def rules(path):
-            return re.split(r'\n#{1,2} ', path.read_text().split('## Team rules (all sessions, all repositories)\n', 1)[1], maxsplit=1)[0]
+            return section(path, TEAM_RULES_HEADING)
         self.assertEqual(rules(ROOT / 'config/codex/AGENTS.md'), rules(ROOT / 'config/codex/developer-instructions.md'))
-        claude = rules(ROOT / 'config/claude/CLAUDE.md').lower()
+        claude_path = ROOT / 'config/claude/CLAUDE.md'
+        claude = (rules(claude_path) + section(claude_path, HOW_TO_ASK_HEADING)).lower()
         codex = rules(ROOT / 'config/codex/AGENTS.md').lower()
         shared = [
             ('merges', 'forgejo', 'review', 'falsifier'),
@@ -232,7 +262,7 @@ class MergeTest(unittest.TestCase):
         ]
         for keywords in shared:
             for keyword in keywords:
-                self.assertIn(keyword, claude)
+                self.assertIn(CLAUDE_WORDING_MAPPING.get(keyword, keyword), claude)
                 self.assertIn(keyword, codex.replace('five minutes', '5 minutes'))
         for keyword in ('structured question tool', 'remote control', 'idle', 'unchanged', 'brief'):
             self.assertIn(keyword, codex)

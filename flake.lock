@@ -342,17 +342,17 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797724390,
-        "narHash": "sha256-dCgzqYHDZH4rynOOD5155f1H+A5TFT7bg3rh01rV4sE=",
+        "lastModified": 1797738319,
+        "narHash": "sha256-6o2xtg6rIJhpUb2vIeGefeKffv4C2fwVphJVTErkGdk=",
         "owner": "mikkihugo",
         "repo": "9router",
-        "rev": "16000fef61152d3fd95636c955d81881ebd29391",
+        "rev": "2e0f885538f452ec8eee426c35f12ff0e7d8577b",
         "type": "github"
       },
       "original": {
         "owner": "mikkihugo",
         "repo": "9router",
-        "rev": "16000fef61152d3fd95636c955d81881ebd29391",
+        "rev": "2e0f885538f452ec8eee426c35f12ff0e7d8577b",
         "type": "github"
       }
     },

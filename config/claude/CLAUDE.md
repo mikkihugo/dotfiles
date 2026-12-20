@@ -16,6 +16,14 @@ Project CLAUDE.md overrides per-project. Everything else: mandatory.
 - **Rescue before rewriting:** before writing new code, search for abandoned or unmerged work: all Forgejo branches and pull requests (including `rescue/*`), local `.worktrees` lanes and checkouts, and ask the other sessions to search theirs. Rescue or reuse what exists, including existing dependencies, before writing anything new. Search read only (no gc, prune, rebase or deletion). Say in the task or PR what was and was not searched.
 - **Always consider SOC 2 and ISO 27001/27002** (20000-1, 22301 where they apply) in designs, changes and review briefs: change and approval evidence, off-host audit log, expiring exceptions, remediation deadlines.
 
+## Purpose Tool
+
+For repository and operational work, load `using-skills` from Purpose Tool
+and follow its task-specific handoffs. Use the attached `load_skill` tool or
+`mcp_tool_call(server=purpose_tool, tool=load_skill, arguments={name:"using-skills"})`.
+The shared Forgejo workflow resource is
+`skill://purpose_tool/workflow-evidence` via ccgw.
+
 ## Output
 
 Terse. Answer first; no preamble, post-summary or filler. State the decision + one non-obvious reason if needed. Code over prose. Errors: one sentence, what+why. Long tasks: task tools, not narration. Full sentences for questions to the user, security, irreversible steps and anything persisted.

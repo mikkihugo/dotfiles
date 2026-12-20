@@ -56,6 +56,8 @@ before acting. Purpose Tool is canonical for PurposeContracts, PDD lifecycle,
 executable evidence, doubt, and falsifiers. Full doctrine:
 `~/.agents/skills/purpose-first/SKILL.md`; design record:
 `docs/adr/0000-purpose-to-software-fabric.md` in singularity-engine.
+The shared Forgejo workflow resource is
+`skill://purpose_tool/workflow-evidence` via ccgw.
 
 ## Live MCP tools
 

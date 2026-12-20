@@ -25,7 +25,8 @@ _engine_org_nix_activate() {
   if command -v repository_operator_org_nix_config_activate >/dev/null 2>&1; then
     REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$root" repository_operator_org_nix_config_activate || return $?
   else
-    REPOSITORY_OPERATOR_ORG_NIX_CONFIG_ROOT="$root" REPOSITORY_MANAGER_ORG_NIX_CONFIG_ROOT="$root" repository_manager_org_nix_config_activate || return $?
+    printf '%s\n' "org-nix-config.sh did not define repository_operator_org_nix_config_activate" >&2
+    return 1
   fi
 }
 _engine_org_nix_activate

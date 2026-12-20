@@ -55,7 +55,6 @@ MAG=$'\033[35m'
 operator_bin=""
 for candidate in \
 	"${REPOSITORY_OPERATOR_BIN:-}" \
-	"${REPOSITORY_MANAGER_BIN:-}" \
 	"${HOME:-}/.local/bin/ergo"; do
 	if [ -n "$candidate" ] && [ -x "$candidate" ]; then
 		operator_bin="$candidate"

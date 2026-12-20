@@ -592,10 +592,12 @@
           shellcheck # lint shell scripts
           shfmt # format shell scripts
           markdownlint-cli2 # Markdown structure linter (same gate as the flake check)
+          singularity-engine.packages.${sys}.ergo
         ];
 
         shellHook = ''
           export DOTFILES_ROOT="$(pwd -P)"
+          export REPOSITORY_OPERATOR_BIN="${singularity-engine.packages.${sys}.ergo}/bin/ergo"
           export PATH="$DOTFILES_ROOT/bin:$PATH"
           # Contract tests scope this immutable Git path to child processes
           # that need native Git while keeping the agent-facing facade intact.

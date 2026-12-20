@@ -142,14 +142,15 @@
     # only for its standalone package (`packages.x86_64-linux.default`, Hydra
     # job `gateway`). Home Manager runs it as 9router.service on
     # cc-fr-lau-devbox-01. Pinned to the head of
-    # sync/upstream-v0.6.3-fix-merge-20261218 at 2e0f8855 (Ollama server,
-    # MiniMax lock, live model lists, Muse Responses, the opt-in local Muse
-    # Code CLI transport via @muse-code/sdk, and usage buckets keyed by
-    # full-key digest; 2026-12-20).
+    # sync/upstream-v0.6.3-fix-merge-20261218 at 86321466 (adds Responses
+    # finish_reason and terminal-status mapping, the Muse usage window and
+    # weekly quota, full-key usage groups with proxy redaction, the disjoint
+    # muse-cli workspace, HMAC usage buckets, and Muse thinking tiers;
+    # 2026-12-20).
     # Intentionally NOT following our nixpkgs: the fork's fixed-output Bun
     # dependency hash is computed with the fork's own pinned bun, and moving
     # nixpkgs under it could change that output.
-    ninerouter.url = "github:mikkihugo/9router/2e0f885538f452ec8eee426c35f12ff0e7d8577b";
+    ninerouter.url = "github:mikkihugo/9router/86321466a7c1952af73edc9b28f64374df769393";
   };
 
   outputs = {

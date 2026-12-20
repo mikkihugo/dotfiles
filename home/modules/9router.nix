@@ -1,4 +1,5 @@
-# 9router LLM gateway: one managed user service on the Lausanne devbox.
+# 9router LLM gateway: retired on the Lausanne devbox; gateway now runs on WSL.
+# Kept opt-out via devboxGatewayEnabled = false so a future re-enable is explicit.
 #
 # Purpose: Run the user's 9router gateway (OpenAI-compatible router with
 # combos and provider failover) under Home Manager instead of an ad hoc
@@ -32,7 +33,8 @@
   ninerouter ? null,
   ...
 }: let
-  onDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01";
+  devboxGatewayEnabled = false;
+  onDevbox = lib.toLower hostname == "cc-fr-lau-devbox-01" && devboxGatewayEnabled;
   helperScripts = [
     "9router-headroom-autostart"
     "9router-refresh-autostart"

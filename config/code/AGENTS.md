@@ -52,8 +52,10 @@ first-party only.
 - `/home/mhugo/code/worktrees/` and `/home/mhugo/code/.worktrees/` are isolated
   work areas. Do not clean them up unless the task explicitly targets worktree
   lifecycle.
-- `/home/mhugo/code/infra` is a symlink to `/srv/infra`; treat `/srv/infra` as
-  the source of truth and read its scoped instructions.
+- `/srv/infra` is the infra checkout and the source of truth; read its scoped
+  instructions there. Do not create `/home/mhugo/code/infra` (no copy, no
+  symlink), and enrol infra with `ergo` from `/srv/infra` so the serve registry
+  (`~/.local/state/repo-daemon/enrolled-repos.json`) records that path.
 - `/home/mhugo/code/prior-art` is the research corpus. Keep it. Detached
   infra and jcode copies live under `/home/mhugo/resting/`, not beside it.
 

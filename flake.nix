@@ -15,8 +15,9 @@
   description = "mhugo dotfiles — home-manager + SOPS (multi-arch)";
 
   nixConfig = {
+    # No https://hydra.svc until it is reachable fleet-wide
+    # (centralcloud/infra#4760); see config/nix/local-build.nix.conf.
     extra-substituters = [
-      "https://hydra.svc"
       "https://nix-community.cachix.org"
       "https://cache.numtide.com"
     ];

@@ -205,6 +205,10 @@ in {
         # Export BASH_ENV so every non-interactive bash hits the shared
         # enter-once direnv loader without inheriting a parent shell.
         BASH_ENV = "$HOME/.dotfiles/shell/bash/agent-shell-env.sh";
+        REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "%h/.config/ergo/coordination-client-token";
+        REPOSITORY_MANAGER_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_MANAGER_COORDINATION_BEARER_TOKEN_FILE = "%h/.config/ergo/coordination-client-token";
         # Evaluation bounds live in /etc/direnv (nix-eval-queue). DIRENV_NIX_EVAL_*
         # values are bare seconds; the queue appends the unit. Do not export them
         # from Home Manager and do not install ~/.config/direnv/direnvrc.

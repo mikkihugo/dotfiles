@@ -187,6 +187,16 @@ in {
         # bao appends /v1, so no trailing slash.
         BAO_ADDR = baoAddr;
         FORGEJO_HOST = "git.centralcloud.net";
+        # Coordination v4 bus (C50): repo-memory stays the memory tier (C08);
+        # coordination events flow over the v4 REST API, never through the
+        # repo_memory MCP tools. Bearer = OpenBao client_token (sha256 f4b995f2fa2e),
+        # written to ~/.config/ergo/coordination-client-token (0600) by the
+        # 2026-12-20 restore; the _FILE indirection keeps the token out of the
+        # nix store.
+        REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "/home/mhugo/.config/ergo/coordination-client-token";
+        REPOSITORY_MANAGER_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_MANAGER_COORDINATION_BEARER_TOKEN_FILE = "/home/mhugo/.config/ergo/coordination-client-token";
         # Claude Code task tools (TaskCreate/TaskUpdate/...) are default-on only
         # up to Opus 4.7; newer models need this opt-in. The team rules in
         # ~/.claude/CLAUDE.md require task-list tracking in every session.

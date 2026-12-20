@@ -40,6 +40,13 @@ before making non-trivial changes.
 - New files go under `config/` and get linked through a profile manifest —
   don't hand-symlink into `$HOME`.
 
+## Fleet roadmap
+
+Cross-repo sequencing across infra, singularity-engine, jcode, and dotfiles
+lives in one place: the [six-month fleet and repos plan](https://git.centralcloud.net/centralcloud/infra/src/branch/main/docs/plans/2026-12-16-six-month-fleet-and-repos-plan.md)
+(aligned with `centralcloud/infra#4795`). Link it; do not copy milestone tables
+here.
+
 ## Flake source admission
 
 `scripts/lib/flake-source.sh` selects Git-indexed sources for ordinary Git
@@ -173,7 +180,11 @@ propose embedding-worker / inference-fabric workloads on mikki-laptop
 
 The devbox is shared by many agent sessions. Keep these rules.
 
-- **Hydra proves builds and checks.** Push, then read the `hydra/pr` status.
+- **Hydra proves builds and checks where the repo runs it.** This repo runs
+  none: `.forgejo/workflows` is empty and commit statuses are `total_count=0`
+  (verified 2026-12-19), so there is no `hydra/pr` status to read here. The gate
+  for this repo is the lefthook `pre-commit` hook (alejandra, statix, deadnix,
+  shellcheck, shfmt, typos, detect-secrets).
   Never run a full `nix flake check` (with or without `--no-build`) or any
   whole-flake or whole-host sweep on the devbox. Locally, check only the single
   attribute you changed.
@@ -195,3 +206,10 @@ The devbox is shared by many agent sessions. Keep these rules.
   `ergo pr create --head-sha` / `pr merge --head-sha`, which read the result
   back from Forgejo. A bare `ergo vcs git push` (jj mirror) proves nothing about
   the remote. `ergo vcs` is the raw jj break-glass, not the normal path.
+
+## Codex task-boundary board
+
+- This repository uses the opt-in Codex task-boundary board in `.codex/coordination/project.yaml`.
+- Before substantial writes, load the installed `codex-coordinator` skill, list active claims from the primary worktree, and publish only this task's bounded claim.
+- Native Codex tasks remain the execution, messaging, and transcript authority; an explicitly requested goal Coordinator is on demand, with no heartbeat or mandatory pull-request workflow.
+- Reject cross-project notices and never store transcripts, reasoning, prompts, or tool output in Coordinator state.

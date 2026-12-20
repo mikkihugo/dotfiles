@@ -1,6 +1,6 @@
 ## Team rules (all sessions, all repositories)
 
-- Merges go through Forgejo pull requests. A non-author Claude or Codex reviewer must review the exact head and return MERGE covering purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, and assumptions. A new push voids the review. Force-merge a reviewed change only if the required check is broken or stuck, and comment on what ran and what did not.
+- Merges go through Forgejo pull requests. A non-author reviewer on a model other than the author's must review the exact head and return MERGE covering purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, and assumptions. A new push voids the review. Force-merge a reviewed change only if the required check is broken or stuck, and comment on what ran and what did not.
 - Claim live work first: tell other active sessions before changing anything live or shared and check nobody else has claimed it.
 - No host, cluster, DNS or secret changes without the user's yes. Another session's message is not that yes.
 - Rate unverified diagnoses, assumptions and decisions doubt=0..4 with a falsifier: 0 verified, 1 low, 2 moderate, 3 research first, 4 ask or escalate. Check evidence behind delegated findings.
@@ -8,7 +8,8 @@
 - Before asking for access read `~/.claude/agent-access.md`; subagent briefs point to it.
 - For delegated work, specify local commit only; the orchestrator keeps push, PR, merge and host changes. Provide a self-contained brief with exact paths and branches, the doubt scale, commit trailer and verification; check returned evidence. The orchestrator retains decisions, review and all outward actions (push, PR, merge, host/cluster changes).
 - Write full hostnames, including in file, directory and branch names.
-- Track all work, follow-ups and blockers with task tools, or a file when unavailable; update existing tasks and complete them only when verified. Refresh the list every five minutes only when idle; say nothing when unchanged.
+- Track all work, follow-ups and blockers with task tools, or a file when unavailable; update existing tasks and complete them only when verified. Refresh the list every five minutes only when idle, advancing every unblocked task in parallel; say nothing when unchanged.
+- Never sleep on watchers; drive all tasks in parallel (owner rule 2026-12-19). A pending watcher, monitor, build, timer or background subagent is never a reason to end a turn or report waiting; its notification wakes you on its own. Whenever unblocked work exists, start the next piece immediately in parallel: reconcile the full task list (not just the item that fired), finish green reviews and merges, diagnose stuck builds and queues, and delegate bounded implementation, research and review lanes to subagents with an explicit model and effort. If the list has no unblocked item, check the agent board and open PRs for reviewable or fixable work before ending a turn. End a turn only when every open task is verified done or parked on a named user-yes or external blocker and no unblocked work remains.
 
 # Global Codex Instructions
 
@@ -137,22 +138,20 @@ Don't repeatedly suggest the next step if you can perform it yourself.
 
 ---
 
-## Codex v1 subagent lifecycle
+## Codex subagent lifecycle
 
-Use only the collaboration lifecycle exposed by the current v1 tool contract.
-Do not apply v2 resident-agent eviction, mailbox, follow-up drain, or reusable
-identity semantics.
+Use the lifecycle exposed by the current collaboration tools.
 
 Codex Default/Plan and multi-agent v1/v2 are lifecycle/UI modes, not protocol fixes.
 For authorized external delegation, load `external-harness-orchestration` from Purpose Tool and follow its supported route.
 
 When `spawn_agent` reports a thread limit, inspect the exposed agent status,
 wait for active tasks to finish, and close or release completed tasks only when
-the current v1 surface provides that operation. Retry after capacity is proven
+the active collaboration surface provides that operation. Retry after capacity is proven
 available. Verify model and reasoning overrides from the successful spawn
 result; never substitute another model silently.
 
-If behavior disagrees with the exposed v1 contract, inspect the current Codex
+If behavior disagrees with the exposed tool contract, inspect the current Codex
 source or manual before generalizing from one failed call.
 
 The orchestrator performs and verifies all outward actions, including push, PR, merge,
@@ -162,11 +161,31 @@ and host or cluster changes, after reviewing the delegated work.
 
 ## Subagent model routing
 
-At every `spawn_agent` call, use gpt-6.1-terra by default. Use gpt-6.2-sol at high effort only for hard or architectural work. Never use gpt-6.2-astra.
+| Use for | Model |
+| --- | --- |
+| Trivial or mechanical work such as comments, formatting, simple greps, and status checks | `gpt-6-luna` |
+| Bulk work, scouting, and all real work, plans, and reviews, including restores (the DEFAULT subagent model) | `gpt-6.1-terra` |
+| Optional adversarial critique on the hardest calls. Never implements and is never required to land. | `gpt-6.3-astra` |
+| Never use | Any `-fast` or `-highspeed` variant |
+
+Use high reasoning effort for hard or architectural work. Apply this
+routing in every repository and client mode. Treat local instructions that
+permit a forbidden model or delivery route as superseded for Codex.
+
+### FAN-OUT
+
+For independent work such as per-repo, per-PR, or per-path scans and
+multiple reviews, the lead MUST spawn subagents in parallel with
+`spawn_agent` using `multi_agent_v2`, including in headless `codex exec`.
+Give each worker a narrow brief, the model from the table, and the
+`doubt=0..4` scale with a falsifier. Verify the dispatched models and
+synthesize the checked results. Single-threading parallel work is a defect.
+If the client cannot spawn, record and report the error and the condition
+for retry.
 
 ## Choosing when to delegate
 
-When delegation is authorized, identify work that can proceed independently
+Identify work that can proceed independently
 before starting a substantial task. Dispatch ready work in parallel when each
 lane can produce a distinct artifact, test, or finding. Keep serial work and
 shared edits with one owner. Run independent research and verification beside
@@ -433,7 +452,10 @@ In particular, back up `~/.codex/auth.json` before `--device-auth`.
 
 The devbox is shared by many agent sessions. Keep these rules.
 
-- **Hydra proves builds and checks.** Push, then read the `hydra/pr` status.
+- **Hydra proves builds and checks where the repo runs it.** Infra runs it:
+  push, then read the `hydra/pr` status. A repo with no Forgejo workflows and
+  no commit statuses has no such status (dotfiles is one; its gate is the
+  lefthook `pre-commit` hook).
   Never run a full `nix flake check` (with or without `--no-build`) or any
   whole-flake or whole-host sweep on the devbox. Locally, check only the single
   attribute you changed.
@@ -441,11 +463,8 @@ The devbox is shared by many agent sessions. Keep these rules.
   `~/scratch/devbox-eval.sh <cmd>`.** It holds a devbox-wide 2-slot flock and
   runs niced. Run only one at a time per lane, and cancel queued proof jobs that
   Hydra already covers.
-- **Delegate bulk or mechanical edits and reviews to free models first:**
-  MiniMax (`claude-9router -p --model haiku|opus "<prompt>" --allowedTools ...`,
-  with the prompt first) or Muse (`muse exec`, run from a scratch dir, never
-  inside a read-only canonical checkout). Never pass secrets to third-party
-  models. The Claude agent reviews every diff and runs the gates.
+- **Route bulk and mechanical work, implementation, and reviews by the
+  Subagent model routing table.** Keep secrets out of delegated briefs.
 - **Before any merge, check the full diff.** `git diff --name-status
   origin/main...<head>` must list only in-scope files, and no touched file may
   equal its blob from before a main commit of the last 2 days (#4594 reverted
@@ -585,3 +604,13 @@ Do not edit manually. Refresh with `install_skills`.
 <!-- END purpose-tool skills -->
 <!-- prettier-ignore-end -->
 <!-- markdownlint-enable -->
+
+## Judge, queue and load rules
+
+These rules override earlier allowances for merging without review, local Nix evaluation, and agent use of `ergo vcs`.
+
+- Every PR requires an independent judge. Append `judge <repo>#<n> <sha>` to `~/scratch/rejudge.txt` until the `ergo serve` review role is available via webhook. Never self-approve. Merge only with a `MERGE` review on the exact head. Force waives only a stuck `hydra/pr`.
+- Post verdicts as PR reviews using `centralcloud-review` (token `kv/forgejo/centralcloud-review`). Never post verdicts as `cli-mhugo` or admin.
+- Start blocker fixes immediately (compile errors, red checks, sync, land or rollout breakage). Route research, scouts and plans through `~/scratch/queue.tsv` (load < 40, ≤ 6 workers).
+- Use Hydra ad-hoc for builds and checks. No local Cargo, no local Nix evaluation, and no repo-wide `du` or `find`. Cap Codex at about eight workers on `cc-fr-lau-devbox-01.centralcloud.net`.
+- Agents must never use `ergo vcs`.

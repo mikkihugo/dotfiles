@@ -72,7 +72,6 @@ in {
     ./modules/muse.nix
     ./modules/sshid-key-sync.nix
     ./modules/agent-direnv.nix
-    ./modules/devshell-prewarm.nix
     ./modules/cargo-target-prune.nix
     ./modules/home-trash-expire.nix
     ./modules/mise-auto-update.nix

@@ -98,3 +98,6 @@ result
 
 # Local Claude agent state
 .claude/
+
+/.codex/coordination/*
+!/.codex/coordination/project.yaml

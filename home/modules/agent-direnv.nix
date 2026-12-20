@@ -1,7 +1,7 @@
 # agent-direnv.nix — emit direnv export scripts for agent shells (non-interactive)
 #
-# Prewarming is owned solely by the devbox NixOS module devshell-prewarm
-# (/srv/infra/hosts/cc-se-sto-devbox-01/etc/nixos/devshell-prewarm.nix).
+# Prewarming is owned natively by the Engine `ergo serve` daemon
+# (tools/repository-operator/src/serve/prewarm.rs).
 # BASH_ENV loads host v2 dumps via /srv/infra/scripts/agent-direnv-prebuilt-apply.sh.
 {
   lib,

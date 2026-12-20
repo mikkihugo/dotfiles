@@ -25,7 +25,7 @@
     cargoLock.lockFile = ./shared-agent-board/Cargo.lock;
   };
   boardHook = pkgs.writeShellScript "agent-board-job-event" ''
-    ${pkgs.coreutils}/bin/timeout 4s ${boardBridge}/bin/board-rmcp-bridge \
+    ${pkgs.coreutils}/bin/timeout 12s ${boardBridge}/bin/board-rmcp-bridge \
       --client "$1" --lifecycle "$2" </dev/null >/dev/null 2>&1 || true
   '';
   USER_TOOL_PATH = "${config.home.homeDirectory}/.local/bin:${config.home.homeDirectory}/.npm-global/bin";

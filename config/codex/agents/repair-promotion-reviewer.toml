@@ -1,6 +1,6 @@
 name = "repair-promotion-reviewer"
 description = "Decide whether a specific repair lesson digest is safe to admit to shared recall."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "high"
 
 developer_instructions = """

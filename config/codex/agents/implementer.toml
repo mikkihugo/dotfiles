@@ -1,5 +1,5 @@
 name = "implementer"
-description = "Bounded implementer (GPT-6.1 Terra): path-owned implementation and focused verification."
+description = "Bounded implementer (GPT-6.2 Sol): path-owned implementation and focused verification."
 model = "gpt-6.1-terra"
 model_provider = "openai"
 model_reasoning_effort = "medium"

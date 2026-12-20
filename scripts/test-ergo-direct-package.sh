@@ -24,9 +24,10 @@ ok() {
 }
 
 # The route-table digest the deployed ergo reports
-# (`ergo ops contract check`, 2026-12-10). A manifest digest must move in the
-# same change as the ergo pin.
-deployed_digest="sha256:9f0bdf2c64b14249fb058aeda3a391b6176896ed85b2603bda51a9d23e21b8a1"
+# (`ergo ops contract check`, 2026-12-17). A manifest digest must move in the
+# same change as the ergo pin when the pinned binary's canonical route-table
+# digest changes; unchanged routes keep the same digest across pin bumps.
+deployed_digest="sha256:f17e543c3716aa8ab34e3be560871796deec8e33b5d55c888532ea8e2851862a"
 
 # (a) The launcher source is gone.
 if [[ -e "$root/tools/ergo-launcher" ]]; then
@@ -59,7 +60,7 @@ else
 fi
 
 # (d) The Engine input is a Forgejo input, not GitHub.
-if rg -q 'url = "git\+ssh://git@git\.centralcloud\.net:2222/singularity/singularity-engine";' "$root/flake.nix"; then
+if rg -q 'url = "git\+ssh://git@git\.centralcloud\.net:2222/singularity/singularity-engine(\?[^"]*)?";' "$root/flake.nix"; then
 	ok "singularity-engine input is on Forgejo"
 else
 	fail "singularity-engine input is not the Forgejo git+ssh URL"

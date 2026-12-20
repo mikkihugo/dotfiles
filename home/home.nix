@@ -186,6 +186,20 @@ in {
         # bao appends /v1, so no trailing slash.
         BAO_ADDR = baoAddr;
         FORGEJO_HOST = "git.centralcloud.net";
+        # Coordination v4 bus (C50): repo-memory stays the memory tier (C08);
+        # coordination events flow over the v4 REST API, never through the
+        # repo_memory MCP tools. Bearer = OpenBao client_token (sha256 f4b995f2fa2e),
+        # written to ~/.config/ergo/coordination-client-token (0600) by the
+        # 2026-12-20 restore; the _FILE indirection keeps the token out of the
+        # nix store.
+      }
+      // lib.optionalAttrs (hostname == "cc-fr-lau-devbox-01") {
+        # Devbox-only: the v4 URL is in-cluster DNS and the bearer file exists
+        # only here; other hosts must not fail config on a missing file.
+        REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "$HOME/.config/ergo/coordination-client-token";
+        REPOSITORY_MANAGER_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_MANAGER_COORDINATION_BEARER_TOKEN_FILE = "$HOME/.config/ergo/coordination-client-token";
         # Claude Code task tools (TaskCreate/TaskUpdate/...) are default-on only
         # up to Opus 4.7; newer models need this opt-in. The team rules in
         # ~/.claude/CLAUDE.md require task-list tracking in every session.
@@ -194,6 +208,12 @@ in {
         # Export BASH_ENV so every non-interactive bash hits the shared
         # enter-once direnv loader without inheriting a parent shell.
         BASH_ENV = "$HOME/.dotfiles/shell/bash/agent-shell-env.sh";
+      }
+      // lib.optionalAttrs (hostname == "cc-fr-lau-devbox-01") {
+        REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "%h/.config/ergo/coordination-client-token";
+        REPOSITORY_MANAGER_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+        REPOSITORY_MANAGER_COORDINATION_BEARER_TOKEN_FILE = "%h/.config/ergo/coordination-client-token";
         # Evaluation bounds live in /etc/direnv (nix-eval-queue). DIRENV_NIX_EVAL_*
         # values are bare seconds; the queue appends the unit. Do not export them
         # from Home Manager and do not install ~/.config/direnv/direnvrc.

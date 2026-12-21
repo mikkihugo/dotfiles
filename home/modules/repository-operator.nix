@@ -53,6 +53,14 @@ in {
   # `repo` host entry: the operator renamed the surface, and a second name
   # for the same binary is a second thing to keep in sync.
   home = {
+    # Select Engine's published Ergo channel for every repository shell on
+    # this host. With this set, each repo .envrc routes through
+    # `use_ergo_release "$ERGO_RELEASE_CHANNEL"` (tools/direnv/ergo-release.sh)
+    # instead of inheriting the Home Manager copy, so the shell's ergo always
+    # matches the repository's command contract. `release` is the selector's
+    # own default channel and tracks the Engine `release` branch, which
+    # Presubmit fast-forwards only to Hydra-built commits.
+    #
     # One owner may hold at most 8 live lanes (Mikki 2026-12-27; the operator
     # default is 3). Set on every host so agents' shells get it by inheritance.
     sessionVariables =
@@ -61,6 +69,9 @@ in {
       }
       // lib.optionalAttrs (!direnvOwned) {
         REPOSITORY_OPERATOR_BIN = "${ergo}/bin/ergo";
+      }
+      // {
+        ERGO_RELEASE_CHANNEL = "release";
       };
 
     file = lib.mkIf (!direnvOwned) {

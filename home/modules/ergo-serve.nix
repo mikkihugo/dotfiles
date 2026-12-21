@@ -75,6 +75,10 @@ in {
           "SINGULARITY_ENGINE_ROOT=${cfg.engineRoot}"
           "XDG_CACHE_HOME=${cacheHome}"
           "XDG_STATE_HOME=${stateHome}"
+          # Without this, `ergo serve` falls through to the top-level supervisor
+          # and spawns daemon/maintenance/prewarm children instead of running
+          # the coordination socket daemon directly.
+          "REPOSITORY_OPERATOR_SUPERVISOR_ROLE=repository-daemon"
           "REPOSITORY_OPERATOR_BUILD_STATE_DIR=${stateHome}/singularity-engine/workspaces/${label}-${short cfg.engineRoot}/${scope}"
           "REPOSITORY_OPERATOR_BUILD_CACHE_DIR=${cacheHome}/singularity-engine/shared/${scope}/ergo-serve"
           # Same package as ~/.local/bin/ergo, then the Home Manager and Nix

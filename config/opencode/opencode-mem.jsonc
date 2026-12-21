@@ -27,9 +27,12 @@
   
   // Embeddings via local Ollama. Re-embed existing records if the backend
   // produces different vectors for the same input.
-  "embeddingApiUrl": "http://127.0.0.1:11434/v1",
+  // The WSL Ollama listens on 11435 (11434 is unused). The plugin assumed 768
+  // dimensions for this model, so the real size is set explicitly.
+  "embeddingApiUrl": "http://127.0.0.1:11435/v1",
   "embeddingApiKey": "ollama",
-  "embeddingModel": "nomic-embed-text",
+  "embeddingModel": "qwen3-embedding:0.6b-8k",
+  "embeddingDimensions": 1024,
   
   // ============================================
   // Web Server Settings

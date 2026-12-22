@@ -1,6 +1,13 @@
 # The host `ergo` (Engine ergo package)
 
-`~/.local/bin/ergo` is the Engine ergo package itself
+On `cc-fr-lau-devbox-01`, `ergo` comes from **direnv**: each repository's
+`.envrc` puts its locked Engine `ergo` on `PATH` and exports
+`REPOSITORY_OPERATOR_BIN` (`/srv/infra/.envrc` through
+`scripts/lib/ergo-path.sh`, plus its shadow refusal; the Engine and jcode
+`.envrc` files pin their own). Home Manager installs no host-global
+`~/.local/bin/ergo` there and removes the link left by earlier generations.
+
+On other hosts `~/.local/bin/ergo` is the Engine ergo package itself
 (`singularity-engine.packages.x86_64-linux.ergo`, the Hydra job
 `x86_64-linux.ergo`), installed by Home Manager
 (`home/modules/repository-operator.nix`) with no launcher or wrapper in
@@ -11,7 +18,8 @@ host.
 
 ## What a call runs
 
-The binary at `~/.local/bin/ergo` is the Engine package's `bin/ergo`. It
+The binary at `~/.local/bin/ergo` (or, on `cc-fr-lau-devbox-01`, the store
+path direnv puts first on `PATH`) is the Engine package's `bin/ergo`. It
 starts no Nix client. `REPOSITORY_OPERATOR_BIN` in the session points at the
 same store path.
 

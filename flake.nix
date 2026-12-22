@@ -127,8 +127,9 @@
 
     # singularity-engine: consumed ONLY for the repository-operator ELF
     # (`packages.ergo`), re-exported below as `packages.<system>.ergo`. One
-    # derivation, built once in Engine, and installed by Home Manager as
-    # `~/.local/bin/ergo` with no launcher in between. Do NOT use this input
+    # derivation, built once in Engine; installed by Home Manager as
+    # `~/.local/bin/ergo` on hosts without repo direnv, while the fleet devbox
+    # takes its per-repository pin from direnv. No launcher in between. Do NOT use this input
     # for anything else —
     # evaluation cost and lock churn stay bounded to the operator. Follows
     # Engine's `release` ref (Engine pins its release there), so a lock
@@ -588,7 +589,9 @@
 
         # Engine's repository operator `ergo`, re-exported as-is under the
         # standard packages.<system> shape so `nix build .#ergo` resolves it
-        # in one evaluation. Home Manager installs it as `~/.local/bin/ergo`.
+        # in one evaluation. Home Manager installs it as `~/.local/bin/ergo`
+        # on hosts without repo direnv; on cc-fr-lau-devbox-01 direnv supplies
+        # each repository's locked ergo.
         ergo = singularity-engine.packages.${sys}.ergo;
       };
 

@@ -6,14 +6,20 @@
 # declares how to consume it in `.purpose/repository-operator-target.v1.json`
 # and projects it into its own flake output.
 #
-# `~/.local/bin/ergo` is the Engine ergo package itself
+# On the fleet devbox (`cc-fr-lau-devbox-01`) the operator comes from direnv:
+# each repository's `.envrc` puts its locked Engine `ergo` on PATH and exports
+# `REPOSITORY_OPERATOR_BIN` (`/srv/infra/.envrc` via `scripts/lib/ergo-path.sh`
+# and its shadow refusal; the Engine and jcode `.envrc` files pin their own).
+# Home Manager installs no host-global `~/.local/bin/ergo` there, so a shell
+# cannot quietly run an operator older than the repository's lock.
+#
+# On other hosts Home Manager installs the Engine ergo package itself
 # (`singularity-engine.packages.<system>.ergo`, the Hydra job
-# `x86_64-linux.ergo`), installed by Home Manager with no launcher or wrapper
-# in between (Mikael 2026-12-10 00:09 CET: "WE DONT USE LAUNCHER"). The
-# Engine input is pinned in flake.lock; moving that pin moves the ergo that
-# every host runs. The manifest digest
-# (`.purpose/repository-operator-target.v1.json`) must move in the same
-# change as that pin.
+# `x86_64-linux.ergo`) as `~/.local/bin/ergo` with no launcher or wrapper in
+# between (Mikael 2026-12-10 00:09 CET: "WE DONT USE LAUNCHER"). The Engine
+# input is pinned in flake.lock; moving that pin moves the ergo every host
+# runs. The manifest digest (`.purpose/repository-operator-target.v1.json`)
+# must move in the same change as that pin.
 #
 # Why there was a launcher: an earlier revision resolved the delegate with
 # `nix eval --raw path:$root#packages.<system>` followed by
@@ -23,29 +29,36 @@
   config,
   lib,
   ergo,
+  hostname ? "",
   ...
-}: {
-  # The operator binary, correct in EVERY repository shell on this host:
-  # the Engine ergo package, re-exported by this flake as `packages.ergo`.
+}: let
+  # The devbox pins ergo per repository through direnv; a host-global copy in
+  # ~/.local/bin would shadow nothing inside direnv but would be the wrong
+  # (stale) binary everywhere else on PATH and in BASH_ENV shells.
+  direnvOwned = hostname == "cc-fr-lau-devbox-01";
+in {
+  # On hosts without the devbox direnv setup the operator binary is correct in
+  # every repository shell: the Engine ergo package, re-exported by this flake
+  # as `packages.ergo`.
   #
   # It is in the home activation closure, so the Hydra jobs
   # `homeConfigurations-*-activationPackage` (flake.nix hydraJobs) build it
   # into the fleet cache, and `hms` substitutes it instead of building.
   #
-  # A shell that pins a specific operator (infra's .envrc, from its pinned
-  # Engine input) still shadows this with its own concrete store path; that is
-  # the more specific setting and it stays correct.
-  #
   # `ergo` is the operator's name and the host entry's name. There is no
   # `repo` host entry: the operator renamed the surface, and a second name
   # for the same binary is a second thing to keep in sync.
   home = {
-    sessionVariables.REPOSITORY_OPERATOR_BIN = "${ergo}/bin/ergo";
+    sessionVariables = lib.mkIf (!direnvOwned) {
+      REPOSITORY_OPERATOR_BIN = "${ergo}/bin/ergo";
+    };
 
-    file.".local/bin/ergo" = {
-      source = "${ergo}/bin/ergo";
-      executable = true;
-      force = true;
+    file = lib.mkIf (!direnvOwned) {
+      ".local/bin/ergo" = {
+        source = "${ergo}/bin/ergo";
+        executable = true;
+        force = true;
+      };
     };
 
     # Retired 2026-11-24: host surface is `ergo` only. Drop the old HM `repo` shim.
@@ -59,5 +72,18 @@
         esac
       fi
     '';
+
+    # Drop the host-global link written by earlier generations; direnv owns
+    # ergo on this host now.
+    activation.retireDevboxErgoLink = lib.mkIf direnvOwned (lib.hm.dag.entryAfter ["home-manager-files"] ''
+      ergo_link="${config.home.homeDirectory}/.local/bin/ergo"
+      if [ -L "$ergo_link" ]; then
+        case "$(readlink "$ergo_link")" in
+          *home-manager-files*)
+            rm -f "$ergo_link"
+            ;;
+        esac
+      fi
+    '');
   };
 }

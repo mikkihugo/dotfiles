@@ -14,6 +14,7 @@
 #   Reproducible — same flake.lock = identical environment on any machine.
 #   No drift — edits directly in $HOME are overwritten on the next `hms`.
 {
+  lib,
   pkgs,
   hostname,
   sops-nix,
@@ -198,8 +199,6 @@ in {
         # only here; other hosts must not fail config on a missing file.
         REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
         REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "$HOME/.config/ergo/coordination-client-token";
-        REPOSITORY_MANAGER_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
-        REPOSITORY_MANAGER_COORDINATION_BEARER_TOKEN_FILE = "$HOME/.config/ergo/coordination-client-token";
         # Claude Code task tools (TaskCreate/TaskUpdate/...) are default-on only
         # up to Opus 4.7; newer models need this opt-in. The team rules in
         # ~/.claude/CLAUDE.md require task-list tracking in every session.
@@ -212,8 +211,6 @@ in {
       // lib.optionalAttrs (hostname == "cc-fr-lau-devbox-01") {
         REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
         REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "%h/.config/ergo/coordination-client-token";
-        REPOSITORY_MANAGER_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
-        REPOSITORY_MANAGER_COORDINATION_BEARER_TOKEN_FILE = "%h/.config/ergo/coordination-client-token";
         # Evaluation bounds live in /etc/direnv (nix-eval-queue). DIRENV_NIX_EVAL_*
         # values are bare seconds; the queue appends the unit. Do not export them
         # from Home Manager and do not install ~/.config/direnv/direnvrc.

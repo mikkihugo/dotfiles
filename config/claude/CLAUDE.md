@@ -26,6 +26,14 @@ Project CLAUDE.md overrides per-project. Everything else: mandatory.
 - **Rescue before rewriting:** before writing new code, search for abandoned or unmerged work: all Forgejo branches and pull requests (including `rescue/*`), local `.worktrees` lanes and checkouts, and ask the other sessions to search theirs. Rescue or reuse what exists, including existing dependencies, before writing anything new. Search read only (no gc, prune, rebase or deletion). Say in the task or PR what was and was not searched. Triage by value: rescue the good lanes only — unpushed valuable commits or open-PR work worth landing; leave empty, dirty-only, scratch-only, and stale lanes alone instead of rescuing everything that exists. Run a periodic read-only lost-lane audit across every worktree root (repo `.worktrees/`, `code/.worktrees/`, `code/worktrees/`, `.claude/worktrees` where present) and every local and remote branch, and report rescue candidates before touching any lane. Muse sessions: load `~/.config/muse/rules/muse-swarm.md` at open — subdirectory-rooted sessions do not load it automatically (verified 2026-12-16: a jcode-rooted session saw only this file and repo AGENTS.md) — and re-read it after every compaction and at least hourly in long sessions, because instructions load once at open and compaction can drop them. Where purpose_tool is wired it is the canonical serving surface for the same text; the file on disk wins on conflict until they are reconciled.
 - **Always consider SOC 2 and ISO 27001/27002** (20000-1, 22301 where they apply) in designs, changes and review briefs: change and approval evidence, off-host audit log, expiring exceptions, remediation deadlines.
 
+## Purpose Tool
+
+For repository and operational work, load `using-skills` from Purpose Tool
+and follow its task-specific handoffs. Use the attached `load_skill` tool or
+`mcp_tool_call(server=purpose_tool, tool=load_skill, arguments={name:"using-skills"})`.
+The shared Forgejo workflow resource is
+`skill://purpose_tool/workflow-evidence` via ccgw.
+
 ## Output
 
 Terse. Answer first; no preamble, post-summary or filler. State the decision + one non-obvious reason if needed. Code over prose. Errors: one sentence, what+why. Long tasks: task tools, not narration. Full sentences for questions to the user, security, irreversible steps and anything persisted.
@@ -145,7 +153,9 @@ The devbox is shared by many agent sessions. Keep these rules.
   #4576 and #4415 this way).
 - No cargo locally. No Python; use Go or shell. No `--no-verify`. No aliases
   when renaming commands.
-- **Publishing:** use `ergo land`, or follow a push with
-  `ergo pr create --head-sha` / `pr merge --head-sha`, which read the result
-  back from Forgejo. A bare `ergo vcs git push` (jj mirror) proves nothing about
-  the remote. `ergo vcs` is the raw jj break-glass, not the normal path.
+- **Publishing:** run the repository's required checks before
+  `ergo push <bookmark>`. Open the PR with `ergo pr create --head-sha <sha>`
+  and verify it with `ergo pr get` and `ergo pr status`. After the required
+  checks and review pass, use `ergo pr merge --head-sha <sha>` and verify the
+  outcome. Use `ergo land` where the repository declares a gated publication
+  route. Reserve `ergo vcs` for recovery.

@@ -202,10 +202,12 @@ The devbox is shared by many agent sessions. Keep these rules.
   #4576 and #4415 this way).
 - No cargo locally. No Python; use Go or shell. No `--no-verify`. No aliases
   when renaming commands.
-- **Publishing:** use `ergo land`, or follow a push with
-  `ergo pr create --head-sha` / `pr merge --head-sha`, which read the result
-  back from Forgejo. A bare `ergo vcs git push` (jj mirror) proves nothing about
-  the remote. `ergo vcs` is the raw jj break-glass, not the normal path.
+- **Publishing:** run the repository's required checks before
+  `ergo push <bookmark>`. Open the PR with `ergo pr create --head-sha <sha>`
+  and verify it with `ergo pr get` and `ergo pr status`. After the required
+  checks and review pass, use `ergo pr merge --head-sha <sha>` and verify the
+  outcome. Use `ergo land` where the repository declares a gated publication
+  route. Reserve `ergo vcs` for recovery.
 
 ## Codex task-boundary board
 

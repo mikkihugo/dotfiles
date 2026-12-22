@@ -621,6 +621,7 @@
           # Contract tests scope this immutable Git path to child processes
           # that need native Git while keeping the agent-facing facade intact.
           export ENGINE_GIT_BIN="${maintenance-pkgs.git}/bin/git"
+          export REPOSITORY_OPERATOR_GIT_SSH_BIN="${maintenance-pkgs.openssh}/bin/ssh"
           export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/keys.txt"
           mkdir -p "$(dirname "$SOPS_AGE_KEY_FILE")"
 

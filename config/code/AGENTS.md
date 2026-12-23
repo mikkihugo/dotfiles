@@ -74,7 +74,6 @@ merge. Lanes live under `<repo root>/.worktrees/<lane>`. Each repository's root
 `AGENTS.md` section of the same name has the sequence; run `ergo <sub> --help`
 for detail.
 
-
 ## Verification
 
 - Before edits: `find <target> -name AGENTS.md -print`.

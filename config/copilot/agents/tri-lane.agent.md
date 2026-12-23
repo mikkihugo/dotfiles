@@ -68,8 +68,8 @@ into the tri-lane, even when the lanes above are unavailable:
   (`ergo lane create`), not in-place on the read-only canonical
   primary.
 - The lane lifecycle: create with `ergo lane create <name> --objective '<text>'`,
-  commit with `ergo vcs describe '<text>'`, publish with `ergo land <lane>`,
-  check status with `ergo status` / `ergo vcs status`. Raw `git` and raw `jj`
+  describe with `ergo describe -m "<text>"`, publish and merge per the repository's "Repository workflow: ergo",
+  check status with `ergo status`. Raw `git` and raw `jj`
   are not for agents.
 
 ## When not to escalate

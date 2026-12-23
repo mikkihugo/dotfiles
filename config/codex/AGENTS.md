@@ -11,6 +11,28 @@
 - Track all work, follow-ups and blockers with task tools, or a file when unavailable; update existing tasks and complete them only when verified. Refresh the list every five minutes only when idle, advancing every unblocked task in parallel; say nothing when unchanged.
 - Never sleep on watchers; drive all tasks in parallel (owner rule 2026-12-19). A pending watcher, monitor, build, timer or background subagent is never a reason to end a turn or report waiting; its notification wakes you on its own. Whenever unblocked work exists, start the next piece immediately in parallel: reconcile the full task list (not just the item that fired), finish green reviews and merges, diagnose stuck builds and queues, and delegate bounded implementation, research and review lanes to subagents with an explicit model and effort. If the list has no unblocked item, check the agent board and open PRs for reviewable or fixable work before ending a turn. End a turn only when every open task is verified done or parked on a named user-yes or external blocker and no unblocked work remains.
 
+## Repository workflow: ergo
+
+Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. Lanes live under `<repo root>/.worktrees/<lane>`.
+
+```sh
+ergo fetch
+ergo lane create --objective "<why>" <lane>   # then work inside the lane
+ergo describe -m "<message>"
+ergo bookmark-set <branch> -r @
+ergo push <branch>
+ergo pr create --head <branch> --base main --head-sha <sha> --title "<title>"
+ergo pr merge <number> --head-sha <sha> --auto --allow-protected-base
+```
+
+Run `ergo <sub> --help` for arguments and detail.
+
+- **Review:** a non-author Forgejo review of the exact head (`ergo` has no review verb).
+- **Merge:** only `ergo pr merge`. `--force` is for the authorised operator seat listed in `.purpose/repository-operator-force-merge.v1.json` on the default branch; a repository without that file allows no force merge.
+- **Land:** `ergo land` is asynchronous (`ergo land async <lane>`, then `ergo land status`); the serve lander deletes the lane.
+- **Release:** `ergo release`.
+- 2026-12-23: `ergo describe` can fail silently until its fix is deployed; confirm the description with `ergo status` before pushing.
+
 # Global Codex Instructions
 
 These apply to all Codex sessions for this user. Project-level `AGENTS.md` files override or extend them.
@@ -471,10 +493,7 @@ The devbox is shared by many agent sessions. Keep these rules.
   #4576 and #4415 this way).
 - No cargo locally. No Python; use Go or shell. No `--no-verify`. No aliases
   when renaming commands.
-- **Publishing:** use `ergo land`, or follow a push with
-  `ergo pr create --head-sha` / `pr merge --head-sha`, which read the result
-  back from Forgejo. A bare `ergo vcs git push` (jj mirror) proves nothing about
-  the remote. `ergo vcs` is the raw jj break-glass, not the normal path.
+- **Publishing:** see "Repository workflow: ergo" above.
 
 ## Managed Tool Instructions
 
@@ -607,10 +626,9 @@ Do not edit manually. Refresh with `install_skills`.
 
 ## Judge, queue and load rules
 
-These rules override earlier allowances for merging without review, local Nix evaluation, and agent use of `ergo vcs`.
+These rules override earlier allowances for merging without review and local Nix evaluation.
 
 - Every PR requires an independent judge. Append `judge <repo>#<n> <sha>` to `~/scratch/rejudge.txt` until the `ergo serve` review role is available via webhook. Never self-approve. Merge only with a `MERGE` review on the exact head. Force waives only a stuck `hydra/pr`.
 - Post verdicts as PR reviews using `centralcloud-review` (token `kv/forgejo/centralcloud-review`). Never post verdicts as `cli-mhugo` or admin.
 - Start blocker fixes immediately (compile errors, red checks, sync, land or rollout breakage). Route research, scouts and plans through `~/scratch/queue.tsv` (load < 40, ≤ 6 workers).
 - Use Hydra ad-hoc for builds and checks. No local Cargo, no local Nix evaluation, and no repo-wide `du` or `find`. Cap Codex at about eight workers on `cc-fr-lau-devbox-01.centralcloud.net`.
-- Agents must never use `ergo vcs`.

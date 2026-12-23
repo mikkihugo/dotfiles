@@ -10,8 +10,8 @@ Autonomous swarm policy:
   explicit `model` on every spawn; never inherit a coordinator route accidentally.
 - Coordinate with direct `kimi:k3` or `ollama-cloud:glm-5.3`; never use a
   deprecated provider route.
-- Treat one exact jj workspace root as one mutable coordination domain. A shared
-  `.jj/repo` store does not grant ownership of sibling workspaces.
+- Treat one exact ergo lane root as one mutable coordination domain. A shared
+  `.jj/repo` store does not grant ownership of sibling lanes.
 - Allow exactly one live root coordinator per exact workspace. Keep all spawned
   writers in that workspace and assign one writer per file or ownership lane.
 - Reject a child targeting a sibling or unrelated workspace. Start a separate
@@ -65,7 +65,7 @@ Review routing:
 
 Code intelligence:
 
-- Use MCP repository maps, indexed code intelligence, and jj workspace tools
+- Use MCP repository maps, indexed code intelligence, and `ergo lane` tools
   when available. Use `agentgrep` for live grep, find, outline, and trace.
 - Do not describe `agentgrep` memory embeddings or session-search caches as a
   persistent repository code index.

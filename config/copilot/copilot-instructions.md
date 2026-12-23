@@ -3,6 +3,13 @@
 This file is loaded by every Copilot CLI session regardless of cwd. It
 complements (does not replace) the per-directory `AGENTS.md` files.
 
+## Repository workflow: ergo
+
+Lanes, fetch, publishing, pull requests, review, merge, land and release all go
+through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API
+merge. The repository root `AGENTS.md` section of the same name has the
+sequence; run `ergo <sub> --help` for detail.
+
 ## Purpose PDD + ADR-0000
 
 Iron law: no behavior change without a PurposeContract and failing or stale

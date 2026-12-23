@@ -71,7 +71,7 @@ the fix crosses lanes. Assign independent review to another persona.
 > Use the repo's declared code map (`ergo code map` when exposed) for
 > ownership and call paths. Use ast-grep for structural search. Verify that
 > `sg --version` reports ast-grep, or call `ast-grep` directly. Use
-> `ergo vcs diff-structural` where exposed for Difftastic review. Use
+> `ergo diff-structural` where exposed for Difftastic review. Use
 > Mergiraf through the approved merge workflow for three-way conflicts.
 > Check the relevant flake and service dev shell for pinned tools. For Engine,
 > use ElixirLS for definitions and references, jq for NDJSON, and lsof for

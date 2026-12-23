@@ -1,3 +1,10 @@
+## Repository workflow: ergo
+
+Lanes, fetch, publishing, pull requests, review, merge, land and release all go
+through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API
+merge. The repository root `AGENTS.md` section of the same name has the
+sequence; run `ergo <sub> --help` for detail.
+
 ## Team rules (all sessions, all repositories)
 
 - Merges go through Forgejo pull requests. A non-author reviewer on a model other than the author's must review the exact head and return MERGE covering purpose, consumer, contract, failure boundary, evidence, falsifier, non-goals, invariants, and assumptions. A new push voids the review. Force-merge a reviewed change only if the required check is broken or stuck, and comment on what ran and what did not.

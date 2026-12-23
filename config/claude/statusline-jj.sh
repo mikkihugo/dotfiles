@@ -46,17 +46,15 @@ MAG=$'\033[35m'
 # Resolution order:
 #   1. the operator the checkout's own direnv exported (checkout-pinned and
 #      exact — REPOSITORY_OPERATOR_BIN, or the pre-rename spelling);
-#   2. the host entry point ~/.local/bin/ergo, the Engine ergo package installed by
-#      Home Manager (no launcher);
-#   3. `ergo` on PATH, as the last resort.
+#   2. `ergo` on PATH: the host's one ergo (the NixOS system package, or the Home
+#      Manager install on hosts without one).
 #
 # The operator resolves the checkout from the CALLER's cwd, so every probe
 # below runs with cwd set to the rendered directory.
 operator_bin=""
 for candidate in \
 	"${REPOSITORY_OPERATOR_BIN:-}" \
-	"${REPOSITORY_MANAGER_BIN:-}" \
-	"${HOME:-}/.local/bin/ergo"; do
+	"${REPOSITORY_MANAGER_BIN:-}"; do
 	if [ -n "$candidate" ] && [ -x "$candidate" ]; then
 		operator_bin="$candidate"
 		break

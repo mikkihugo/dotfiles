@@ -27,7 +27,7 @@ ok() {
 # (`ergo ops contract check`, 2026-12-17). A manifest digest must move in the
 # same change as the ergo pin when the pinned binary's canonical route-table
 # digest changes; unchanged routes keep the same digest across pin bumps.
-deployed_digest="sha256:f17e543c3716aa8ab34e3be560871796deec8e33b5d55c888532ea8e2851862a"
+deployed_digest="sha256:b2541d09d9396a8f9d6957ac0943390cb2f2a7469ddb57c38b9928aa719819e4"
 
 # (a) The launcher source is gone.
 if [[ -e "$root/tools/ergo-launcher" ]]; then

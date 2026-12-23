@@ -77,6 +77,7 @@ for detail.
 ## Verification
 
 - Before edits: `find <target> -name AGENTS.md -print`.
+- Before broad repo work: `git -C <target> rev-parse --show-toplevel`. Note
   jj-backed repos (e.g. singularity-engine) have no `.git`; check `.jj/` and use
   `ergo status` there instead of assuming git failure means "not a repo".
 - Before claiming a vendor comparison: list the vendor files read and the local

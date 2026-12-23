@@ -5,6 +5,28 @@ Agents and developers share the repository development shell (dev shell). For no
 NixOS/home-manager config for mikki-laptop and mikki-bunker. Read this
 before making non-trivial changes.
 
+## Repository workflow: ergo
+
+Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. Lanes live under `<repo root>/.worktrees/<lane>`.
+
+```sh
+ergo fetch
+ergo lane create --objective "<why>" <lane>   # then work inside the lane
+ergo describe -m "<message>"
+ergo bookmark-set <branch> -r @
+ergo push <branch>
+ergo pr create --head <branch> --base main --head-sha <sha> --title "<title>"
+ergo pr merge <number> --head-sha <sha> --auto --allow-protected-base
+```
+
+Run `ergo <sub> --help` for arguments and detail.
+
+- **Review:** a non-author Forgejo review of the exact head (`ergo` has no review verb).
+- **Merge:** only `ergo pr merge`. `--force` is for the authorised operator seat listed in `.purpose/repository-operator-force-merge.v1.json` on the default branch; a repository without that file allows no force merge.
+- **Land:** `ergo land` is asynchronous (`ergo land async <lane>`, then `ergo land status`); the serve lander deletes the lane.
+- **Release:** `ergo release`.
+- 2026-12-23: `ergo describe` can fail silently until its fix is deployed; confirm the description with `ergo status` before pushing.
+
 ## Applying changes
 
 - Bare `home-manager switch` recurses — always use the flake target:
@@ -202,10 +224,7 @@ The devbox is shared by many agent sessions. Keep these rules.
   #4576 and #4415 this way).
 - No cargo locally. No Python; use Go or shell. No `--no-verify`. No aliases
   when renaming commands.
-- **Publishing:** use `ergo land`, or follow a push with
-  `ergo pr create --head-sha` / `pr merge --head-sha`, which read the result
-  back from Forgejo. A bare `ergo vcs git push` (jj mirror) proves nothing about
-  the remote. `ergo vcs` is the raw jj break-glass, not the normal path.
+- **Publishing:** see [Repository workflow: ergo](#repository-workflow-ergo).
 
 ## Codex task-boundary board
 

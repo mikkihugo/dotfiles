@@ -25,7 +25,8 @@
 # closed through `ergo lane close` when ergo registered it, else with a plain
 # `git worktree remove` (no --force).
 #
-# Env: ERGO_BIN overrides the ergo binary (default $HOME/.local/bin/ergo).
+# Env: ERGO_BIN overrides the ergo binary (default: `ergo` on PATH, which is the
+# NixOS system package on the devbox and the Home Manager install elsewhere).
 set -euo pipefail
 
 die() {
@@ -40,7 +41,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX
 export GIT_TERMINAL_PROMPT=0
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
 
-ergo_bin="${ERGO_BIN:-$HOME/.local/bin/ergo}"
+ergo_bin="${ERGO_BIN:-$(command -v ergo || true)}"
 
 # main_root DIR: absolute path of the main checkout that owns DIR's repository.
 main_root() {
@@ -160,6 +161,15 @@ remove() {
 	local branch
 	branch="$(git -C "$path" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
 
+	# Ignored files (.env, local config, build output) are invisible to
+	# `git status`, and both `ergo lane close` and plain git removal delete
+	# them. Check before either. `.jj/` is the lane's own metadata.
+	local ignored
+	ignored="$(git -C "$path" ls-files --others --ignored --exclude-standard --directory 2>/dev/null | sed '/^\.jj\//d' | head -n 5)"
+	if [[ -n "$ignored" ]]; then
+		die "KEEPING $path: it holds git-ignored files ($(tr '\n' ' ' <<<"$ignored")...). Copy them out, then remove the lane."
+	fi
+
 	if [[ -x "$ergo_bin" && -f "$root/.purpose/repository-operator-target.v1.json" ]]; then
 		(cd "$root" &&
 			REPOSITORY_OPERATOR_BIN="$ergo_bin" \
@@ -167,14 +177,10 @@ remove() {
 				"$ergo_bin" lane close "$name" >&2 2>&1) || true
 	fi
 	if [[ -d "$path" ]]; then
-		# Ignored files (.env, local config, build output) are invisible to
-		# `git status`; plain git removal would delete them. Keep the lane.
-		local ignored
-		ignored="$(git -C "$path" ls-files --others --ignored --exclude-standard --directory 2>/dev/null | head -n 5)"
-		if [[ -n "$ignored" ]]; then
-			die "KEEPING $path: it holds git-ignored files ($(tr '
-' ' ' <<<"$ignored")...). Copy them out, then remove the lane."
-		fi
+		# A .jj/ that survives the close means ergo refused it (in use, leased) or
+		# is missing. Plain git removal would override that refusal.
+		[[ ! -e "$path/.jj" ]] ||
+			die "KEEPING $path: ergo did not close this lane. Run 'ergo lane close $name' to see why."
 		git -C "$root" worktree remove "$path" >&2 2>&1 ||
 			die "KEEPING $path: git worktree remove refused"
 	fi

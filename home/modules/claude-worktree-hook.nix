@@ -23,7 +23,7 @@
 }: let
   hook = pkgs.writeShellApplication {
     name = "claude-worktree-hook";
-    runtimeInputs = with pkgs; [coreutils git gnugrep jq openssh];
+    runtimeInputs = with pkgs; [coreutils git gnugrep gnused jq openssh];
     text = builtins.readFile ../../scripts/claude-worktree-hook;
   };
   merge = pkgs.writeShellApplication {

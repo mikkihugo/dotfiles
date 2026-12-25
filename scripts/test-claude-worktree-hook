@@ -94,6 +94,44 @@ check "git forgot the worktree" test -z "$(git -C "$tmp/repo" worktree list --po
 # remove of an already-gone path is a no-op success.
 check "remove of a missing path succeeds" "$hook" remove <<<"$(json_remove "$path")"
 
+# default binary: with ERGO_BIN unset, an enrolled repository gets its lane
+# from the `ergo` on PATH (there is no ~/.local/bin/ergo on the devbox).
+mkdir -p "$tmp/bin" "$tmp/repo/.purpose"
+printf '{}\n' >"$tmp/repo/.purpose/repository-operator-target.v1.json"
+cat >"$tmp/bin/ergo" <<'FAKE'
+#!/usr/bin/env bash
+# ergo lane create NAME --objective TEXT
+[[ "$1 $2" == "lane create" ]] || exit 0
+git worktree add -q ".worktrees/$3" -b "ergo-$3"
+FAKE
+chmod +x "$tmp/bin/ergo"
+lane="$(json_create feature-c | env -u ERGO_BIN PATH="$tmp/bin:$PATH" "$hook" create 2>/dev/null | tail -n1)"
+check "create without ERGO_BIN uses ergo on PATH" test "$(git -C "$lane" branch --show-current)" = ergo-feature-c
+
+# `ergo lane close` deletes the whole directory, so the ignored-files guard
+# must run first. The lane's own .jj/ metadata does not count.
+cat >"$tmp/bin/ergo" <<'FAKE'
+#!/usr/bin/env bash
+[[ "$1 $2" == "lane close" ]] && rm -rf -- ".worktrees/$3"
+FAKE
+git -C "$lane" push -q origin HEAD:refs/heads/ergo-feature-c
+printf '.env\n.jj/\n' >>"$tmp/repo/.git/info/exclude"
+mkdir "$lane/.jj" && echo x >"$lane/.jj/repo"
+echo secret >"$lane/.env"
+printf '/.purpose/\n' >>"$tmp/repo/.git/info/exclude"
+ergo_remove() { env -u ERGO_BIN PATH="$tmp/bin:$PATH" "$hook" remove <<<"$(json_remove "$1")" 2>/dev/null; }
+check "remove with ergo refuses git-ignored files" test "$(ergo_remove "$lane" || echo refused)" = refused
+check "ignored file survives ergo lane close" test -f "$lane/.env"
+rm "$lane/.env"
+# a refused close (lane in use, leased) must not fall back to git removal.
+cp "$tmp/bin/ergo" "$tmp/ergo-deleting"
+printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/bin/ergo"
+check "remove keeps a lane ergo refuses to close" test "$(ergo_remove "$lane" || echo refused)" = refused
+check "refused lane survives" test -f "$lane/.jj/repo"
+cp "$tmp/ergo-deleting" "$tmp/bin/ergo"
+ergo_remove "$lane" || fail "remove of a clean ergo lane exited non-zero"
+check "lane with only .jj/ ignored is closed" test ! -e "$lane"
+
 # settings merge: keeps other keys, idempotent, replaces a stale store path.
 merge="$root/scripts/merge-claude-worktree-hooks"
 settings="$tmp/claude/settings.json"

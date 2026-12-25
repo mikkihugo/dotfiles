@@ -60,6 +60,7 @@ in {
     ./modules/opencode-otel-ingest.nix
     ./modules/files.nix
     ./modules/agent-instructions.nix
+    ./modules/nix-direnv-gc.nix
     ./modules/ai-tools.nix
     ./modules/kimi-code-otel.nix
     ./modules/jcode-providers.nix

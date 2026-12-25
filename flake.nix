@@ -152,6 +152,14 @@
     # dependency hash is computed with the fork's own pinned bun, and moving
     # nixpkgs under it could change that output.
     ninerouter.url = "github:mikkihugo/9router/86321466a7c1952af73edc9b28f64374df769393";
+
+    # nix-direnv-gc: prunes stale nix-direnv gc roots. Installed on
+    # cc-fr-lau-devbox-01 for infra's nix-gc-sweep.service
+    # (home/modules/nix-direnv-gc.nix). The repo ships no lock of its own.
+    nix-direnv-gc = {
+      url = "git+ssh://git@git.centralcloud.net:2222/mhugo/nix-direnv-gc.git";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs = {
@@ -168,6 +176,7 @@
     llm-agents,
     singularity-engine,
     ninerouter,
+    nix-direnv-gc,
     ...
   }: let
     # Semantic release asserted independently of the nixpkgs source revision.
@@ -287,6 +296,7 @@
             ergo = singularity-engine.packages.${sys}.ergo;
             # Only x86_64-linux is packaged; 9router.nix asserts it on the devbox.
             ninerouter = ninerouter.packages.${sys}.default or null;
+            nixDirenvGc = nix-direnv-gc.packages.${sys}.default;
             purposeTool =
               if builtins.elem hostname purposeToolHosts
               then singularity-engine.packages.${sys}.fabrics-tools-services-purpose-tool-default
@@ -554,6 +564,27 @@
               failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) tests);
             in
               pkgs.runCommand "agent-skill-ownership-${sys}" {} ''
+                ${lib.optionalString (failures != []) ''
+                  printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" failures)} >&2
+                  exit 1
+                ''}
+                touch "$out"
+              '';
+            nix-direnv-gc-path = let
+              file = homeConfigurations."cc-fr-lau-devbox-01".config.home.file;
+              entry = file.".local/bin/nix-direnv-gc" or null;
+              expected = lib.getExe nix-direnv-gc.packages.${sys}.default;
+              tests = {
+                test_nix_direnv_gc_when_lau_links_the_pinned_binary =
+                  entry != null && "${entry.source}" == expected;
+                test_nix_direnv_gc_when_lau_replaces_a_hand_made_link =
+                  entry != null && entry.force;
+                test_nix_direnv_gc_when_other_host_is_not_installed =
+                  !(homeConfigurations."mikki-bunker".config.home.file ? ".local/bin/nix-direnv-gc");
+              };
+              failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) tests);
+            in
+              pkgs.runCommand "nix-direnv-gc-path-${sys}" {} ''
                 ${lib.optionalString (failures != []) ''
                   printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" failures)} >&2
                   exit 1

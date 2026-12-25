@@ -533,6 +533,33 @@
               '';
           }
           // lib.optionalAttrs (sys == "x86_64-linux") {
+            agent-skill-ownership = let
+              synced = homeConfigurations."cc-fr-lau-devbox-01".config;
+              unsynced = homeConfigurations."mikki-bunker".config;
+              linked = config: name: config.home.file ? ".agents/skills/${name}";
+              preflighted = config: name:
+                lib.hasInfix ''check_skill_directory "$HOME/.agents/skills/${name}"''
+                config.home.activation.checkAgentInstructionPaths.data;
+              tests = {
+                test_skill_links_when_host_syncs_purpose_skills_excludes_them =
+                  !(linked synced "purpose-first") && !(linked synced "using-skills");
+                test_skill_preflight_when_host_syncs_purpose_skills_skips_them =
+                  !(preflighted synced "purpose-first") && !(preflighted synced "using-skills");
+                test_skill_links_when_host_syncs_purpose_skills_keeps_repair_learning =
+                  linked synced "repair-learning" && preflighted synced "repair-learning";
+                test_skill_links_when_host_has_no_sync_includes_purpose_skills =
+                  lib.all (name: linked unsynced name && preflighted unsynced name)
+                  ["purpose-first" "using-skills" "repair-learning"];
+              };
+              failures = lib.attrNames (lib.filterAttrs (_: passed: !passed) tests);
+            in
+              pkgs.runCommand "agent-skill-ownership-${sys}" {} ''
+                ${lib.optionalString (failures != []) ''
+                  printf '%s\n' ${lib.escapeShellArg (lib.concatStringsSep "\n" failures)} >&2
+                  exit 1
+                ''}
+                touch "$out"
+              '';
             session-path = let
               sessionPath = homeConfigurations."cc-fr-lau-devbox-01".config.home.sessionPath;
               expected = [

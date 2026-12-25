@@ -9,7 +9,8 @@
 #   ~/.codex/agents/*.toml        Codex agent roles (auto-loaded by Codex)
 #   ~/.codex/config.toml          developer_instructions key only
 #   ~/.agents/skills/<name>       repair-learning, using-skills, purpose-first
-#                                 (one store link per skill directory)
+#                                 (one store link per skill directory; see the
+#                                 owner rule below)
 #   ~/.claude/CLAUDE.md           Claude Code global instructions
 #   ~/.claude/rules/*.md          Claude Code path-scoped language rules
 #
@@ -24,6 +25,12 @@
 #     (openai/codex#9365, #10470, #10976; codex-cli 0.174.0 has no option to
 #     change that), so per-file links made repair-learning, using-skills and
 #     purpose-first invisible to it. A directory link also carries references/.
+#   - Each skill directory has one owner. On a purposeToolSkillSyncHosts host
+#     the purpose-tool pod (centralcloud-mcp) mounts ~/.agents and writes the
+#     Purpose catalog, using-skills and purpose-first included, as real files
+#     (listed in ~/.agents/skills/.purpose-bundle-hash), so Home Manager
+#     neither links nor preflights those two there. Everywhere else Home
+#     Manager owns them. Without this every `hms` on such a host refused.
 #   - Preflight rejects symlinked parents and non-store destination symlinks.
 #     Before linking, local regular files are replaced atomically; differing files are
 #     first copied to timestamped .pre-dotfiles-YYYYMMDDHHMMSS backups.
@@ -44,6 +51,7 @@
 {
   lib,
   pkgs,
+  hostname,
   purposeSkills,
   ...
 }: let
@@ -60,12 +68,18 @@
     using-skills = purposeSkills + "/using-skills";
     purpose-first = purposeSkills + "/purpose-first";
   };
+  # Hosts where the purpose-tool pod syncs its catalog into ~/.agents/skills.
+  purposeToolSkillSyncHosts = ["cc-fr-lau-devbox-01"];
+  purposeToolSyncedSkills = ["purpose-first" "using-skills"];
+  linkedSkillDirectories = removeAttrs agentSkillDirectories (
+    lib.optionals (builtins.elem hostname purposeToolSkillSyncHosts) purposeToolSyncedSkills
+  );
   agentSkillLinks = lib.mapAttrs' (skillName: skillSource:
     lib.nameValuePair ".agents/skills/${skillName}" {
       source = skillSource;
       force = true;
     })
-  agentSkillDirectories;
+  linkedSkillDirectories;
   mergeCodexDeveloperInstructions = ./merge-codex-developer-instructions.py;
 in {
   home = {
@@ -142,7 +156,7 @@ in {
         ${lib.concatMapStringsSep "\n" (skillName: ''
             check_skill_directory "$HOME/.agents/skills/${skillName}"
           '')
-          (builtins.attrNames agentSkillDirectories)}
+          (builtins.attrNames linkedSkillDirectories)}
         check_instruction_path "$HOME/.codex/AGENTS.md" destination
         check_instruction_path "$HOME/.claude/CLAUDE.md" destination
         ${lib.concatMapStringsSep "\n" (roleFile: ''

@@ -356,6 +356,26 @@
         "type": "github"
       }
     },
+    "nix-direnv-gc": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1788087754,
+        "narHash": "sha256-3XwQr7IVjoMN23AatMWVSJZioTx/RCzguqiRo8NftMI=",
+        "ref": "refs/heads/main",
+        "rev": "22c67af42fbe2b83a10540e228715a54cb7bba6f",
+        "revCount": 4,
+        "type": "git",
+        "url": "ssh://git@git.centralcloud.net:2222/mhugo/nix-direnv-gc.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@git.centralcloud.net:2222/mhugo/nix-direnv-gc.git"
+      }
+    },
     "nix2container": {
       "inputs": {
         "nixpkgs": [
@@ -564,6 +584,7 @@
         "home-manager": "home-manager",
         "llm-agents": "llm-agents",
         "ninerouter": "ninerouter",
+        "nix-direnv-gc": "nix-direnv-gc",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-direnv": "nixpkgs-direnv",
         "nixpkgs-engine-rust": "nixpkgs-engine-rust",

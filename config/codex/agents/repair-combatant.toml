@@ -1,3 +1,6 @@
+# Home Manager backs up local edits and replaces them on the next switch.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-combatant.toml and run hms.
+
 name = "repair-combatant"
 description = "Exercise authorized repair fixtures under operational faults and recovery."
 model = "gpt-6.1-terra"

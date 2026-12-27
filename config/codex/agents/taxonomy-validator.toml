@@ -1,3 +1,6 @@
+# Home Manager backs up local edits and replaces them on the next switch.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/taxonomy-validator.toml and run hms.
+
 name = "taxonomy-validator"
 description = "Mechanical taxonomy validator (GPT-6 Luna): labeling, duplicate detection, schema checks, and format validation."
 model = "gpt-6-luna"

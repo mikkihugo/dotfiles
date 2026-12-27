@@ -1,3 +1,6 @@
+# Home Manager backs up local edits and replaces them on the next switch.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-lesson-distiller.toml and run hms.
+
 name = "repair-lesson-distiller"
 description = "Turn one verified repair into narrow, revocable guidance for a future agent."
 model = "gpt-6.1-terra"

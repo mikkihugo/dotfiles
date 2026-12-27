@@ -44,9 +44,11 @@ class AgentRoleInstallTest(unittest.TestCase):
         self.assertIn("builtins.attrNames (builtins.readDir ../../config/codex/agents)", source)
         self.assertNotRegex(source, r'codex/agents/[A-Za-z0-9_-]+\.toml',
                             "role files must come from readDir, not a hand-kept list")
-        for marker in ('".codex/agents/${roleFile}"', 'check_instruction_path "$HOME/.codex/agents/${roleFile}" destination',
-                       'backup_instruction "$HOME/.codex/agents/${roleFile}"'):
-            self.assertIn(marker, source)
+        self.assertNotIn('".codex/agents/${roleFile}"', source)
+        self.assertIn('check_instruction_path "$HOME/.codex/agents/${roleFile}" destination', source)
+        self.assertIn('installCodexAgentRoles = lib.hm.dag.entryAfter ["linkGeneration"]', source)
+        self.assertIn('run ${pkgs.bash}/bin/bash ${./install-codex-roles.sh} ${../../config/codex/agents}', source)
+        subprocess.run(["bash", "tests/codex-role-install.sh"], cwd=ROOT, check=True)
 
     def test_role_files_are_valid_and_complete(self):
         files = sorted(AGENTS_DIR.iterdir())
@@ -57,8 +59,18 @@ class AgentRoleInstallTest(unittest.TestCase):
                 self.assertTrue(path.is_file() and not path.is_symlink())
                 role = tomllib.loads(path.read_text())
                 self.assertEqual(role["name"], path.stem)
+                self.assertIn(f"~/.dotfiles/config/codex/agents/{path.name} and run hms", path.read_text())
+                for nickname in role.get("nickname_candidates", []):
+                    self.assertRegex(nickname, r"^[A-Za-z0-9 _-]+$")
                 for key in ("description", "developer_instructions"):
                     self.assertTrue(role.get(key, "").strip(), key)
+
+    def test_read_only_helpers(self):
+        for name, model, effort in (("quick-check", "gpt-6-luna", "low"),
+                                    ("researcher", "gpt-6.1-terra", "medium")):
+            role = tomllib.loads((AGENTS_DIR / f"{name}.toml").read_text())
+            self.assertEqual((role["model"], role["model_reasoning_effort"], role["sandbox_mode"]),
+                             (model, effort, "read-only"))
 
     def test_repair_personas_present(self):
         present = {p.stem for p in AGENTS_DIR.glob("*.toml")}

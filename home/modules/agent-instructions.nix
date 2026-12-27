@@ -15,9 +15,11 @@
 #   ~/.claude/rules/*.md          Claude Code path-scoped language rules
 #
 # Contract:
-#   - AGENTS.md, CLAUDE.md and the agent roles are store links (read-only):
+#   - AGENTS.md and CLAUDE.md are store links (read-only):
 #     the target always exists, whatever state the host's ~/.dotfiles checkout
 #     is in. Change them in this repo and re-run `hms`.
+#   - Codex requires regular role files. After linking, copy roles atomically
+#     with mode 0600 and preserve differing local files as private backups.
 #   - Every file in config/codex/agents is installed (builtins.readDir, no
 #     list to keep in step); tests/test_codex_agent_skills.py fails otherwise.
 #   - Skills are linked as whole directories. Codex follows a symlinked skill
@@ -57,12 +59,6 @@
 }: let
   pythonWithTomlkit = pkgs.python3.withPackages (pythonPackages: [pythonPackages.tomlkit]);
   codexAgentRoleFiles = builtins.attrNames (builtins.readDir ../../config/codex/agents);
-  codexAgentRoleLinks = lib.listToAttrs (map (roleFile:
-    lib.nameValuePair ".codex/agents/${roleFile}" {
-      source = ../../config/codex/agents + "/${roleFile}";
-      force = true;
-    })
-  codexAgentRoleFiles);
   agentSkillDirectories = {
     repair-learning = ../../config/agents/skills/repair-learning;
     using-skills = purposeSkills + "/using-skills";
@@ -101,7 +97,6 @@ in {
           force = true;
         };
       }
-      // codexAgentRoleLinks
       // agentSkillLinks;
 
     activation = {
@@ -163,6 +158,7 @@ in {
             check_instruction_path "$HOME/.codex/agents/${roleFile}" destination
           '')
           codexAgentRoleFiles}
+        ${pkgs.bash}/bin/bash ${./install-codex-roles.sh} ${../../config/codex/agents} --check
       '';
 
       backupAgentInstructions = lib.hm.dag.entryBetween ["linkGeneration"] ["installPackages" "writeBoundary"] ''
@@ -188,10 +184,6 @@ in {
         }
         backup_instruction "$HOME/.codex/AGENTS.md" ${../../config/codex/AGENTS.md}
         backup_instruction "$HOME/.claude/CLAUDE.md" ${../../config/claude/CLAUDE.md}
-        ${lib.concatMapStringsSep "\n" (roleFile: ''
-            backup_instruction "$HOME/.codex/agents/${roleFile}" ${../../config/codex/agents + "/${roleFile}"}
-          '')
-          codexAgentRoleFiles}
         replace_instruction() {
           local destination="$1" source="$2" tmp="$1.dotfiles-tmp-$$"
           if ! run ln -s -- "$source" "$tmp"; then
@@ -207,6 +199,11 @@ in {
         for i in "''${!instruction_destinations[@]}"; do
           replace_instruction "''${instruction_destinations[$i]}" "''${instruction_sources[$i]}"
         done
+      '';
+
+      # The Codex role loader refuses symlinks at the final path component.
+      installCodexAgentRoles = lib.hm.dag.entryAfter ["linkGeneration"] ''
+        run ${pkgs.bash}/bin/bash ${./install-codex-roles.sh} ${../../config/codex/agents}
       '';
 
       mergeCodexDeveloperInstructions = lib.hm.dag.entryAfter ["writeBoundary"] ''

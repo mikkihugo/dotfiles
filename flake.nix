@@ -545,8 +545,8 @@
                   !(linked synced "purpose-first") && !(linked synced "using-skills");
                 test_skill_preflight_when_host_syncs_purpose_skills_skips_them =
                   !(preflighted synced "purpose-first") && !(preflighted synced "using-skills");
-                test_skill_links_when_host_syncs_purpose_skills_leaves_repair_learning_to_sync =
-                  !(linked synced "repair-learning") && !(preflighted synced "repair-learning");
+                test_skill_links_when_host_syncs_purpose_skills_keeps_repair_learning =
+                  linked synced "repair-learning" && preflighted synced "repair-learning";
                 test_skill_links_when_host_has_no_sync_includes_purpose_skills =
                   lib.all (name: linked unsynced name && preflighted unsynced name)
                   ["purpose-first" "using-skills" "repair-learning"];

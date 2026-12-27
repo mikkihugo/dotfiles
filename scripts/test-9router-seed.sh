@@ -129,5 +129,10 @@ JSON
 run
 check "converged: no writes at all" bash -c "! grep -E '^(POST|PUT|DELETE) ' '$tmp/reqs'"
 
+# The repository declaration routes each current Claude model to its own cc provider.
+for model in claude-opus-5-6 claude-sonnet-5-6; do
+	check "declared combo $model routes to cc/$model" jq -e --arg m "$model" '.combos[] | select(.name == $m) | .models == ["cc/" + $m]' "$root/config/9router/declared.json"
+done
+
 [ "$fail" = 0 ] && echo "all passed"
 exit "$fail"

@@ -207,10 +207,6 @@ in {
         # Export BASH_ENV so every non-interactive bash hits the shared
         # enter-once direnv loader without inheriting a parent shell.
         BASH_ENV = "$HOME/.dotfiles/shell/bash/agent-shell-env.sh";
-      }
-      // lib.optionalAttrs (hostname == "cc-fr-lau-devbox-01") {
-        REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
-        REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "%h/.config/ergo/coordination-client-token";
         # Evaluation bounds live in /etc/direnv (nix-eval-queue). DIRENV_NIX_EVAL_*
         # values are bare seconds; the queue appends the unit. Do not export them
         # from Home Manager and do not install ~/.config/direnv/direnvrc.
@@ -233,6 +229,12 @@ in {
       "npm_config_cache" = "$HOME/.cache/npm";
       NPM_CONFIG_CACHE = "$HOME/.cache/npm";
       NPM_CONFIG_PREFIX = "$HOME/.npm-global";
+    }
+    // lib.optionalAttrs (hostname == "cc-fr-lau-devbox-01") {
+      # User services do not inherit session variables. environment.d expands
+      # $HOME but not the systemd specifier %h.
+      REPOSITORY_OPERATOR_COORDINATION_URL = "https://coordination.centralcloud-mcp.svc.cluster.local:8443";
+      REPOSITORY_OPERATOR_COORDINATION_BEARER_TOKEN_FILE = "$HOME/.config/ergo/coordination-client-token";
     }
     // (
       if !hasInClusterOpenBao

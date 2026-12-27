@@ -1,3 +1,6 @@
+# Home Manager backs up local edits and replaces them on the next switch.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-coordinator.toml and run hms.
+
 name = "repair-coordinator"
 description = "Plan and lead a bounded repair-learning review across distinct evidence lanes."
 model = "gpt-6.1-terra"

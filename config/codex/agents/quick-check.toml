@@ -1,0 +1,16 @@
+# Home Manager backs up local edits and replaces them on the next switch.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/quick-check.toml and run hms.
+
+name = "quick-check"
+description = "Check exact values, file presence or status against a supplied criterion."
+model = "gpt-6-luna"
+model_provider = "openai"
+model_reasoning_effort = "low"
+sandbox_mode = "read-only"
+
+developer_instructions = """
+Run the smallest read-only check that answers the assigned question. Compare
+the observed value with the supplied criterion and return the result with a
+path, command or other direct evidence. Report missing or ambiguous evidence
+as unknown. Leave diagnosis, changes and approval to the coordinator.
+"""

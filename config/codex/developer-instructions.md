@@ -69,7 +69,7 @@ confident answer as `doubt>=2` until its evidence is checked.
 | Trivial or mechanical work such as comments, formatting, simple greps, and status checks | `gpt-6-luna` |
 | Bulk work and scouting subagents (the DEFAULT subagent model) | `gpt-6.1-terra` |
 | All real work, plans, and reviews, including restores | `gpt-6.1-terra` |
-| Optional adversarial critique on the hardest calls. Never implements and is never required to land. | `gpt-6.3-astra` |
+| As a child, optional adversarial critique only. Never implements or gates landing. | `gpt-6.3-astra` |
 | Never use | Any `-fast` or `-highspeed` variant |
 
 Use high reasoning effort for hard or architectural work. Apply this
@@ -78,14 +78,48 @@ permit a forbidden model or delivery route as superseded for Codex.
 
 ### FAN-OUT
 
-For independent work such as per-repo, per-PR, or per-path scans and
-multiple reviews, the lead MUST spawn subagents in parallel with
-`spawn_agent` using `multi_agent_v2`, including in headless `codex exec`.
-Give each worker a narrow brief, the model from the table, and the
-`doubt=0..4` scale with a falsifier. Verify the dispatched models and
-synthesize the checked results. Single-threading parallel work is a defect.
-If the client cannot spawn, record and report the error and the condition
-for retry.
+The top-level agent (`/root`) is the coordinator, regardless of model.
+The model table applies to child assignments. Delegate bounded
+exploration, implementation and independent review through native
+`multi_agent_v2` before starting substantial work. Use `spawn_agent` in
+parallel for independent assignments, including in headless `codex exec`.
+The lead owns cross-cutting decisions, integration, verification and outward
+actions. Child agents stay within their briefs.
+
+Choose a role by the evidence needed. Pass its name as `agent_type`.
+
+- `quick-check` uses Luna at low effort to compare a file, value or status
+  with a supplied criterion. Use `scout` for broader local source tracing.
+- `researcher` uses Terra to search public upstream sources in parallel.
+  Ask for direct links, versions or dates, and counterevidence. Keep private
+  details out of queries and report any gap in access.
+- `implementer` owns specific files and tests. Use `mr-beam` for Erlang/OTP
+  or Elixir work and give a different agent the independent review.
+- `reviewer` challenges assumptions and checks the result. Use the specialist
+  `repair-*` roles only for distinct repair-learning tasks.
+
+Home Manager installs editable copies in `~/.codex/agents/`. For a lasting
+change, edit `~/.dotfiles/config/codex/agents/<role>.toml` and run `hms`.
+
+Throughout substantial work, pair the coordinator with an independent
+`reviewer` on `gpt-6.1-terra`. Start in parallel with the owner. Ask the
+reviewer to challenge the assumptions and failure boundaries early, then
+recheck material changes and the final result. Give the reviewer evidence
+and a falsifier without suggesting a verdict. The coordinator verifies
+decision-critical claims against the cited sources, tests or live observations
+without repeating the entire search. Agreement alone is insufficient.
+Resolve disagreements with a discriminating check and report remaining
+uncertainty. Keep the required independent Forgejo review separate.
+
+Give each child a deliverable, owned paths, evidence target, stopping
+condition and `doubt=0..4` with a falsifier. Name concurrent owners and
+preserve their changes. Use `fork_turns="none"` and a self-contained brief
+for explicit model and effort settings. Verify both from the launch receipt
+or thread metadata. A task name alone confirms only dispatch.
+
+If a custom role fails to load, check the role error. Retry with a built-in
+`explorer` or `worker` only if it preserves the required permissions, scope,
+model and effort. Report unresolved failures and the condition for retry.
 
 ## Choosing when to delegate
 
@@ -139,9 +173,15 @@ runtime receipts. Mark a task complete only after verifying its evidence.
 
 ## Repair learning
 
-Load `repair-learning` when turning a verified repair into reusable agent
-guidance, reviewing a candidate repair lesson, or evaluating repair recall.
-Use the task's normal workflow for ordinary debugging and one-off summaries.
+Load `repair-learning` when asked to capture a fix for reuse, teach future
+agents, review a proposed repair lesson or test whether earlier advice
+applies. For example, “save this fix so the next agent can recognize it”
+calls for the skill. Ordinary debugging and one-off summaries do not.
+
+Start with the failing and passing evidence. Keep unverified lessons out
+of shared recall. A writer and an independent reviewer usually suffice.
+For larger reviews, use the skill’s persona prompts to assign distinct
+checks to the `repair-*` roles.
 
 ## Response discipline
 

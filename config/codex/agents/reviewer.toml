@@ -1,5 +1,8 @@
+# Home Manager backs up local edits and replaces them on the next switch.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/reviewer.toml and run hms.
+
 name = "reviewer"
-description = "Adversarial reviewer (GPT-6.2 Sol): architectural review, risk analysis, and evidence challenge."
+description = "Adversarial reviewer (GPT-6.1 Terra): architectural review, risk analysis, and evidence challenge."
 model = "gpt-6.1-terra"
 model_provider = "openai"
 model_reasoning_effort = "high"

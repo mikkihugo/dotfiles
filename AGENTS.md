@@ -29,6 +29,9 @@ Run `ergo <sub> --help` for arguments and detail.
 
 ## Applying changes
 
+Workstations only (WSL, PC). On a server follow "Servers change only through
+/srv/infra" below.
+
 - Bare `home-manager switch` recurses — always use the flake target:
   `home-manager switch --flake .#<host>`. This is a known footgun, not a style
   preference. Targets are `mikki-laptop` (aarch64 laptop), `mikki-bunker`
@@ -232,3 +235,13 @@ The devbox is shared by many agent sessions. Keep these rules.
 - Before substantial writes, load the installed `codex-coordinator` skill, list active claims from the primary worktree, and publish only this task's bounded claim.
 - Native Codex tasks remain the execution, messaging, and transcript authority; an explicitly requested goal Coordinator is on demand, with no heartbeat or mandatory pull-request workflow.
 - Reject cross-project notices and never store transcripts, reasoning, prompts, or tool output in Coordinator state.
+
+## Servers change only through /srv/infra
+
+Servers are changed in `/srv/infra` (repo `centralcloud/infra`) and rolled out
+by the NixOS operator through the commit pinned in each host's `NixosHost`.
+Home folders are included as soon as infra rolls them out with the host; until
+then, run no home switch on a server. Never change a server by hand: no
+`home-manager switch`, `nh home switch`, `hms`, activate script,
+`cc-devbox-home-manager-switch`, `nixos-rebuild`, or hand-made unit or config
+file. WSL, the Windows PC and the laptop are not servers; `hms` is for them.

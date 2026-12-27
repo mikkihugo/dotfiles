@@ -216,7 +216,7 @@ Choose a role by the evidence needed. Pass its name as `agent_type`.
   `repair-*` roles only for distinct repair-learning tasks.
 
 Home Manager installs editable copies in `~/.codex/agents/`. For a lasting
-change, edit `~/.dotfiles/config/codex/agents/<role>.toml` and run `hms`.
+change, edit `~/.dotfiles/config/codex/agents/<role>.toml` and apply it as "Servers change only through /srv/infra" says.
 
 Throughout substantial work, pair the coordinator with an independent
 `reviewer` on `gpt-6.1-terra`. Start in parallel with the owner. Ask the
@@ -695,3 +695,13 @@ These rules override earlier allowances for merging without review and local Nix
 - Fix the cause, not only the symptom.
 - Compare ready-made tools before building our own.
 - In the report, show the strongest objection from an adversarial review and how you answered it.
+
+## Servers change only through /srv/infra
+
+Servers are changed in `/srv/infra` (repo `centralcloud/infra`) and rolled out
+by the NixOS operator through the commit pinned in each host's `NixosHost`.
+Home folders are included as soon as infra rolls them out with the host; until
+then, run no home switch on a server. Never change a server by hand: no
+`home-manager switch`, `nh home switch`, `hms`, activate script,
+`cc-devbox-home-manager-switch`, `nixos-rebuild`, or hand-made unit or config
+file. WSL, the Windows PC and the laptop are not servers; `hms` is for them.

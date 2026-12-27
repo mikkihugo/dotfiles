@@ -40,8 +40,8 @@ agent:
 1. Create `<name>.agent.md` here with valid YAML frontmatter
    (`name`, `description`, `model`, `model-policy`, `tools`).
 2. Add the matching entry in `home/modules/files.nix`.
-3. Activate with `home-manager switch` (or whatever activation
-   command the host provides).
+3. On a workstation, activate with `home-manager switch`; servers go through
+   `/srv/infra`.
 
 Without step 2 the file exists in dotfiles but is not visible to the
 harness.

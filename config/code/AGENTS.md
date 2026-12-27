@@ -92,3 +92,13 @@ fix pile-up in worktrees and ensures no completed work is lost when the swarm
 moves on to unrelated tasks. If a swarm dies mid-work, the operator revives it
 by healing + re-seeding the remaining plan — not by dispatching a fresh swarm
 that duplicates in-flight lanes.
+
+## Servers change only through /srv/infra
+
+Servers are changed in `/srv/infra` (repo `centralcloud/infra`) and rolled out
+by the NixOS operator through the commit pinned in each host's `NixosHost`.
+Home folders are included as soon as infra rolls them out with the host; until
+then, run no home switch on a server. Never change a server by hand: no
+`home-manager switch`, `nh home switch`, `hms`, activate script,
+`cc-devbox-home-manager-switch`, `nixos-rebuild`, or hand-made unit or config
+file. WSL, the Windows PC and the laptop are not servers; `hms` is for them.

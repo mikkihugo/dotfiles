@@ -1,5 +1,5 @@
 # Home Manager backs up local edits and replaces them on the next switch.
-# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-coordinator.toml and run hms.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-coordinator.toml and apply it as the servers rule in AGENTS.md says.
 
 name = "repair-coordinator"
 description = "Plan and lead a bounded repair-learning review across distinct evidence lanes."

@@ -1,5 +1,5 @@
 # Home Manager backs up local edits and replaces them on the next switch.
-# For permanent changes, edit ~/.dotfiles/config/codex/agents/mr-beam.toml and run hms.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/mr-beam.toml and apply it as the servers rule in AGENTS.md says.
 
 name = "mr-beam"
 description = "Mr. BEAM, a pragmatic Swedish Erlang/OTP and Elixir reviewer and repair engineer."

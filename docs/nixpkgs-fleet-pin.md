@@ -30,8 +30,8 @@ Home modules use the dotfiles' own `pkgs` (no separate `nixpkgs-rust` URL):
    (`nixpkgs_rev`, plus Engine's own `flake.nix` nixpkgs input and lock).
 2. Refresh dotfiles lock:
    `nix flake lock --update-input nixpkgs`
-3. Apply on the host:
-   `home-manager switch --flake .#cc-se-sto-devbox-01` (or your profile name).
+3. Apply (workstations only; servers go through `/srv/infra`):
+   `home-manager switch --flake .#<profile>`.
 4. Optional fleet health (Engine): `repo prove nixpkgs-pin` / `bash scripts/engine_nixpkgs_fleet_health.sh`.
 
 Keep the dotfiles `flake.nix` rev and Engine's `nixpkgs_rev` in step; they are

@@ -16,7 +16,8 @@ shell/bash/bashrc   ← on-demand LLM key loader (sourced by HM initExtra)
 scripts/secrets-edit   ← sops edit wrapper for SOPS-encrypted YAML
 ```
 
-`home-manager switch` is the only command needed after any change. It:
+On a workstation, `home-manager switch` is the only command needed after any
+change. Servers change only through `/srv/infra` (see AGENTS.md). The switch:
 
 1. Builds the Nix derivation (packages, symlinks, shell init)
 2. Links config files from `config/` into `~/.config/`
@@ -47,7 +48,7 @@ recipient and re-encrypt the repo secrets.
 
 | Task | Command |
 |------|---------|
-| Apply config changes | `hms` — type it alone; it already includes `switch` |
+| Apply config changes (workstations; servers go through `/srv/infra`) | `hms` — type it alone; it already includes `switch` |
 | Load LLM API keys | `load-ai-keys` |
 | Edit SOPS-encrypted secrets | `secrets` (sops $EDITOR) |
 | Fetch runtime secret from OpenBao | `bao login -method=oidc && bao kv get kv/<name>` |

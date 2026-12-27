@@ -83,12 +83,17 @@ class SkillInstallTest(unittest.TestCase):
         source = nix_source()
         self.assertIn("agentSkillDirectories = {", source)
         for name in ("repair-learning", "using-skills", "purpose-first"):
-            self.assertRegex(source, rf"\n\s+{name} = ")
+            self.assertRegex(source, rf"\n\s+{name} =\s+")
         self.assertIn('".agents/skills/${skillName}"', source)
         nested = re.findall(r'"\.(?:agents|codex)/skills/[^"/$]+/[^"]+"', source)
         self.assertEqual(nested, [], "a link under a skill directory makes SKILL.md a bare symlink")
         link_block = source[source.index("agentSkillLinks ="):source.index("mergeCodexDeveloperInstructions =")]
         self.assertNotIn("recursive = true", link_block)
+
+    def test_repair_learning_prefers_the_purpose_bundle(self):
+        source = nix_source()
+        self.assertIn('then purposeSkills + "/repair-learning"', source)
+        self.assertIn('else ../../config/agents/skills/repair-learning', source)
 
     def test_repo_skill_sources_have_regular_skill_files(self):
         skills = ROOT / "config/agents/skills"

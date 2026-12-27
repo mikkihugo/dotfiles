@@ -13,7 +13,7 @@
 
 ## Repository workflow: ergo
 
-Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. `ergo lane create` decides where a lane lives and prints the path; the path varies by repo (Engine: `~/code/worktrees/jj/<repo>`; dotfiles and infra: `<repo>/.worktrees`), so never assume it; use `<repo>/.worktrees` yourself only in repos without ergo.
+Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. Use the path printed by `ergo lane create`. Engine, dotfiles and infra use `<repo>/.worktrees/<lane>`. Verify the integration bookmark with `ergo` (Engine uses `main@origin`).
 
 ```sh
 ergo fetch
@@ -293,7 +293,8 @@ runtime receipts. Mark a task complete only after verifying its evidence.
 Load `repair-learning` when asked to capture a fix for reuse, teach future
 agents, review a proposed repair lesson or test whether earlier advice
 applies. For example, “save this fix so the next agent can recognize it”
-calls for the skill. Ordinary debugging and one-off summaries do not.
+calls for the skill. For ordinary debugging or a one-off summary, skip
+this skill entirely, including the file read.
 
 Start with the failing and passing evidence. Keep unverified lessons out
 of shared recall. A writer and an independent reviewer usually suffice.
@@ -304,7 +305,7 @@ checks to the `repair-*` roles.
 
 For whitelisted `/home/mhugo/code/`, `/srv/infra/`, `/home/mhugo/vendors/`, and
 the exact `~/.dotfiles/.envrc`, run `eval "$(direnv export bash)"`, then verify
-the repository-local `repo` path. Do not run `direnv allow` unless that export
+the repository-declared `ergo` path. Do not run `direnv allow` unless that export
 explicitly reports the RC blocked; its `Fallback disallowed` notice is not an
 allow failure. This host-specific rule takes precedence over generic examples.
 

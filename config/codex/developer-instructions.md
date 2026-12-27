@@ -176,7 +176,8 @@ runtime receipts. Mark a task complete only after verifying its evidence.
 Load `repair-learning` when asked to capture a fix for reuse, teach future
 agents, review a proposed repair lesson or test whether earlier advice
 applies. For example, “save this fix so the next agent can recognize it”
-calls for the skill. Ordinary debugging and one-off summaries do not.
+calls for the skill. For ordinary debugging or a one-off summary, skip
+this skill entirely, including the file read.
 
 Start with the failing and passing evidence. Keep unverified lessons out
 of shared recall. A writer and an independent reviewer usually suffice.

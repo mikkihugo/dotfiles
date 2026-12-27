@@ -214,6 +214,20 @@
       ]
     },
     {
+      "name": "claude-opus-5-6",
+      "kind": null,
+      "models": [
+        "cc/claude-opus-5-6"
+      ]
+    },
+    {
+      "name": "claude-sonnet-5-6",
+      "kind": null,
+      "models": [
+        "cc/claude-sonnet-5-6"
+      ]
+    },
+    {
       "name": "composer-2.5",
       "kind": null,
       "models": [

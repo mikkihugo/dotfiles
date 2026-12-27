@@ -32,8 +32,7 @@
 #     the purpose-tool pod (centralcloud-mcp) mounts ~/.agents and writes the
 #     Purpose catalog, using-skills and purpose-first included, as real files
 #     (listed in ~/.agents/skills/.purpose-bundle-hash), so Home Manager
-#     neither links nor preflights these skills. It seeds a missing repair-learning
-#     package after releasing its old link. Everywhere else Home
+#     neither links nor preflights those two there. Everywhere else Home
 #     Manager owns them. Without this every `hms` on such a host refused.
 #   - Preflight rejects symlinked parents and non-store destination symlinks.
 #     Before linking, local regular files are replaced atomically; differing files are
@@ -62,18 +61,13 @@
   pythonWithTomlkit = pkgs.python3.withPackages (pythonPackages: [pythonPackages.tomlkit]);
   codexAgentRoleFiles = builtins.attrNames (builtins.readDir ../../config/codex/agents);
   agentSkillDirectories = {
-    # Purpose Tool owns the source. Keep the last packaged copy for pins
-    # predating the migration so a Home Manager switch cannot drop the skill.
-    repair-learning =
-      if builtins.pathExists (purposeSkills + "/repair-learning/SKILL.md")
-      then purposeSkills + "/repair-learning"
-      else ../../config/agents/skills/repair-learning;
+    repair-learning = ../../config/agents/skills/repair-learning;
     using-skills = purposeSkills + "/using-skills";
     purpose-first = purposeSkills + "/purpose-first";
   };
   # Hosts where the purpose-tool pod syncs its catalog into ~/.agents/skills.
   purposeToolSkillSyncHosts = ["cc-fr-lau-devbox-01"];
-  purposeToolSyncedSkills = ["purpose-first" "using-skills" "repair-learning"];
+  purposeToolSyncedSkills = ["purpose-first" "using-skills"];
   linkedSkillDirectories = removeAttrs agentSkillDirectories (
     lib.optionals (builtins.elem hostname purposeToolSkillSyncHosts) purposeToolSyncedSkills
   );
@@ -107,9 +101,6 @@ in {
       // agentSkillLinks;
 
     activation = {
-      seedRepairLearning = lib.hm.dag.entryAfter ["linkGeneration"] (lib.optionalString (builtins.elem hostname purposeToolSkillSyncHosts) ''
-        run ${pkgs.bash}/bin/bash ${./seed-repair-learning.sh} ${agentSkillDirectories.repair-learning}
-      '');
       checkAgentInstructionPaths = lib.hm.dag.entryBefore ["checkLinkTargets"] ''
         check_instruction_path() {
           local path="$1" kind="$2" resolved

@@ -7,7 +7,6 @@
 # Agent hooks are NOT managed here: each CLI owns its hook files as plain
 # files in its own home (see AGENTS.md "Agent hooks — not managed here").
 {
-  pkgs,
   lib,
   hostname ? "",
   ...
@@ -32,18 +31,6 @@ in {
     # home.file.".local/bin/zsh" → pkgs.zsh.
     ".config/Code/User/settings.json" = {
       source = ../../config/vscode/settings.json;
-      force = true;
-    };
-
-    # Claude Code status line for Jujutsu-backed repos. Those repos replace `jj`
-    # on PATH with a refuse shim and expose reads only through their own `repo
-    # vcs` facade, so the usual git-branch status line has nothing to read.
-    ".claude/statusline-jj.sh" = {
-      source = pkgs.replaceVars ../../config/claude/statusline-jj.sh {
-        bash = "${pkgs.bash}/bin/bash";
-        jq = "${pkgs.jq}/bin/jq";
-      };
-      executable = true;
       force = true;
     };
 

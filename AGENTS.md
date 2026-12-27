@@ -119,7 +119,8 @@ Enforced here:
   `generate_memories = true`. Codex configuration is owned by the standalone
   `~/.codex` home, not by this repo (except the user instructions:
   `~/.codex/AGENTS.md`, `~/.codex/agents/*.toml` and the top-level
-  `developer_instructions` key, from `home/modules/agent-instructions.nix`): the shared preferences live in
+  `developer_instructions` key, from `home/modules/agent-instructions.nix`, and
+  `features.mcp_2026_07_28` from `home/modules/activation.nix`): the shared preferences live in
   `~/.codex/shared-preferences.toml` and are re-applied to the mutable
   `~/.codex/config.toml` by `~/.codex/scripts/codex-preferences apply`. Both
   are needed: Codex rewrites its own config, so a seed-only setting does not

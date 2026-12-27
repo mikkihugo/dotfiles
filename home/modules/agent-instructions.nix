@@ -7,7 +7,8 @@
 # Consumers:
 #   ~/.codex/AGENTS.md            Codex global instructions
 #   ~/.codex/agents/*.toml        Codex agent roles (auto-loaded by Codex)
-#   ~/.codex/config.toml          developer_instructions key only
+#   ~/.codex/config.toml          developer_instructions key (and, from activation.nix,
+#                                 features.mcp_2026_07_28)
 #   ~/.agents/skills/<name>       repair-learning, using-skills, purpose-first
 #                                 (one store link per skill directory; see the
 #                                 owner rule below)

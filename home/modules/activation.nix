@@ -417,26 +417,34 @@ in {
           factory["purpose_tool"] = {**purpose_stdio, "type": "stdio", "disabled": False}
           opencode["purpose_tool"] = {"type": "local", "command": [purpose_command]}
 
-          # Codex owns this mutable file. Change only this server and validate the
-          # complete parsed result before an atomic replacement.
-          codex_path = home / ".codex" / "config.toml"
-          if codex_path.is_symlink() or codex_path.parent.is_symlink():
-              print(f"WARNING: {codex_path} is symlinked; left unchanged", flush=True)
-          else:
-              try:
-                  original = codex_path.read_bytes() if codex_path.exists() else b""
-                  before = tomllib.loads(original.decode("utf-8"))
-                  document = tomlkit.parse(original.decode("utf-8"))
+      # Codex owns this mutable file. Set only our keys and validate the
+      # complete parsed result before an atomic replacement.
+      codex_path = home / ".codex" / "config.toml"
+      if codex_path.is_symlink() or codex_path.parent.is_symlink():
+          print(f"WARNING: {codex_path} is symlinked; left unchanged", flush=True)
+      else:
+          try:
+              original = codex_path.read_bytes() if codex_path.exists() else b""
+              before = tomllib.loads(original.decode("utf-8"))
+              document = tomlkit.parse(original.decode("utf-8"))
+              expected = dict(before)
+              # The new MCP proxy (not yet live) accepts only protocol 2026-07-28.
+              if "features" not in document:
+                  document["features"] = tomlkit.table()
+              document["features"]["mcp_2026_07_28"] = True
+              expected["features"] = dict(before.get("features", {}))
+              expected["features"]["mcp_2026_07_28"] = True
+              if purpose_command is not None:
                   if "mcp_servers" not in document:
                       document["mcp_servers"] = tomlkit.table()
                   document["mcp_servers"]["purpose_tool"] = {"command": purpose_command}
-                  rendered = tomlkit.dumps(document)
-                  after = tomllib.loads(rendered)
-                  expected = dict(before)
                   expected["mcp_servers"] = dict(before.get("mcp_servers", {}))
                   expected["mcp_servers"]["purpose_tool"] = {"command": purpose_command}
-                  if after != expected:
-                      raise ValueError("unrelated Codex configuration changed")
+              rendered = tomlkit.dumps(document)
+              after = tomllib.loads(rendered)
+              if after != expected:
+                  raise ValueError("unrelated Codex configuration changed")
+              if after != before:
                   codex_path.parent.mkdir(parents=True, exist_ok=True)
                   fd, tmp = tempfile.mkstemp(dir=codex_path.parent, prefix=".config.toml.")
                   try:
@@ -448,8 +456,8 @@ in {
                   finally:
                       if os.path.exists(tmp):
                           os.unlink(tmp)
-              except (OSError, ValueError, TypeError) as exc:
-                  print(f"WARNING: {codex_path} left unchanged: {exc}", flush=True)
+          except (OSError, ValueError, TypeError) as exc:
+              print(f"WARNING: {codex_path} left unchanged: {exc}", flush=True)
 
       specs = [
           (home / ".mcp.json", "mcpServers", generic),

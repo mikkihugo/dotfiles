@@ -59,7 +59,7 @@ class AgentRoleInstallTest(unittest.TestCase):
                 self.assertTrue(path.is_file() and not path.is_symlink())
                 role = tomllib.loads(path.read_text())
                 self.assertEqual(role["name"], path.stem)
-                self.assertIn(f"~/.dotfiles/config/codex/agents/{path.name} and run hms", path.read_text())
+                self.assertIn(f"~/.dotfiles/config/codex/agents/{path.name} and apply it as the servers rule in AGENTS.md says", path.read_text())
                 for nickname in role.get("nickname_candidates", []):
                     self.assertRegex(nickname, r"^[A-Za-z0-9 _-]+$")
                 for key in ("description", "developer_instructions"):

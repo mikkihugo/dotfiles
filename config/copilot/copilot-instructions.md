@@ -207,3 +207,13 @@ pattern is what the coordination bus + repo_memory exist to prevent.
 When the operator says "audit," "review," "research," "investigate" — those
 imperatives map to dispatch. The single-agent-path reflex is the wrong
 default for a multi-agent devbox.
+
+## Servers change only through /srv/infra
+
+Servers are changed in `/srv/infra` (repo `centralcloud/infra`) and rolled out
+by the NixOS operator through the commit pinned in each host's `NixosHost`.
+Home folders are included as soon as infra rolls them out with the host; until
+then, run no home switch on a server. Never change a server by hand: no
+`home-manager switch`, `nh home switch`, `hms`, activate script,
+`cc-devbox-home-manager-switch`, `nixos-rebuild`, or hand-made unit or config
+file. WSL, the Windows PC and the laptop are not servers; `hms` is for them.

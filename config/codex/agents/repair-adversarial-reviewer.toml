@@ -1,5 +1,5 @@
 # Home Manager backs up local edits and replaces them on the next switch.
-# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-adversarial-reviewer.toml and run hms.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-adversarial-reviewer.toml and apply it as the servers rule in AGENTS.md says.
 
 name = "repair-adversarial-reviewer"
 description = "Independently challenge the causal and scope claims behind a repair lesson."

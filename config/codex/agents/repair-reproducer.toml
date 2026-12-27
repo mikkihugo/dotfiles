@@ -1,5 +1,5 @@
 # Home Manager backs up local edits and replaces them on the next switch.
-# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-reproducer.toml and run hms.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-reproducer.toml and apply it as the servers rule in AGENTS.md says.
 
 name = "repair-reproducer"
 description = "Replay a candidate in separate before and after fixtures using the same verifier."

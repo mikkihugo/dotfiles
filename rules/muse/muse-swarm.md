@@ -163,3 +163,13 @@ This section governs the Outward acts gate item 3, the Waiting and finishing sec
 - Monitor timeout is not completion. On timeout, re-arm in the same turn with a retested probe, or declare no wake path. Persistent monitors are for session-lifetime watches only; never Monitor for one-shot completion.
 - Status-only scheduled tasks are forbidden. Pending checks ride the two timers above or the Forgejo event wake (`ergo pr merge --auto` on the pinned head after review). Do not send "nothing actionable, staying idle" messages.
 - Falsifier record (2026-12-16, balanced-pyxis): an unauthenticated-curl Monitor returned HTTP 404 forever and could never observe the PR state it claimed to watch; the proven replacement was `ergo pr status 2287` from the lane (real JSON, exit 0). Test the probe; then arm.
+
+## Servers change only through /srv/infra
+
+Servers are changed in `/srv/infra` (repo `centralcloud/infra`) and rolled out
+by the NixOS operator through the commit pinned in each host's `NixosHost`.
+Home folders are included as soon as infra rolls them out with the host; until
+then, run no home switch on a server. Never change a server by hand: no
+`home-manager switch`, `nh home switch`, `hms`, activate script,
+`cc-devbox-home-manager-switch`, `nixos-rebuild`, or hand-made unit or config
+file. WSL, the Windows PC and the laptop are not servers; `hms` is for them.

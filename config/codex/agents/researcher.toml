@@ -1,5 +1,5 @@
 # Home Manager backs up local edits and replaces them on the next switch.
-# For permanent changes, edit ~/.dotfiles/config/codex/agents/researcher.toml and run hms.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/researcher.toml and apply it as the servers rule in AGENTS.md says.
 
 name = "researcher"
 description = "Research public questions using primary sources and report version-specific evidence."

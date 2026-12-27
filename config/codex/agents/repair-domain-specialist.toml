@@ -1,5 +1,5 @@
 # Home Manager backs up local edits and replaces them on the next switch.
-# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-domain-specialist.toml and run hms.
+# For permanent changes, edit ~/.dotfiles/config/codex/agents/repair-domain-specialist.toml and apply it as the servers rule in AGENTS.md says.
 
 name = "repair-domain-specialist"
 description = "Check a repair against the owning subsystem contract and its failure boundaries."

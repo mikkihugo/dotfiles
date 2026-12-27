@@ -59,8 +59,8 @@ Manifests that carry the digest: singularity-engine, infra, jcode, dotfiles.
   `homeConfigurations-cc-se-sto-devbox-01-activationPackage` and
   `homeConfigurations-mikki-bunker-activationPackage` (flake.nix
   `hydraJobs`).
-- `hms` on a host substitutes that closure from the fleet cache. It is a live
-  home-manager activation and needs Mikael's OK.
+- On a workstation, `hms` substitutes that closure from the fleet cache. It is a live
+  home-manager activation and needs Mikael's OK. Servers go through `/srv/infra`.
 
 ## Check
 

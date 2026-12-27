@@ -77,6 +77,7 @@ in {
 
     # Structural merge drivers (jj resolve --tool <name>; see modules/jj config).
     mergiraf # tree-sitter 3-way merge for code
+    gitleaks # secret scan of rescued or new code before it is pushed (Engine lint::secrets uses it too)
     weave # entity-level merge: functions/classes/imports as sets (from unstable overlay)
 
     # Diff viewers beyond delta/difftastic/diffstat above.

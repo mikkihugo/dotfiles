@@ -7,7 +7,7 @@ before making non-trivial changes.
 
 ## Repository workflow: ergo
 
-Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. `ergo lane create` decides where a lane lives and prints the path; the path varies by repo (Engine: `~/code/worktrees/jj/<repo>`; dotfiles and infra: `<repo>/.worktrees`), so never assume it.
+Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. Use the path printed by `ergo lane create`. Engine, dotfiles and infra use `<repo>/.worktrees/<lane>`. Verify the integration bookmark with `ergo` (Engine uses `main@origin`).
 
 ```sh
 ergo fetch

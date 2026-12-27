@@ -70,7 +70,7 @@ first-party only.
 
 Lanes, fetch, publishing, pull requests, review, merge, land and release all go
 through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API
-merge. `ergo lane create` decides where a lane lives and prints the path; the path varies by repo (Engine: `~/code/worktrees/jj/<repo>`; dotfiles and infra: `<repo>/.worktrees`), so never assume it. Each repository's root
+merge. Use the path printed by `ergo lane create`. Engine, dotfiles and infra use `<repo>/.worktrees/<lane>`. Verify the integration bookmark with `ergo` (Engine uses `main@origin`). Each repository's root
 `AGENTS.md` section of the same name has the sequence; run `ergo <sub> --help`
 for detail.
 

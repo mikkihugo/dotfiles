@@ -13,7 +13,7 @@
 
 ## Repository workflow: ergo
 
-Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. Lanes live under `<repo root>/.worktrees/<lane>`.
+Lanes, fetch, publishing, pull requests, review, merge, land and release all go through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API merge. `ergo lane create` decides where a lane lives and prints the path; the path varies by repo (Engine: `~/code/worktrees/jj/<repo>`; dotfiles and infra: `<repo>/.worktrees`), so never assume it; use `<repo>/.worktrees` yourself only in repos without ergo.
 
 ```sh
 ergo fetch
@@ -497,6 +497,7 @@ The devbox is shared by many agent sessions. Keep these rules.
 
 ## Managed Tool Instructions
 
+<!-- markdownlint-capture -->
 <!-- markdownlint-disable -->
 <!-- prettier-ignore-start -->
 <!-- BEGIN purpose-tool skills (45158b446bf9) -->
@@ -622,7 +623,7 @@ Names only — this is a lookup table, not the routing contract. Run `list_skill
 Do not edit manually. Refresh with `install_skills`.
 <!-- END purpose-tool skills -->
 <!-- prettier-ignore-end -->
-<!-- markdownlint-enable -->
+<!-- markdownlint-restore -->
 
 ## Judge, queue and load rules
 
@@ -632,3 +633,25 @@ These rules override earlier allowances for merging without review and local Nix
 - Post verdicts as PR reviews using `centralcloud-review` (token `kv/forgejo/centralcloud-review`). Never post verdicts as `cli-mhugo` or admin.
 - Start blocker fixes immediately (compile errors, red checks, sync, land or rollout breakage). Route research, scouts and plans through `~/scratch/queue.tsv` (load < 40, ≤ 6 workers).
 - Use Hydra ad-hoc for builds and checks. No local Cargo, no local Nix evaluation, and no repo-wide `du` or `find`. Cap Codex at about eight workers on `cc-fr-lau-devbox-01.centralcloud.net`.
+
+## Act on the recommendation, don't ask Mikki
+
+- When you have a recommendation for work that Mikki has ordered, carry it out. Don't ask for a yes to choices or next steps.
+- When you're unsure, have an independent reviewer, preferably on a different model, argue against your plan. Repeat until the evidence settles it, and write the reason down.
+- Check facts in the code or the live system before you state them. Never say that Mikki asked for something unless you can point to the message.
+- Go to Mikki only for a step that only Mikki can do, or for something that can't be undone and that Mikki hasn't ordered.
+- This doesn't lift limits that Mikki has set, permission prompts or refusals by auto mode.
+
+## Lanes: recover, pack, finish
+
+- Before building, search lanes, branches and PRs for earlier work on the same goal; recover it before writing new code.
+- Pack related work into one PR: the good parts of all the old ones together with the new code. Retire the old ones once that PR is merged.
+- Recovered code must be better than today's main. Compare it in a real worktree, take only what main lacks or does worse, and bring back nothing main has since fixed. Tests must show no regression.
+- Finish unfinished lanes before you open new ones (this does not limit parallel work on goals already started). A lane ends merged (work proven in main, then closed) or retired (work pushed as a branch first).
+- Never remove a lane that holds work existing nowhere else.
+
+## Choose the right long-term solution
+
+- Fix the cause, not only the symptom.
+- Compare ready-made tools before building our own.
+- In the report, show the strongest objection from an adversarial review and how you answered it.

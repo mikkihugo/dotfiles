@@ -36,7 +36,11 @@
   # ~/.local/bin would shadow nothing inside direnv but would be the wrong
   # (stale) binary everywhere else on PATH and in BASH_ENV shells.
   direnvOwned = hostname == "cc-fr-lau-devbox-01";
+  maxLanesPerOwner = "8";
 in {
+  # User services (not login shells) read the same cap.
+  systemd.user.sessionVariables.REPOSITORY_OPERATOR_WORKSPACE_MAX_TASKS_PER_OWNER = maxLanesPerOwner;
+
   # On hosts without the devbox direnv setup the operator binary is correct in
   # every repository shell: the Engine ergo package, re-exported by this flake
   # as `packages.ergo`.
@@ -49,9 +53,15 @@ in {
   # `repo` host entry: the operator renamed the surface, and a second name
   # for the same binary is a second thing to keep in sync.
   home = {
-    sessionVariables = lib.mkIf (!direnvOwned) {
-      REPOSITORY_OPERATOR_BIN = "${ergo}/bin/ergo";
-    };
+    # One owner may hold at most 8 live lanes (Mikki 2026-12-27; the operator
+    # default is 3). Set on every host so agents' shells get it by inheritance.
+    sessionVariables =
+      {
+        REPOSITORY_OPERATOR_WORKSPACE_MAX_TASKS_PER_OWNER = maxLanesPerOwner;
+      }
+      // lib.optionalAttrs (!direnvOwned) {
+        REPOSITORY_OPERATOR_BIN = "${ergo}/bin/ergo";
+      };
 
     file = lib.mkIf (!direnvOwned) {
       ".local/bin/ergo" = {

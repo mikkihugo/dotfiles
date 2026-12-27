@@ -19,7 +19,7 @@ repository.
 | Upstream contribution | `code/<repo>-upstream` | editable checkout of a third-party repo with your fork as a second remote; PR work only, never a delivery source. (Vendors/ is read-only reference; quarries/ are harvest-only donors — neither is for contributing.) Example: `9router-upstream` → PRs against `decolua/9router`. |
 | Detached copies | `/home/mhugo/resting/checkouts` | extra infra and jcode working copies. Not a lane pool |
 | Retired ext4 git objects | `/home/mhugo/resting/ext4-git-stores` | old `code/store`. Live stores are btrfs under `/var/lib/git-stores` |
-| Scratch | `worktrees/`, `.worktrees/`, `<repo>/.worktrees/` | lane lifecycle only; greenfield editor root is `<repo>/.worktrees/<lane>` where bound (infra: `/srv/infra/.worktrees/…`) |
+| Scratch | `worktrees/`, `.worktrees/`, `<repo>/.worktrees/` | lane lifecycle only; the lane path comes from `ergo lane create` and varies by repo (infra: `/srv/infra/.worktrees/…`) |
 
 Do not infer “product” from a `code/` sibling name. `ls ~/code` is live
 first-party only.
@@ -70,7 +70,7 @@ first-party only.
 
 Lanes, fetch, publishing, pull requests, review, merge, land and release all go
 through `ergo`. Never use raw `git worktree`, `ergo vcs` or a raw Forgejo API
-merge. Lanes live under `<repo root>/.worktrees/<lane>`. Each repository's root
+merge. `ergo lane create` decides where a lane lives and prints the path; the path varies by repo (Engine: `~/code/worktrees/jj/<repo>`; dotfiles and infra: `<repo>/.worktrees`), so never assume it. Each repository's root
 `AGENTS.md` section of the same name has the sequence; run `ergo <sub> --help`
 for detail.
 
